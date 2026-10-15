@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "noImplicitAny": true,
+    "target": "ES2019",
+    "lib": ["ES2019"],
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": ["excelscript-stub.d.ts", "../../office-scripts/PO-Tracker-Import.ts"]
+}
