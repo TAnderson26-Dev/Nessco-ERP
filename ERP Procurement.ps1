@@ -1,0 +1,2037 @@
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# ERP PROCUREMENT IMPORT - FLOW 3  (v1.0.0)
+# ============================================================
+# GENERATED FILE - do not edit by hand.
+# Source: tools/build_procurement_import_flow.py (run it to regenerate).
+#
+# SEPARATION RULE: Flow 3 is separate from Flow 1 (live intake) and
+# Flow 2 (reconciliation). This script never touches their packages.
+#
+# What the flow does, per configured project (daily 06:00 Central):
+#   1. reads the project's PO Tracker folder (GET only),
+#   2. copies the newest "PO Tracker*.xlsx" into ERP Staging on
+#      Houston Operations ERP (the project file is only read),
+#   3. runs the read-only "ERP PO Tracker Import" Office Script on the copy,
+#   4. upserts ERP PO Lines / ERP Import Exceptions, logs ERP Import Runs.
+#   Nothing is ever deleted. Project-site files are never changed.
+#
+# How to use:
+#   1. Export the "ERP Procurement Import" flow (Export > Package (.zip)).
+#   2. Run this script and pick that zip (or set FLOW3_STARTER_PACKAGE).
+#   3. Import the generated zip with "Update" on the existing flow.
+# ============================================================
+
+$releaseId = "v1.0.0"
+$outputName = "ERP_Procurement_Import_v1.0.0.zip"
+$erpSiteId = "d1f286d1-90a5-4906-9760-756acc4eb537"
+
+$definitionTemplate = @'
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$authentication": {
+      "defaultValue": {},
+      "type": "SecureObject"
+    },
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+  "triggers": {
+    "Recurrence": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "Day",
+        "interval": 1,
+        "timeZone": "Central Standard Time",
+        "schedule": {
+          "hours": [
+            "6"
+          ],
+          "minutes": [
+            0
+          ]
+        }
+      }
+    }
+  },
+  "actions": {
+    "Initialize_Failed_Projects": {
+      "runAfter": {},
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "FailedProjects",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Project_Config": {
+      "runAfter": {
+        "Initialize_Failed_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": [
+        {
+          "projectNumber": "625003",
+          "trackerFolder": "/sites/SystemsIntegrationProjects/600000 Projects/625003 - Seatrium (SG) PTE Ltd -  BP Kaskida/Procurement/PO Tracker"
+        }
+      ]
+    },
+    "List_Schema": {
+      "runAfter": {
+        "Project_Config": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": [
+        {
+          "title": "ERP PO Lines",
+          "description": "PO lines imported from project PO Trackers by ERP Procurement Import. Title = line key. Rows are never deleted; vanished lines are Active = No.",
+          "fields": [
+            {
+              "name": "ProjectNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"Project Number\" Indexed=\"TRUE\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PoNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoNumber\" StaticName=\"PoNumber\" DisplayName=\"PO Number\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PoDate",
+              "kind": "date",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"PoDate\" StaticName=\"PoDate\" DisplayName=\"PO Date\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PoStatus",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoStatus\" StaticName=\"PoStatus\" DisplayName=\"PO Status\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineStatus",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LineStatus\" StaticName=\"LineStatus\" DisplayName=\"Line Status\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineType",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LineType\" StaticName=\"LineType\" DisplayName=\"Line Type\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Supplier",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Supplier\" StaticName=\"Supplier\" DisplayName=\"Supplier\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "RaisedBy",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RaisedBy\" StaticName=\"RaisedBy\" DisplayName=\"Raised By\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PurchaseCurrency",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PurchaseCurrency\" StaticName=\"PurchaseCurrency\" DisplayName=\"Currency\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SystemName",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SystemName\" StaticName=\"SystemName\" DisplayName=\"System\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PartNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PartNumber\" StaticName=\"PartNumber\" DisplayName=\"Part Number\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ItemDescription",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ItemDescription\" StaticName=\"ItemDescription\" DisplayName=\"Item Description\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "UoM",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"UoM\" StaticName=\"UoM\" DisplayName=\"UoM\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "QtyOrdered",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"QtyOrdered\" StaticName=\"QtyOrdered\" DisplayName=\"Qty Ordered\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "QtyReceived",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"QtyReceived\" StaticName=\"QtyReceived\" DisplayName=\"Qty Received\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "QtyBackordered",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"QtyBackordered\" StaticName=\"QtyBackordered\" DisplayName=\"Qty Backordered\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "UnitPrice",
+              "kind": "number4",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"UnitPrice\" StaticName=\"UnitPrice\" DisplayName=\"Unit Price\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineTotal",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"LineTotal\" StaticName=\"LineTotal\" DisplayName=\"Line Total\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "DueDate",
+              "kind": "date",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"DueDate\" StaticName=\"DueDate\" DisplayName=\"Due Date\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "DueDateText",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"DueDateText\" StaticName=\"DueDateText\" DisplayName=\"Due Date (as written)\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ReceivedDate",
+              "kind": "date",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"ReceivedDate\" StaticName=\"ReceivedDate\" DisplayName=\"Received Date\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ReceivedDateText",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ReceivedDateText\" StaticName=\"ReceivedDateText\" DisplayName=\"Received Date (as written)\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "GrNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"GrNumber\" StaticName=\"GrNumber\" DisplayName=\"GR No.\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineComments",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"LineComments\" StaticName=\"LineComments\" DisplayName=\"Comments\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "StoresShelf",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"StoresShelf\" StaticName=\"StoresShelf\" DisplayName=\"Stores Shelf\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "HsCode",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"HsCode\" StaticName=\"HsCode\" DisplayName=\"HS\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Eccn",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Eccn\" StaticName=\"Eccn\" DisplayName=\"ECCN\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "CountryOfOrigin",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"CountryOfOrigin\" StaticName=\"CountryOfOrigin\" DisplayName=\"COO\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "BlockTitle",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"BlockTitle\" StaticName=\"BlockTitle\" DisplayName=\"Tracker Section\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceFile",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceFile\" StaticName=\"SourceFile\" DisplayName=\"Source File\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceRow",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"SourceRow\" StaticName=\"SourceRow\" DisplayName=\"Source Row\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ExceptionCodes",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ExceptionCodes\" StaticName=\"ExceptionCodes\" DisplayName=\"Exception Codes\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Importable",
+              "kind": "bool",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Boolean\" Name=\"Importable\" StaticName=\"Importable\" DisplayName=\"Importable\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "IsActive",
+              "kind": "bool",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"Active\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "RowHash",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"Row Hash\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenRun",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"Last Written Run\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenAt",
+              "kind": "datetime",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastWrittenAt\" StaticName=\"LastWrittenAt\" DisplayName=\"Last Written At\" />",
+                  "Options": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "title": "ERP Import Exceptions",
+          "description": "Data-quality findings from ERP importers. Title = exception key. Findings no longer present are closed (Open = No), never deleted.",
+          "fields": [
+            {
+              "name": "ProjectNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"Project Number\" Indexed=\"TRUE\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Severity",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Severity\" StaticName=\"Severity\" DisplayName=\"Severity\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ExceptionCode",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExceptionCode\" StaticName=\"ExceptionCode\" DisplayName=\"Code\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Message",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Message\" StaticName=\"Message\" DisplayName=\"Message\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineKey",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LineKey\" StaticName=\"LineKey\" DisplayName=\"Line Key\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceFile",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceFile\" StaticName=\"SourceFile\" DisplayName=\"Source File\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceRow",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"SourceRow\" StaticName=\"SourceRow\" DisplayName=\"Source Row\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "IsOpen",
+              "kind": "bool",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsOpen\" StaticName=\"IsOpen\" DisplayName=\"Open\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ImportState",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ImportState\" StaticName=\"ImportState\" DisplayName=\"Import State\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenRun",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"Last Written Run\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenAt",
+              "kind": "datetime",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastWrittenAt\" StaticName=\"LastWrittenAt\" DisplayName=\"Last Written At\" />",
+                  "Options": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "title": "ERP Import Runs",
+          "description": "One row per project per ERP importer run.",
+          "fields": [
+            {
+              "name": "ProjectNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"Project Number\" Indexed=\"TRUE\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Importer",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Importer\" StaticName=\"Importer\" DisplayName=\"Importer\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "RunStatus",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RunStatus\" StaticName=\"RunStatus\" DisplayName=\"Status\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceFile",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceFile\" StaticName=\"SourceFile\" DisplayName=\"Source File\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LineCount",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"LineCount\" StaticName=\"LineCount\" DisplayName=\"Lines\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ImportableLineCount",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"ImportableLineCount\" StaticName=\"ImportableLineCount\" DisplayName=\"Importable Lines\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "PoCount",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"PoCount\" StaticName=\"PoCount\" DisplayName=\"POs\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "CommittedTotal",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"CommittedTotal\" StaticName=\"CommittedTotal\" DisplayName=\"Committed Total\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ErrorCount",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"ErrorCount\" StaticName=\"ErrorCount\" DisplayName=\"Errors\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "WarningCount",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"WarningCount\" StaticName=\"WarningCount\" DisplayName=\"Warnings\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LinesCreated",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"LinesCreated\" StaticName=\"LinesCreated\" DisplayName=\"Lines Created\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LinesUpdated",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"LinesUpdated\" StaticName=\"LinesUpdated\" DisplayName=\"Lines Updated\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LinesDeactivated",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"LinesDeactivated\" StaticName=\"LinesDeactivated\" DisplayName=\"Lines Deactivated\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ExceptionsCreated",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"ExceptionsCreated\" StaticName=\"ExceptionsCreated\" DisplayName=\"Exceptions Created\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ExceptionsUpdated",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"ExceptionsUpdated\" StaticName=\"ExceptionsUpdated\" DisplayName=\"Exceptions Updated\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ExceptionsClosed",
+              "kind": "number",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Number\" Decimals=\"2\" Name=\"ExceptionsClosed\" StaticName=\"ExceptionsClosed\" DisplayName=\"Exceptions Closed\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "Details",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Details\" StaticName=\"Details\" DisplayName=\"Details\" />",
+                  "Options": 24
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "Ensure_Lists": {
+      "runAfter": {
+        "List_Schema": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@outputs('List_Schema')",
+      "actions": {
+        "Find_List": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists?$select=Title&$filter=Title eq '@{items('Ensure_Lists')?['title']}'",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Create_List_If_Missing": {
+          "runAfter": {
+            "Find_List": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@empty(body('Find_List')?['value'])",
+          "actions": {
+            "Create_List": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "POST",
+                  "parameters/uri": "_api/web/lists",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  },
+                  "parameters/body": "@{string(setProperty(setProperty(json('{\"BaseTemplate\":100}'), 'Title', items('Ensure_Lists')?['title']), 'Description', items('Ensure_Lists')?['description']))}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        },
+        "Get_List_Fields": {
+          "runAfter": {
+            "Create_List_If_Missing": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists/getbytitle('@{items('Ensure_Lists')?['title']}')/fields?$select=InternalName",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Select_Existing_Field_Names": {
+          "runAfter": {
+            "Get_List_Fields": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Get_List_Fields')?['value']",
+            "select": "@item()?['InternalName']"
+          }
+        },
+        "Filter_Missing_Fields": {
+          "runAfter": {
+            "Select_Existing_Field_Names": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@items('Ensure_Lists')?['fields']",
+            "where": "@not(contains(body('Select_Existing_Field_Names'), item()?['name']))"
+          }
+        },
+        "Create_Missing_Fields": {
+          "runAfter": {
+            "Filter_Missing_Fields": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach",
+          "foreach": "@body('Filter_Missing_Fields')",
+          "actions": {
+            "Create_Field": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "POST",
+                  "parameters/uri": "_api/web/lists/getbytitle('@{items('Ensure_Lists')?['title']}')/fields/CreateFieldAsXml",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  },
+                  "parameters/body": "@{string(items('Create_Missing_Fields')?['body'])}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Import_Projects": {
+      "runAfter": {
+        "Ensure_Lists": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@outputs('Project_Config')",
+      "actions": {
+        "Import_Project": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "List_Tracker_Files": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                  "parameters/method": "GET",
+                  "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{replace(items('Import_Projects')?['trackerFolder'],'''','''''')}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Filter_Tracker_Files": {
+              "runAfter": {
+                "List_Tracker_Files": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('List_Tracker_Files')?['value']",
+                "where": "@and(startsWith(toLower(item()?['Name']),'po tracker'), endsWith(toLower(item()?['Name']),'.xlsx'))"
+              }
+            },
+            "Check_Tracker_Found": {
+              "runAfter": {
+                "Filter_Tracker_Files": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@empty(body('Filter_Tracker_Files'))",
+              "actions": {
+                "Stop_No_Tracker": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": "@int(concat('FLOW3_STOP: ', 'No PO Tracker*.xlsx in ', items('Import_Projects')?['trackerFolder']))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Newest_Tracker": {
+              "runAfter": {
+                "Check_Tracker_Found": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@last(sort(body('Filter_Tracker_Files'), 'TimeLastModified'))"
+            },
+            "Get_Source_Tracker_Metadata": {
+              "runAfter": {
+                "Newest_Tracker": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetFileMetadataByPath"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                  "path": "@substring(outputs('Newest_Tracker')?['ServerRelativeUrl'], 33)"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Copy_Tracker_To_Staging": {
+              "runAfter": {
+                "Get_Source_Tracker_Metadata": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "CopyFileAsync"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                  "parameters/sourceFileId": "@body('Get_Source_Tracker_Metadata')?['Id']",
+                  "parameters/destinationDataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/destinationFolderPath": "/ERP Staging",
+                  "parameters/nameConflictBehavior": 1
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT20S"
+                }
+              }
+            },
+            "Get_Staging_Copy_Metadata": {
+              "runAfter": {
+                "Copy_Tracker_To_Staging": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetFileMetadataByPath"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "path": "@concat('/ERP Staging/', outputs('Newest_Tracker')?['Name'])"
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT15S"
+                }
+              }
+            },
+            "Run_PO_Tracker_Script": {
+              "runAfter": {
+                "Get_Staging_Copy_Metadata": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+                  "connectionName": "shared_excelonlinebusiness",
+                  "operationId": "RunScriptProd"
+                },
+                "parameters": {
+                  "source": "__EXCEL_SOURCE__",
+                  "drive": "__EXCEL_DRIVE__",
+                  "file": "@body('Get_Staging_Copy_Metadata')?['Id']",
+                  "scriptId": "__EXCEL_SCRIPT_ID__",
+                  "ScriptParameters/projectNumber": "@items('Import_Projects')?['projectNumber']",
+                  "ScriptParameters/sourceName": "@outputs('Newest_Tracker')?['Name']"
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT30S"
+                }
+              }
+            },
+            "Import_Result": {
+              "runAfter": {
+                "Run_PO_Tracker_Script": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@body('Run_PO_Tracker_Script')?['result']"
+            },
+            "Validate_Import": {
+              "runAfter": {
+                "Import_Result": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@and(equals(outputs('Import_Result')?['schemaVersion'],'PO-TRACKER-IMPORT-2'), greater(coalesce(outputs('Import_Result')?['summary']?['lineCount'],0),0), equals(outputs('Import_Result')?['projectNumber'], items('Import_Projects')?['projectNumber']))",
+              "actions": {},
+              "else": {
+                "actions": {
+                  "Stop_Import_Rejected": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int(concat('FLOW3_STOP: ', 'Import rejected (expected schema PO-TRACKER-IMPORT-2; update the Office Script if older). schema=', string(outputs('Import_Result')?['schemaVersion']), ' lines=', string(outputs('Import_Result')?['summary']?['lineCount']), ' sheets=', string(outputs('Import_Result')?['sheetsScanned']), ' errors=', string(outputs('Import_Result')?['exceptions'])))"
+                  }
+                }
+              }
+            },
+            "Get_Existing_Lines": {
+              "runAfter": {
+                "Validate_Import": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "GET",
+                  "parameters/uri": "_api/web/lists/getbytitle('ERP PO Lines')/items?$select=Id,Title,RowHash,IsActive&$filter=ProjectNumber eq '@{items('Import_Projects')?['projectNumber']}'&$top=5000",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Check_Line_Page_Size": {
+              "runAfter": {
+                "Get_Existing_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@greaterOrEqual(length(body('Get_Existing_Lines')?['value']), 5000)",
+              "actions": {
+                "Stop_Too_Many_Lines": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": "@int(concat('FLOW3_STOP: ', 'ERP PO Lines has 5000+ rows for this project; paging must be added before importing.'))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Build_Line_Payloads": {
+              "runAfter": {
+                "Check_Line_Page_Size": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('Import_Result')?['lines']",
+                "select": {
+                  "Title": "@item()?['lineKey']",
+                  "ProjectNumber": "@take(coalesce(string(item()?['projectNumber']),''),255)",
+                  "PoNumber": "@take(coalesce(string(item()?['poNumber']),''),255)",
+                  "PoDate": "@if(empty(item()?['poDate']),null,concat(item()?['poDate'],'T12:00:00Z'))",
+                  "PoStatus": "@take(coalesce(string(item()?['poStatus']),''),255)",
+                  "LineStatus": "@take(coalesce(string(item()?['lineStatus']),''),255)",
+                  "LineType": "@take(coalesce(string(item()?['lineType']),''),255)",
+                  "Supplier": "@take(coalesce(string(item()?['supplier']),''),255)",
+                  "RaisedBy": "@take(coalesce(string(item()?['raisedBy']),''),255)",
+                  "PurchaseCurrency": "@take(coalesce(string(item()?['currency']),''),255)",
+                  "SystemName": "@take(coalesce(string(item()?['system']),''),255)",
+                  "PartNumber": "@take(coalesce(string(item()?['partNumber']),''),255)",
+                  "ItemDescription": "@item()?['description']",
+                  "UoM": "@take(coalesce(string(item()?['uom']),''),255)",
+                  "QtyOrdered": "@item()?['qtyOrdered']",
+                  "QtyReceived": "@item()?['qtyReceived']",
+                  "QtyBackordered": "@item()?['qtyBackordered']",
+                  "UnitPrice": "@item()?['unitPrice']",
+                  "LineTotal": "@item()?['lineTotal']",
+                  "DueDate": "@if(empty(item()?['dueDate']),null,concat(item()?['dueDate'],'T12:00:00Z'))",
+                  "DueDateText": "@item()?['dueDateRaw']",
+                  "ReceivedDate": "@if(empty(item()?['receivedDate']),null,concat(item()?['receivedDate'],'T12:00:00Z'))",
+                  "ReceivedDateText": "@item()?['receivedDateRaw']",
+                  "GrNumber": "@take(coalesce(string(item()?['grNumber']),''),255)",
+                  "LineComments": "@item()?['comments']",
+                  "StoresShelf": "@take(coalesce(string(item()?['storesShelf']),''),255)",
+                  "HsCode": "@take(coalesce(string(item()?['hsCode']),''),255)",
+                  "Eccn": "@take(coalesce(string(item()?['eccn']),''),255)",
+                  "CountryOfOrigin": "@take(coalesce(string(item()?['countryOfOrigin']),''),255)",
+                  "BlockTitle": "@item()?['blockTitle']",
+                  "SourceFile": "@take(coalesce(string(outputs('Import_Result')?['sourceName']),''),255)",
+                  "SourceRow": "@item()?['sourceRow']",
+                  "ExceptionCodes": "@item()?['exceptionCodes']",
+                  "Importable": "@item()?['importable']",
+                  "IsActive": true,
+                  "RowHash": "@item()?['rowHash']",
+                  "LastWrittenRun": "@workflow()?['run']?['name']",
+                  "LastWrittenAt": "@utcNow()"
+                }
+              }
+            },
+            "Select_Current_Line_Keys": {
+              "runAfter": {
+                "Build_Line_Payloads": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('Import_Result')?['lines']",
+                "select": "@item()?['lineKey']"
+              }
+            },
+            "Select_Existing_Lines_Keys": {
+              "runAfter": {
+                "Select_Current_Line_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_Lines')?['value']",
+                "select": "@item()?['Title']"
+              }
+            },
+            "Select_Existing_Lines_States": {
+              "runAfter": {
+                "Select_Existing_Lines_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_Lines')?['value']",
+                "select": "@concat(item()?['Title'],'#',string(item()?['RowHash']),'#',if(equals(item()?['IsActive'],true),'1','0'))"
+              }
+            },
+            "Filter_New_Lines": {
+              "runAfter": {
+                "Select_Existing_Lines_States": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_Line_Payloads')",
+                "where": "@not(contains(body('Select_Existing_Lines_Keys'), item()?['Title']))"
+              }
+            },
+            "Filter_Changed_Lines": {
+              "runAfter": {
+                "Filter_New_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_Line_Payloads')",
+                "where": "@and(contains(body('Select_Existing_Lines_Keys'), item()?['Title']), not(contains(body('Select_Existing_Lines_States'), concat(item()?['Title'],'#',string(item()?['RowHash']),'#1'))))"
+              }
+            },
+            "Filter_Vanished_Lines": {
+              "runAfter": {
+                "Filter_Changed_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Get_Existing_Lines')?['value']",
+                "where": "@and(equals(item()?['IsActive'],true), not(contains(body('Select_Current_Line_Keys'), item()?['Title'])))"
+              }
+            },
+            "Create_New_Lines": {
+              "runAfter": {
+                "Filter_Vanished_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_New_Lines')",
+              "actions": {
+                "Create_Lines_Item": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP PO Lines')/items",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@{string(items('Create_New_Lines'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Update_Changed_Lines": {
+              "runAfter": {
+                "Create_New_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_Changed_Lines')",
+              "actions": {
+                "Find_Lines_Item_Id": {
+                  "runAfter": {},
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Get_Existing_Lines')?['value']",
+                    "where": "@equals(item()?['Title'], items('Update_Changed_Lines')?['Title'])"
+                  }
+                },
+                "Update_Lines_Item": {
+                  "runAfter": {
+                    "Find_Lines_Item_Id": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP PO Lines')/items(@{first(body('Find_Lines_Item_Id'))?['Id']})",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "IF-MATCH": "*",
+                        "X-HTTP-Method": "MERGE"
+                      },
+                      "parameters/body": "@{string(items('Update_Changed_Lines'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Deactivation_Allowed": {
+              "runAfter": {
+                "Update_Changed_Lines": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@lessOrEqual(length(body('Filter_Vanished_Lines')), max(25, div(length(body('Get_Existing_Lines')?['value']), 4)))"
+            },
+            "Deactivate_If_Safe": {
+              "runAfter": {
+                "Deactivation_Allowed": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(outputs('Deactivation_Allowed'), true)",
+              "actions": {
+                "Deactivate_Vanished_Lines": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@body('Filter_Vanished_Lines')",
+                  "actions": {
+                    "Deactivate_Vanished_Lines_Item": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "HttpRequest"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "parameters/method": "POST",
+                          "parameters/uri": "_api/web/lists/getbytitle('ERP PO Lines')/items(@{items('Deactivate_Vanished_Lines')?['Id']})",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata",
+                            "Content-Type": "application/json;odata=nometadata",
+                            "IF-MATCH": "*",
+                            "X-HTTP-Method": "MERGE"
+                          },
+                          "parameters/body": "@{string(setProperty(setProperty(json('{\"IsActive\":false}'), 'LastWrittenRun', workflow()?['run']?['name']), 'LastWrittenAt', utcNow()))}"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 10
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Get_Existing_Exceptions": {
+              "runAfter": {
+                "Deactivate_If_Safe": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "GET",
+                  "parameters/uri": "_api/web/lists/getbytitle('ERP Import Exceptions')/items?$select=Id,Title,ImportState,IsOpen&$filter=ProjectNumber eq '@{items('Import_Projects')?['projectNumber']}'&$top=5000",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Build_Exception_Payloads": {
+              "runAfter": {
+                "Get_Existing_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('Import_Result')?['exceptions']",
+                "select": {
+                  "Title": "@item()?['exceptionKey']",
+                  "ProjectNumber": "@take(coalesce(string(outputs('Import_Result')?['projectNumber']),''),255)",
+                  "Severity": "@take(coalesce(string(item()?['severity']),''),255)",
+                  "ExceptionCode": "@take(coalesce(string(item()?['code']),''),255)",
+                  "Message": "@item()?['message']",
+                  "LineKey": "@take(coalesce(string(item()?['lineKey']),''),255)",
+                  "SourceFile": "@take(coalesce(string(outputs('Import_Result')?['sourceName']),''),255)",
+                  "SourceRow": "@item()?['sourceRow']",
+                  "IsOpen": true,
+                  "ImportState": "@take(concat(string(item()?['sourceRow']),'|',string(outputs('Import_Result')?['sourceName']),'|',string(item()?['severity']),'|',string(item()?['message'])),255)",
+                  "LastWrittenRun": "@workflow()?['run']?['name']",
+                  "LastWrittenAt": "@utcNow()"
+                }
+              }
+            },
+            "Select_Current_Exception_Keys": {
+              "runAfter": {
+                "Build_Exception_Payloads": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('Import_Result')?['exceptions']",
+                "select": "@item()?['exceptionKey']"
+              }
+            },
+            "Select_Existing_Exceptions_Keys": {
+              "runAfter": {
+                "Select_Current_Exception_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_Exceptions')?['value']",
+                "select": "@item()?['Title']"
+              }
+            },
+            "Select_Existing_Exceptions_States": {
+              "runAfter": {
+                "Select_Existing_Exceptions_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_Exceptions')?['value']",
+                "select": "@concat(item()?['Title'],'#',string(item()?['ImportState']),'#',if(equals(item()?['IsOpen'],true),'1','0'))"
+              }
+            },
+            "Filter_New_Exceptions": {
+              "runAfter": {
+                "Select_Existing_Exceptions_States": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_Exception_Payloads')",
+                "where": "@not(contains(body('Select_Existing_Exceptions_Keys'), item()?['Title']))"
+              }
+            },
+            "Filter_Changed_Exceptions": {
+              "runAfter": {
+                "Filter_New_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_Exception_Payloads')",
+                "where": "@and(contains(body('Select_Existing_Exceptions_Keys'), item()?['Title']), not(contains(body('Select_Existing_Exceptions_States'), concat(item()?['Title'],'#',string(item()?['ImportState']),'#1'))))"
+              }
+            },
+            "Filter_Vanished_Exceptions": {
+              "runAfter": {
+                "Filter_Changed_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Get_Existing_Exceptions')?['value']",
+                "where": "@and(equals(item()?['IsOpen'],true), not(contains(body('Select_Current_Exception_Keys'), item()?['Title'])))"
+              }
+            },
+            "Create_New_Exceptions": {
+              "runAfter": {
+                "Filter_Vanished_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_New_Exceptions')",
+              "actions": {
+                "Create_Exceptions_Item": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP Import Exceptions')/items",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@{string(items('Create_New_Exceptions'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Update_Changed_Exceptions": {
+              "runAfter": {
+                "Create_New_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_Changed_Exceptions')",
+              "actions": {
+                "Find_Exceptions_Item_Id": {
+                  "runAfter": {},
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Get_Existing_Exceptions')?['value']",
+                    "where": "@equals(item()?['Title'], items('Update_Changed_Exceptions')?['Title'])"
+                  }
+                },
+                "Update_Exceptions_Item": {
+                  "runAfter": {
+                    "Find_Exceptions_Item_Id": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP Import Exceptions')/items(@{first(body('Find_Exceptions_Item_Id'))?['Id']})",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "IF-MATCH": "*",
+                        "X-HTTP-Method": "MERGE"
+                      },
+                      "parameters/body": "@{string(items('Update_Changed_Exceptions'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Close_Resolved_Exceptions": {
+              "runAfter": {
+                "Update_Changed_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_Vanished_Exceptions')",
+              "actions": {
+                "Close_Resolved_Exceptions_Item": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP Import Exceptions')/items(@{items('Close_Resolved_Exceptions')?['Id']})",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "IF-MATCH": "*",
+                        "X-HTTP-Method": "MERGE"
+                      },
+                      "parameters/body": "@{string(setProperty(setProperty(json('{\"IsOpen\":false}'), 'LastWrittenRun', workflow()?['run']?['name']), 'LastWrittenAt', utcNow()))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Build_Run_Log": {
+              "runAfter": {
+                "Close_Resolved_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": {
+                "Title": "@concat(items('Import_Projects')?['projectNumber'], ' PO Tracker ', workflow()?['run']?['name'])",
+                "ProjectNumber": "@items('Import_Projects')?['projectNumber']",
+                "Importer": "PO Tracker",
+                "RunStatus": "@if(equals(outputs('Deactivation_Allowed'), true), 'SUCCEEDED', 'SUCCEEDED_DEACTIVATION_SKIPPED')",
+                "SourceFile": "@take(coalesce(string(outputs('Import_Result')?['sourceName']),''),255)",
+                "LineCount": "@outputs('Import_Result')?['summary']?['lineCount']",
+                "ImportableLineCount": "@outputs('Import_Result')?['summary']?['importableLineCount']",
+                "PoCount": "@outputs('Import_Result')?['summary']?['poCount']",
+                "CommittedTotal": "@outputs('Import_Result')?['summary']?['committedTotal']",
+                "ErrorCount": "@outputs('Import_Result')?['summary']?['errorCount']",
+                "WarningCount": "@outputs('Import_Result')?['summary']?['warningCount']",
+                "LinesCreated": "@length(body('Filter_New_Lines'))",
+                "LinesUpdated": "@length(body('Filter_Changed_Lines'))",
+                "LinesDeactivated": "@if(equals(outputs('Deactivation_Allowed'), true), length(body('Filter_Vanished_Lines')), 0)",
+                "ExceptionsCreated": "@length(body('Filter_New_Exceptions'))",
+                "ExceptionsUpdated": "@length(body('Filter_Changed_Exceptions'))",
+                "ExceptionsClosed": "@length(body('Filter_Vanished_Exceptions'))",
+                "Details": "@concat('blocks ', string(outputs('Import_Result')?['summary']?['blocksTotalMatched']), '/', string(outputs('Import_Result')?['summary']?['blocksWithTotal']), ' reconciled; unmatched footer total ', string(outputs('Import_Result')?['summary']?['unmatchedFooterTotal']), '; statuses ', string(outputs('Import_Result')?['summary']?['linesByStatus']), '; sheets ', string(outputs('Import_Result')?['sheetsScanned']), '; vanished lines ', string(length(body('Filter_Vanished_Lines'))))"
+              }
+            },
+            "Write_Run_Log": {
+              "runAfter": {
+                "Build_Run_Log": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "POST",
+                  "parameters/uri": "_api/web/lists/getbytitle('ERP Import Runs')/items",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  },
+                  "parameters/body": "@{string(outputs('Build_Run_Log'))}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          }
+        },
+        "Filter_Failed_Steps": {
+          "runAfter": {
+            "Import_Project": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@result('Import_Project')",
+            "where": "@contains(createArray('Failed','TimedOut'), item()?['status'])"
+          }
+        },
+        "Select_Failed_Steps": {
+          "runAfter": {
+            "Filter_Failed_Steps": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Filter_Failed_Steps')",
+            "select": {
+              "step": "@item()?['name']",
+              "status": "@item()?['status']",
+              "error": "@coalesce(item()?['error']?['message'], item()?['code'], '')"
+            }
+          }
+        },
+        "Build_Failure_Log": {
+          "runAfter": {
+            "Select_Failed_Steps": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": {
+            "Title": "@concat(items('Import_Projects')?['projectNumber'], ' PO Tracker ', workflow()?['run']?['name'])",
+            "ProjectNumber": "@items('Import_Projects')?['projectNumber']",
+            "Importer": "PO Tracker",
+            "RunStatus": "FAILED",
+            "Details": "@string(body('Select_Failed_Steps'))"
+          }
+        },
+        "Write_Failure_Log": {
+          "runAfter": {
+            "Build_Failure_Log": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('ERP Import Runs')/items",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{string(outputs('Build_Failure_Log'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Record_Failed_Project": {
+          "runAfter": {
+            "Write_Failure_Log": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "AppendToArrayVariable",
+          "inputs": {
+            "name": "FailedProjects",
+            "value": "@items('Import_Projects')?['projectNumber']"
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Check_Failures": {
+      "runAfter": {
+        "Import_Projects": [
+          "Succeeded",
+          "Failed",
+          "TimedOut"
+        ]
+      },
+      "type": "If",
+      "expression": "@greater(length(variables('FailedProjects')), 0)",
+      "actions": {
+        "Fail_Run": {
+          "runAfter": {},
+          "type": "Terminate",
+          "inputs": {
+            "runStatus": "Failed",
+            "runError": {
+              "code": "PROJECT_IMPORT_FAILED",
+              "message": "@{concat('PO Tracker import failed for: ', join(variables('FailedProjects'), ', '), '. See the ERP Import Runs list for details.')}"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    }
+  }
+}
+'@
+
+function Resolve-Flow3StarterPackage {
+    param([string]$ConfiguredPath)
+
+    $candidate = $ConfiguredPath
+    if ([string]::IsNullOrWhiteSpace($candidate)) {
+        $candidate = $env:FLOW3_STARTER_PACKAGE
+    }
+    if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            throw "Starter package not found: $candidate"
+        }
+        return (Resolve-Path -LiteralPath $candidate).Path
+    }
+
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+    }
+    catch {
+        throw "Set FLOW3_STARTER_PACKAGE to the exported ERP Procurement Import zip."
+    }
+
+    $dialog = New-Object System.Windows.Forms.OpenFileDialog
+    $dialog.Title = "Select the exported ERP Procurement Import package (.zip)"
+    $dialog.Filter = "ZIP files (*.zip)|*.zip"
+    if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+        throw "No starter package selected."
+    }
+    return $dialog.FileName
+}
+
+function ConvertTo-JsonStringLiteral {
+    param([string]$Value)
+    return (ConvertTo-Json -InputObject $Value -Compress)
+}
+
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+Write-Host ""
+Write-Host ("ERP Procurement Import builder " + $releaseId) -ForegroundColor Cyan
+
+$starterPath = Resolve-Flow3StarterPackage $args[0]
+Write-Host ("Starter package: " + $starterPath)
+
+$outputDir = Split-Path -Parent $starterPath
+if ($args.Count -gt 1 -and -not [string]::IsNullOrWhiteSpace($args[1])) {
+    $outputPath = [System.IO.Path]::GetFullPath($args[1])
+}
+else {
+    $outputPath = Join-Path $outputDir $outputName
+}
+if ($outputPath -eq $starterPath) {
+    throw "Output path must differ from the starter package."
+}
+
+# ---- read the starter flow
+$archive = [System.IO.Compression.ZipFile]::OpenRead($starterPath)
+try {
+    $entries = @($archive.Entries | Where-Object { $_.FullName -like "*definition.json" -and $_.FullName -notlike "*/apisMap.json" })
+    if ($entries.Count -ne 1) {
+        throw ("Expected exactly one definition.json in the starter, found " + $entries.Count + ".")
+    }
+    $definitionEntryName = $entries[0].FullName
+    $reader = New-Object System.IO.StreamReader($entries[0].Open())
+    try { $starterJson = $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+finally {
+    $archive.Dispose()
+}
+
+$starter = $starterJson | ConvertFrom-Json
+if (-not $starter.properties -or -not $starter.properties.definition) {
+    throw "Starter definition.json has no properties.definition."
+}
+
+# ---- harvest the Excel Run script settings (must point at the ERP site)
+$runScript = $null
+foreach ($property in $starter.properties.definition.actions.PSObject.Properties) {
+    $action = $property.Value
+    if ($action.inputs -and $action.inputs.host -and $action.inputs.host.operationId -eq "RunScriptProd") {
+        $runScript = $action
+        break
+    }
+}
+if (-not $runScript) {
+    throw "Starter has no Excel 'Run script' action. Export the ERP Procurement Import flow."
+}
+$excelSource = [string]$runScript.inputs.parameters.source
+$excelDrive = [string]$runScript.inputs.parameters.drive
+$excelScriptId = [string]$runScript.inputs.parameters.scriptId
+if ($excelSource -notlike ("*" + $erpSiteId + "*")) {
+    throw "Starter Run script must use the Houston Operations ERP site (ERP Staging library)."
+}
+if ([string]::IsNullOrWhiteSpace($excelDrive) -or [string]::IsNullOrWhiteSpace($excelScriptId)) {
+    throw "Starter Run script is missing its drive or script."
+}
+Write-Host ("Excel source: " + $excelSource)
+Write-Host ("Script id:    " + $excelScriptId)
+
+foreach ($key in @("shared_sharepointonline", "shared_excelonlinebusiness")) {
+    $reference = $starter.properties.connectionReferences.$key
+    if (-not $reference) {
+        throw "Starter is missing the $key connection."
+    }
+    $reference.source = "Embedded"
+}
+
+# ---- build the new definition
+$definitionJson = $definitionTemplate.Replace('"__EXCEL_SOURCE__"', (ConvertTo-JsonStringLiteral $excelSource))
+$definitionJson = $definitionJson.Replace('"__EXCEL_DRIVE__"', (ConvertTo-JsonStringLiteral $excelDrive))
+$definitionJson = $definitionJson.Replace('"__EXCEL_SCRIPT_ID__"', (ConvertTo-JsonStringLiteral $excelScriptId))
+if ($definitionJson.Contains("__EXCEL_")) {
+    throw "Internal error: Excel placeholders were not replaced."
+}
+$definition = $definitionJson | ConvertFrom-Json
+
+if ($starter.properties.definition.metadata) {
+    $definition | Add-Member -NotePropertyName metadata -NotePropertyValue $starter.properties.definition.metadata -Force
+}
+$starter.properties.definition = $definition
+$starter.properties.displayName = "ERP Procurement Import"
+$description = "Flow 3 " + $releaseId + ": imports project PO Trackers into the Houston Operations ERP lists. Read-only on project sites."
+if ($starter.properties.PSObject.Properties.Name -contains "description") {
+    $starter.properties.description = $description
+}
+else {
+    $starter.properties | Add-Member -NotePropertyName description -NotePropertyValue $description
+}
+
+$flowJson = $starter | ConvertTo-Json -Depth 100
+
+# ---- write the package: copy the starter and swap only definition.json
+Copy-Item -LiteralPath $starterPath -Destination $outputPath -Force
+$package = [System.IO.Compression.ZipFile]::Open($outputPath, [System.IO.Compression.ZipArchiveMode]::Update)
+try {
+    $package.GetEntry($definitionEntryName).Delete()
+    $entry = $package.CreateEntry($definitionEntryName)
+    $writer = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+    try { $writer.Write($flowJson) } finally { $writer.Dispose() }
+}
+finally {
+    $package.Dispose()
+}
+
+Write-Host ""
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host (" FLOW 3 PACKAGE BUILD COMPLETE  " + $releaseId) -ForegroundColor Green
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host "Import package:" -ForegroundColor Green
+Write-Host ("  " + $outputPath)
+Write-Host ""
+Write-Host "  Projects   = 625003" -ForegroundColor Yellow
+Write-Host "  Schedule   = daily 06:00 Central" -ForegroundColor Yellow
+Write-Host "  Script     = PO-TRACKER-IMPORT-2 (re-paste office-scripts/PO-Tracker-Import.ts if older)" -ForegroundColor Yellow
+Write-Host "  Writes     = Houston Operations ERP only (ERP Staging + 3 ERP lists)" -ForegroundColor Yellow
+Write-Host "  Deletes    = 0" -ForegroundColor Green
+Write-Host ""
+Write-Host "Import using: Power Automate > Import > Import Package (Legacy)" -ForegroundColor Yellow
+Write-Host "  Choose 'Update' on ERP Procurement Import and select the existing connections." -ForegroundColor Yellow
+Write-Host "Flow 1 live intake and Flow 2 reconciliation are unaffected by this script." -ForegroundColor Yellow

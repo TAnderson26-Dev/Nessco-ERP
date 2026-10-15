@@ -2,6 +2,8 @@
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -106,6 +108,28 @@ class Flow3PackageTests(unittest.TestCase):
         text = json.dumps(self.definition)
         self.assertNotIn('"DELETE"', text.upper())
         self.assertNotIn("DeleteItem", text)
+
+    def test_committed_powershell_builder_is_current(self):
+        path = ROOT / builder.POWERSHELL_BUILDER
+        self.assertTrue(path.exists(), "run tools/build_procurement_import_flow.py")
+        committed = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(committed, builder.powershell_builder().replace("\r\n", "\n"))
+        committed.encode("ascii")
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh not installed")
+    def test_powershell_builder_matches_python_package(self):
+        out = Path(self.tmp.name) / "flow3_ps.zip"
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / builder.POWERSHELL_BUILDER),
+                        str(STARTER[-1]), str(out)], check=True, capture_output=True,
+                       timeout=180)
+        with zipfile.ZipFile(out) as ps, zipfile.ZipFile(self.zip_path) as py:
+            self.assertEqual(sorted(ps.namelist()), sorted(py.namelist()))
+            for name in py.namelist():
+                left, right = ps.read(name), py.read(name)
+                if name.endswith(".json"):
+                    left = json.loads(left.decode("utf-8-sig"))
+                    right = json.loads(right.decode("utf-8-sig"))
+                self.assertEqual(left, right, name)
 
 
 if __name__ == "__main__":

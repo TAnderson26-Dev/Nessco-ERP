@@ -27,6 +27,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION = "1.0.0"
 OUTPUT_NAME = f"ERP_Procurement_Import_v{VERSION}.zip"
 DEFINITION_SNAPSHOT = "Flow3_ProcurementImport.definition.json"
+POWERSHELL_BUILDER = "ERP Procurement.ps1"
+EXCEL_PLACEHOLDERS = {"source": "__EXCEL_SOURCE__", "drive": "__EXCEL_DRIVE__",
+                      "scriptId": "__EXCEL_SCRIPT_ID__"}
 
 ERP_SITE = "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP"
 SOURCE_SITE = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects"
@@ -721,6 +724,219 @@ def build_package(starter_path, output_path):
     return flow
 
 
+PS_TEMPLATE = r'''$ErrorActionPreference = "Stop"
+
+# ============================================================
+# ERP PROCUREMENT IMPORT - FLOW 3  (__VERSION__)
+# ============================================================
+# GENERATED FILE - do not edit by hand.
+# Source: tools/build_procurement_import_flow.py (run it to regenerate).
+#
+# SEPARATION RULE: Flow 3 is separate from Flow 1 (live intake) and
+# Flow 2 (reconciliation). This script never touches their packages.
+#
+# What the flow does, per configured project (daily 06:00 Central):
+#   1. reads the project's PO Tracker folder (GET only),
+#   2. copies the newest "PO Tracker*.xlsx" into ERP Staging on
+#      Houston Operations ERP (the project file is only read),
+#   3. runs the read-only "ERP PO Tracker Import" Office Script on the copy,
+#   4. upserts ERP PO Lines / ERP Import Exceptions, logs ERP Import Runs.
+#   Nothing is ever deleted. Project-site files are never changed.
+#
+# How to use:
+#   1. Export the "ERP Procurement Import" flow (Export > Package (.zip)).
+#   2. Run this script and pick that zip (or set FLOW3_STARTER_PACKAGE).
+#   3. Import the generated zip with "Update" on the existing flow.
+# ============================================================
+
+$releaseId = "__VERSION__"
+$outputName = "__OUTPUT_NAME__"
+$erpSiteId = "__ERP_SITE_ID__"
+
+$definitionTemplate = @'
+__DEFINITION__
+'@
+
+function Resolve-Flow3StarterPackage {
+    param([string]$ConfiguredPath)
+
+    $candidate = $ConfiguredPath
+    if ([string]::IsNullOrWhiteSpace($candidate)) {
+        $candidate = $env:FLOW3_STARTER_PACKAGE
+    }
+    if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            throw "Starter package not found: $candidate"
+        }
+        return (Resolve-Path -LiteralPath $candidate).Path
+    }
+
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+    }
+    catch {
+        throw "Set FLOW3_STARTER_PACKAGE to the exported ERP Procurement Import zip."
+    }
+
+    $dialog = New-Object System.Windows.Forms.OpenFileDialog
+    $dialog.Title = "Select the exported ERP Procurement Import package (.zip)"
+    $dialog.Filter = "ZIP files (*.zip)|*.zip"
+    if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+        throw "No starter package selected."
+    }
+    return $dialog.FileName
+}
+
+function ConvertTo-JsonStringLiteral {
+    param([string]$Value)
+    return (ConvertTo-Json -InputObject $Value -Compress)
+}
+
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+Write-Host ""
+Write-Host ("ERP Procurement Import builder " + $releaseId) -ForegroundColor Cyan
+
+$starterPath = Resolve-Flow3StarterPackage $args[0]
+Write-Host ("Starter package: " + $starterPath)
+
+$outputDir = Split-Path -Parent $starterPath
+if ($args.Count -gt 1 -and -not [string]::IsNullOrWhiteSpace($args[1])) {
+    $outputPath = [System.IO.Path]::GetFullPath($args[1])
+}
+else {
+    $outputPath = Join-Path $outputDir $outputName
+}
+if ($outputPath -eq $starterPath) {
+    throw "Output path must differ from the starter package."
+}
+
+# ---- read the starter flow
+$archive = [System.IO.Compression.ZipFile]::OpenRead($starterPath)
+try {
+    $entries = @($archive.Entries | Where-Object { $_.FullName -like "*definition.json" -and $_.FullName -notlike "*/apisMap.json" })
+    if ($entries.Count -ne 1) {
+        throw ("Expected exactly one definition.json in the starter, found " + $entries.Count + ".")
+    }
+    $definitionEntryName = $entries[0].FullName
+    $reader = New-Object System.IO.StreamReader($entries[0].Open())
+    try { $starterJson = $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+finally {
+    $archive.Dispose()
+}
+
+$starter = $starterJson | ConvertFrom-Json
+if (-not $starter.properties -or -not $starter.properties.definition) {
+    throw "Starter definition.json has no properties.definition."
+}
+
+# ---- harvest the Excel Run script settings (must point at the ERP site)
+$runScript = $null
+foreach ($property in $starter.properties.definition.actions.PSObject.Properties) {
+    $action = $property.Value
+    if ($action.inputs -and $action.inputs.host -and $action.inputs.host.operationId -eq "RunScriptProd") {
+        $runScript = $action
+        break
+    }
+}
+if (-not $runScript) {
+    throw "Starter has no Excel 'Run script' action. Export the ERP Procurement Import flow."
+}
+$excelSource = [string]$runScript.inputs.parameters.source
+$excelDrive = [string]$runScript.inputs.parameters.drive
+$excelScriptId = [string]$runScript.inputs.parameters.scriptId
+if ($excelSource -notlike ("*" + $erpSiteId + "*")) {
+    throw "Starter Run script must use the Houston Operations ERP site (ERP Staging library)."
+}
+if ([string]::IsNullOrWhiteSpace($excelDrive) -or [string]::IsNullOrWhiteSpace($excelScriptId)) {
+    throw "Starter Run script is missing its drive or script."
+}
+Write-Host ("Excel source: " + $excelSource)
+Write-Host ("Script id:    " + $excelScriptId)
+
+foreach ($key in @("shared_sharepointonline", "shared_excelonlinebusiness")) {
+    $reference = $starter.properties.connectionReferences.$key
+    if (-not $reference) {
+        throw "Starter is missing the $key connection."
+    }
+    $reference.source = "Embedded"
+}
+
+# ---- build the new definition
+$definitionJson = $definitionTemplate.Replace('"__EXCEL_SOURCE__"', (ConvertTo-JsonStringLiteral $excelSource))
+$definitionJson = $definitionJson.Replace('"__EXCEL_DRIVE__"', (ConvertTo-JsonStringLiteral $excelDrive))
+$definitionJson = $definitionJson.Replace('"__EXCEL_SCRIPT_ID__"', (ConvertTo-JsonStringLiteral $excelScriptId))
+if ($definitionJson.Contains("__EXCEL_")) {
+    throw "Internal error: Excel placeholders were not replaced."
+}
+$definition = $definitionJson | ConvertFrom-Json
+
+if ($starter.properties.definition.metadata) {
+    $definition | Add-Member -NotePropertyName metadata -NotePropertyValue $starter.properties.definition.metadata -Force
+}
+$starter.properties.definition = $definition
+$starter.properties.displayName = "ERP Procurement Import"
+$description = "Flow 3 " + $releaseId + ": imports project PO Trackers into the Houston Operations ERP lists. Read-only on project sites."
+if ($starter.properties.PSObject.Properties.Name -contains "description") {
+    $starter.properties.description = $description
+}
+else {
+    $starter.properties | Add-Member -NotePropertyName description -NotePropertyValue $description
+}
+
+$flowJson = $starter | ConvertTo-Json -Depth 100
+
+# ---- write the package: copy the starter and swap only definition.json
+Copy-Item -LiteralPath $starterPath -Destination $outputPath -Force
+$package = [System.IO.Compression.ZipFile]::Open($outputPath, [System.IO.Compression.ZipArchiveMode]::Update)
+try {
+    $package.GetEntry($definitionEntryName).Delete()
+    $entry = $package.CreateEntry($definitionEntryName)
+    $writer = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+    try { $writer.Write($flowJson) } finally { $writer.Dispose() }
+}
+finally {
+    $package.Dispose()
+}
+
+Write-Host ""
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host (" FLOW 3 PACKAGE BUILD COMPLETE  " + $releaseId) -ForegroundColor Green
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host "Import package:" -ForegroundColor Green
+Write-Host ("  " + $outputPath)
+Write-Host ""
+Write-Host "  Projects   = __PROJECTS__" -ForegroundColor Yellow
+Write-Host "  Schedule   = daily 06:00 Central" -ForegroundColor Yellow
+Write-Host "  Script     = __SCRIPT_SCHEMA__ (re-paste office-scripts/PO-Tracker-Import.ts if older)" -ForegroundColor Yellow
+Write-Host "  Writes     = Houston Operations ERP only (ERP Staging + 3 ERP lists)" -ForegroundColor Yellow
+Write-Host "  Deletes    = 0" -ForegroundColor Green
+Write-Host ""
+Write-Host "Import using: Power Automate > Import > Import Package (Legacy)" -ForegroundColor Yellow
+Write-Host "  Choose 'Update' on ERP Procurement Import and select the existing connections." -ForegroundColor Yellow
+Write-Host "Flow 1 live intake and Flow 2 reconciliation are unaffected by this script." -ForegroundColor Yellow
+'''
+
+
+def powershell_builder():
+    definition = json.dumps(build_definition(EXCEL_PLACEHOLDERS), indent=2)
+    if "\n'@" in definition or definition.startswith("'@"):
+        raise SystemExit("Definition would terminate the PowerShell here-string.")
+    values = {
+        "__VERSION__": f"v{VERSION}",
+        "__OUTPUT_NAME__": OUTPUT_NAME,
+        "__ERP_SITE_ID__": ERP_SITE_ID,
+        "__PROJECTS__": ", ".join(p["projectNumber"] for p in PROJECTS),
+        "__SCRIPT_SCHEMA__": SCRIPT_SCHEMA,
+    }
+    text = PS_TEMPLATE
+    for token, value in values.items():
+        text = text.replace(token, value)
+    return text.replace("__DEFINITION__", definition)
+
+
 def default_starter():
     candidates = sorted(glob.glob(os.path.join(ROOT, "ERPPOTracker_*.zip")))
     if not candidates:
@@ -732,6 +948,8 @@ def main(argv):
     starter = argv[1] if len(argv) > 1 else default_starter()
     output = argv[2] if len(argv) > 2 else os.path.join(ROOT, OUTPUT_NAME)
     flow = build_package(starter, output)
+    with open(os.path.join(ROOT, POWERSHELL_BUILDER), "w", encoding="utf-8", newline="\r\n") as handle:
+        handle.write(powershell_builder())
     with open(os.path.join(ROOT, DEFINITION_SNAPSHOT), "w", encoding="utf-8") as handle:
         json.dump(flow, handle, indent=2)
     actions = 0
@@ -743,6 +961,7 @@ def main(argv):
             stack.extend(x for x in (action.get("actions"),
                                      (action.get("else") or {}).get("actions")) if x)
     print(f"Built {output}")
+    print(f"  PowerShell builder: {POWERSHELL_BUILDER}")
     print(f"  starter: {os.path.basename(starter)}")
     print(f"  actions: {actions}; projects: {', '.join(p['projectNumber'] for p in PROJECTS)}")
     print(f"  schedule: daily 06:00 Central; script schema {SCRIPT_SCHEMA}")

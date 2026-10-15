@@ -966,7 +966,10 @@ A separate scheduled flow ("ERP Procurement Import", daily 06:00 Central)
 built by `tools/build_procurement_import_flow.py` from the exported starter
 `ERPPOTracker_*.zip`. The builder keeps the starter's flow identity, so the
 output `ERP_Procurement_Import_v<version>.zip` imports as **Update**.
-`Flow3_ProcurementImport.definition.json` is the reviewed snapshot.
+`Flow3_ProcurementImport.definition.json` is the reviewed snapshot. The
+builder also generates **`ERP Procurement.ps1`**, a self-contained PowerShell
+builder like the Flow 1/Flow 2 files: run it, pick the exported starter zip, and
+it writes the import zip next to it.
 
 Per configured project (`PROJECTS` in the builder; currently 625003):
 
