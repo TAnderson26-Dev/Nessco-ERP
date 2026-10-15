@@ -109,6 +109,40 @@ class Flow3PackageTests(unittest.TestCase):
         self.assertNotIn('"DELETE"', text.upper())
         self.assertNotIn("DeleteItem", text)
 
+    def test_variables_are_declared_at_top_level(self):
+        declared = {v["name"] for a in self.definition["actions"].values()
+                    if a["type"] == "InitializeVariable" for v in a["inputs"]["variables"]}
+        text = json.dumps(self.definition)
+        for name in re.findall(r"variables\('([^']+)'\)", text):
+            self.assertIn(name, declared)
+        for name, action in self.actions.items():
+            if action["type"] in ("SetVariable", "AppendToArrayVariable"):
+                self.assertIn(action["inputs"]["name"], declared, name)
+
+    def test_every_stop_records_its_reason(self):
+        for name, action in self.actions.items():
+            if name.startswith("Stop_"):
+                self.assertEqual(action["inputs"], "@int(variables('StopReason'))", name)
+                self.assertIn(f"Set_{name}_Reason", action["runAfter"])
+        details = self.actions["Build_Failure_Log"]["inputs"]["Details"]
+        self.assertIn("variables('StopReason')", details)
+
+    def test_rebuild_from_export_of_built_flow(self):
+        again = Path(self.tmp.name) / "flow3_again.zip"
+        flow = builder.build_package(str(self.zip_path), str(again))
+        self.assertEqual(flow["properties"]["definition"], self.definition)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh not installed")
+    def test_powershell_rebuilds_from_export_of_built_flow(self):
+        out = Path(self.tmp.name) / "flow3_ps_again.zip"
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / builder.POWERSHELL_BUILDER),
+                        str(self.zip_path), out.name], check=True, capture_output=True,
+                       timeout=180, cwd=self.tmp.name)
+        with zipfile.ZipFile(out) as ps:
+            name = next(n for n in ps.namelist() if n.endswith("/definition.json"))
+            flow = json.loads(ps.read(name).decode("utf-8-sig"))
+        self.assertEqual(flow["properties"]["definition"], self.definition)
+
     def test_committed_powershell_builder_is_current(self):
         path = ROOT / builder.POWERSHELL_BUILDER
         self.assertTrue(path.exists(), "run tools/build_procurement_import_flow.py")

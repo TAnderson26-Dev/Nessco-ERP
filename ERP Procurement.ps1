@@ -73,9 +73,26 @@ $definitionTemplate = @'
         ]
       }
     },
-    "Project_Config": {
+    "Initialize_Stop_Reason": {
       "runAfter": {
         "Initialize_Failed_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "StopReason",
+            "type": "string",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "Project_Config": {
+      "runAfter": {
+        "Initialize_Stop_Reason": [
           "Succeeded"
         ]
       },
@@ -934,8 +951,20 @@ $definitionTemplate = @'
       "type": "Foreach",
       "foreach": "@outputs('Project_Config')",
       "actions": {
-        "Import_Project": {
+        "Reset_Stop_Reason": {
           "runAfter": {},
+          "type": "SetVariable",
+          "inputs": {
+            "name": "StopReason",
+            "value": ""
+          }
+        },
+        "Import_Project": {
+          "runAfter": {
+            "Reset_Stop_Reason": [
+              "Succeeded"
+            ]
+          },
           "type": "Scope",
           "actions": {
             "List_Tracker_Files": {
@@ -980,10 +1009,22 @@ $definitionTemplate = @'
               "type": "If",
               "expression": "@empty(body('Filter_Tracker_Files'))",
               "actions": {
-                "Stop_No_Tracker": {
+                "Set_Stop_No_Tracker_Reason": {
                   "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'No PO Tracker*.xlsx in ', items('Import_Projects')?['trackerFolder'])}"
+                  }
+                },
+                "Stop_No_Tracker": {
+                  "runAfter": {
+                    "Set_Stop_No_Tracker_Reason": [
+                      "Succeeded"
+                    ]
+                  },
                   "type": "Compose",
-                  "inputs": "@int(concat('FLOW3_STOP: ', 'No PO Tracker*.xlsx in ', items('Import_Projects')?['trackerFolder']))"
+                  "inputs": "@int(variables('StopReason'))"
                 }
               },
               "else": {
@@ -1121,10 +1162,22 @@ $definitionTemplate = @'
               "actions": {},
               "else": {
                 "actions": {
-                  "Stop_Import_Rejected": {
+                  "Set_Stop_Import_Rejected_Reason": {
                     "runAfter": {},
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "StopReason",
+                      "value": "@{concat('FLOW3_STOP: ', 'Import rejected (expected schema PO-TRACKER-IMPORT-2; update the Office Script if older). schema=', string(outputs('Import_Result')?['schemaVersion']), ' lines=', string(outputs('Import_Result')?['summary']?['lineCount']), ' sheets=', string(outputs('Import_Result')?['sheetsScanned']), ' errors=', string(outputs('Import_Result')?['exceptions']))}"
+                    }
+                  },
+                  "Stop_Import_Rejected": {
+                    "runAfter": {
+                      "Set_Stop_Import_Rejected_Reason": [
+                        "Succeeded"
+                      ]
+                    },
                     "type": "Compose",
-                    "inputs": "@int(concat('FLOW3_STOP: ', 'Import rejected (expected schema PO-TRACKER-IMPORT-2; update the Office Script if older). schema=', string(outputs('Import_Result')?['schemaVersion']), ' lines=', string(outputs('Import_Result')?['summary']?['lineCount']), ' sheets=', string(outputs('Import_Result')?['sheetsScanned']), ' errors=', string(outputs('Import_Result')?['exceptions'])))"
+                    "inputs": "@int(variables('StopReason'))"
                   }
                 }
               }
@@ -1163,10 +1216,22 @@ $definitionTemplate = @'
               "type": "If",
               "expression": "@greaterOrEqual(length(body('Get_Existing_Lines')?['value']), 5000)",
               "actions": {
-                "Stop_Too_Many_Lines": {
+                "Set_Stop_Too_Many_Lines_Reason": {
                   "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'ERP PO Lines has 5000+ rows for this project; paging must be added before importing.')}"
+                  }
+                },
+                "Stop_Too_Many_Lines": {
+                  "runAfter": {
+                    "Set_Stop_Too_Many_Lines_Reason": [
+                      "Succeeded"
+                    ]
+                  },
                   "type": "Compose",
-                  "inputs": "@int(concat('FLOW3_STOP: ', 'ERP PO Lines has 5000+ rows for this project; paging must be added before importing.'))"
+                  "inputs": "@int(variables('StopReason'))"
                 }
               },
               "else": {
@@ -1470,9 +1535,40 @@ $definitionTemplate = @'
                 "authentication": "@parameters('$authentication')"
               }
             },
-            "Build_Exception_Payloads": {
+            "Check_Exception_Page_Size": {
               "runAfter": {
                 "Get_Existing_Exceptions": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@greaterOrEqual(length(body('Get_Existing_Exceptions')?['value']), 5000)",
+              "actions": {
+                "Set_Stop_Too_Many_Exceptions_Reason": {
+                  "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'ERP Import Exceptions has 5000+ rows for this project; paging must be added before importing.')}"
+                  }
+                },
+                "Stop_Too_Many_Exceptions": {
+                  "runAfter": {
+                    "Set_Stop_Too_Many_Exceptions_Reason": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@int(variables('StopReason'))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Build_Exception_Payloads": {
+              "runAfter": {
+                "Check_Exception_Page_Size": [
                   "Succeeded"
                 ]
               },
@@ -1794,7 +1890,7 @@ $definitionTemplate = @'
             "ProjectNumber": "@items('Import_Projects')?['projectNumber']",
             "Importer": "PO Tracker",
             "RunStatus": "FAILED",
-            "Details": "@string(body('Select_Failed_Steps'))"
+            "Details": "@concat(if(empty(variables('StopReason')), '', concat(variables('StopReason'), ' | ')), 'failed steps: ', string(body('Select_Failed_Steps')))"
           }
         },
         "Write_Failure_Log": {
@@ -1921,7 +2017,7 @@ Write-Host ("Starter package: " + $starterPath)
 
 $outputDir = Split-Path -Parent $starterPath
 if ($args.Count -gt 1 -and -not [string]::IsNullOrWhiteSpace($args[1])) {
-    $outputPath = [System.IO.Path]::GetFullPath($args[1])
+    $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($args[1])
 }
 else {
     $outputPath = Join-Path $outputDir $outputName
@@ -1951,14 +2047,26 @@ if (-not $starter.properties -or -not $starter.properties.definition) {
 }
 
 # ---- harvest the Excel Run script settings (must point at the ERP site)
-$runScript = $null
-foreach ($property in $starter.properties.definition.actions.PSObject.Properties) {
-    $action = $property.Value
-    if ($action.inputs -and $action.inputs.host -and $action.inputs.host.operationId -eq "RunScriptProd") {
-        $runScript = $action
-        break
+# Searches nested scopes too, so an export of an already-built Flow 3 works as a starter.
+function Find-RunScriptAction {
+    param($Actions)
+    if (-not $Actions) { return $null }
+    foreach ($property in $Actions.PSObject.Properties) {
+        $action = $property.Value
+        $inputs = $action.inputs
+        if ($inputs -is [System.Management.Automation.PSCustomObject] -and $inputs.host -and $inputs.host.operationId -eq "RunScriptProd") {
+            return $action
+        }
+        $found = Find-RunScriptAction $action.actions
+        if ($found) { return $found }
+        if ($action.else) {
+            $found = Find-RunScriptAction $action.else.actions
+            if ($found) { return $found }
+        }
     }
+    return $null
 }
+$runScript = Find-RunScriptAction $starter.properties.definition.actions
 if (-not $runScript) {
     throw "Starter has no Excel 'Run script' action. Export the ERP Procurement Import flow."
 }
@@ -2008,6 +2116,7 @@ $flowJson = $starter | ConvertTo-Json -Depth 100
 
 # ---- write the package: copy the starter and swap only definition.json
 Copy-Item -LiteralPath $starterPath -Destination $outputPath -Force
+(Get-Item -LiteralPath $outputPath).IsReadOnly = $false
 $package = [System.IO.Compression.ZipFile]::Open($outputPath, [System.IO.Compression.ZipArchiveMode]::Update)
 try {
     $package.GetEntry($definitionEntryName).Delete()

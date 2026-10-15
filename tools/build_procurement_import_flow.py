@@ -250,9 +250,19 @@ def foreach(source, actions, after=(), concurrency=1):
             "runtimeConfiguration": {"concurrency": {"repetitions": concurrency}}}
 
 
-def fail(message_expression, after=()):
-    """Fails the enclosing scope with a readable message (int() of text throws)."""
-    return compose(f"@int(concat('FLOW3_STOP: ', {message_expression}))", after)
+def fail(name, message_expression):
+    """Records why the project stopped, then fails the enclosing scope (int() of text throws).
+
+    The reason is kept in the StopReason variable because a failed Condition only reports
+    a generic "An action failed" to result(); the failure log needs the real message.
+    """
+    reason = f"Set_{name}_Reason"
+    return {
+        reason: {"runAfter": {}, "type": "SetVariable",
+                 "inputs": {"name": "StopReason",
+                            "value": f"@{{concat('FLOW3_STOP: ', {message_expression})}}"}},
+        name: compose("@int(variables('StopReason'))", after=(reason,)),
+    }
 
 
 def items_uri(list_title, suffix=""):
@@ -449,7 +459,7 @@ def import_project_actions(excel):
         after=("List_Tracker_Files",))
     a["Check_Tracker_Found"] = condition(
         "@empty(body('Filter_Tracker_Files'))",
-        {"Stop_No_Tracker": fail(f"'No PO Tracker*.xlsx in ', {folder}")},
+        fail("Stop_No_Tracker", f"'No PO Tracker*.xlsx in ', {folder}"),
         after=("Filter_Tracker_Files",))
     a["Newest_Tracker"] = compose(
         "@last(sort(body('Filter_Tracker_Files'), 'TimeLastModified'))",
@@ -500,12 +510,13 @@ def import_project_actions(excel):
         f"greater(coalesce(outputs('Import_Result')?['summary']?['lineCount'],0),0), "
         f"equals(outputs('Import_Result')?['projectNumber'], {project}))",
         {},
-        {"Stop_Import_Rejected": fail(
+        fail(
+            "Stop_Import_Rejected",
             f"'Import rejected (expected schema {SCRIPT_SCHEMA}; update the Office Script if "
             "older). schema=', string(outputs('Import_Result')?['schemaVersion']), "
             "' lines=', string(outputs('Import_Result')?['summary']?['lineCount']), "
             "' sheets=', string(outputs('Import_Result')?['sheetsScanned']), "
-            "' errors=', string(outputs('Import_Result')?['exceptions'])")},
+            "' errors=', string(outputs('Import_Result')?['exceptions'])"),
         after=("Import_Result",))
 
     # ---- PO lines
@@ -516,8 +527,8 @@ def import_project_actions(excel):
         after=("Validate_Import",))
     a["Check_Line_Page_Size"] = condition(
         "@greaterOrEqual(length(body('Get_Existing_Lines')?['value']), 5000)",
-        {"Stop_Too_Many_Lines": fail("'ERP PO Lines has 5000+ rows for this project; "
-                                     "paging must be added before importing.'")},
+        fail("Stop_Too_Many_Lines", "'ERP PO Lines has 5000+ rows for this project; "
+                                    "paging must be added before importing.'"),
         after=("Get_Existing_Lines",))
     a["Build_Line_Payloads"] = select("@outputs('Import_Result')?['lines']", line_mapping(),
                                       after=("Check_Line_Page_Size",))
@@ -544,9 +555,14 @@ def import_project_actions(excel):
         items_uri(EXCEPTIONS_LIST, "?$select=Id,Title,ImportState,IsOpen"
                                    f"&$filter=ProjectNumber eq '@{{{project}}}'&$top=5000"),
         after=("Deactivate_If_Safe",))
+    a["Check_Exception_Page_Size"] = condition(
+        "@greaterOrEqual(length(body('Get_Existing_Exceptions')?['value']), 5000)",
+        fail("Stop_Too_Many_Exceptions", "'ERP Import Exceptions has 5000+ rows for this "
+                                         "project; paging must be added before importing.'"),
+        after=("Get_Existing_Exceptions",))
     a["Build_Exception_Payloads"] = select("@outputs('Import_Result')?['exceptions']",
                                            exception_mapping(),
-                                           after=("Get_Existing_Exceptions",))
+                                           after=("Check_Exception_Page_Size",))
     a["Select_Current_Exception_Keys"] = select("@outputs('Import_Result')?['exceptions']",
                                                 "@item()?['exceptionKey']",
                                                 after=("Build_Exception_Payloads",))
@@ -597,7 +613,9 @@ def import_project_actions(excel):
 def build_definition(excel, recurrence_hours=(6,)):
     project = "items('Import_Projects')?['projectNumber']"
     import_loop = {
-        "Import_Project": {"runAfter": {}, "type": "Scope",
+        "Reset_Stop_Reason": {"runAfter": {}, "type": "SetVariable",
+                              "inputs": {"name": "StopReason", "value": ""}},
+        "Import_Project": {"runAfter": run_after("Reset_Stop_Reason"), "type": "Scope",
                            "actions": import_project_actions(excel)},
         "Filter_Failed_Steps": query(
             "@result('Import_Project')",
@@ -613,7 +631,9 @@ def build_definition(excel, recurrence_hours=(6,)):
             "ProjectNumber": f"@{project}",
             "Importer": "PO Tracker",
             "RunStatus": "FAILED",
-            "Details": "@string(body('Select_Failed_Steps'))",
+            "Details": "@concat(if(empty(variables('StopReason')), '', "
+                       "concat(variables('StopReason'), ' | ')), 'failed steps: ', "
+                       "string(body('Select_Failed_Steps')))",
         }, after=("Select_Failed_Steps",)),
         "Write_Failure_Log": sp_http(ERP_SITE, "POST", items_uri(RUNS_LIST),
                                      body="@{string(outputs('Build_Failure_Log'))}",
@@ -629,7 +649,11 @@ def build_definition(excel, recurrence_hours=(6,)):
             "runAfter": {}, "type": "InitializeVariable",
             "inputs": {"variables": [{"name": "FailedProjects", "type": "array", "value": []}]},
         },
-        "Project_Config": compose(PROJECTS, after=("Initialize_Failed_Projects",)),
+        "Initialize_Stop_Reason": {
+            "runAfter": run_after("Initialize_Failed_Projects"), "type": "InitializeVariable",
+            "inputs": {"variables": [{"name": "StopReason", "type": "string", "value": ""}]},
+        },
+        "Project_Config": compose(PROJECTS, after=("Initialize_Stop_Reason",)),
         "List_Schema": compose([{k: v for k, v in entry.items()} for entry in LIST_SCHEMA],
                                after=("Project_Config",)),
         "Ensure_Lists": foreach("@outputs('List_Schema')", ensure_lists_actions(),
@@ -680,11 +704,19 @@ def find_flow_files(names):
     return definition[0]
 
 
+def iter_actions(actions):
+    for action in (actions or {}).values():
+        yield action
+        yield from iter_actions(action.get("actions"))
+        yield from iter_actions((action.get("else") or {}).get("actions"))
+
+
 def excel_settings(starter_definition):
     actions = starter_definition["properties"]["definition"]["actions"]
-    for action in actions.values():
-        host = action.get("inputs", {}).get("host", {})
-        if host.get("operationId") == "RunScriptProd":
+    for action in iter_actions(actions):
+        inputs = action.get("inputs")
+        host = inputs.get("host") if isinstance(inputs, dict) else None
+        if isinstance(host, dict) and host.get("operationId") == "RunScriptProd":
             params = action["inputs"]["parameters"]
             settings = {k: params[k] for k in ("source", "drive", "scriptId")}
             if ERP_SITE_ID not in settings["source"]:
@@ -803,7 +835,7 @@ Write-Host ("Starter package: " + $starterPath)
 
 $outputDir = Split-Path -Parent $starterPath
 if ($args.Count -gt 1 -and -not [string]::IsNullOrWhiteSpace($args[1])) {
-    $outputPath = [System.IO.Path]::GetFullPath($args[1])
+    $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($args[1])
 }
 else {
     $outputPath = Join-Path $outputDir $outputName
@@ -833,14 +865,26 @@ if (-not $starter.properties -or -not $starter.properties.definition) {
 }
 
 # ---- harvest the Excel Run script settings (must point at the ERP site)
-$runScript = $null
-foreach ($property in $starter.properties.definition.actions.PSObject.Properties) {
-    $action = $property.Value
-    if ($action.inputs -and $action.inputs.host -and $action.inputs.host.operationId -eq "RunScriptProd") {
-        $runScript = $action
-        break
+# Searches nested scopes too, so an export of an already-built Flow 3 works as a starter.
+function Find-RunScriptAction {
+    param($Actions)
+    if (-not $Actions) { return $null }
+    foreach ($property in $Actions.PSObject.Properties) {
+        $action = $property.Value
+        $inputs = $action.inputs
+        if ($inputs -is [System.Management.Automation.PSCustomObject] -and $inputs.host -and $inputs.host.operationId -eq "RunScriptProd") {
+            return $action
+        }
+        $found = Find-RunScriptAction $action.actions
+        if ($found) { return $found }
+        if ($action.else) {
+            $found = Find-RunScriptAction $action.else.actions
+            if ($found) { return $found }
+        }
     }
+    return $null
 }
+$runScript = Find-RunScriptAction $starter.properties.definition.actions
 if (-not $runScript) {
     throw "Starter has no Excel 'Run script' action. Export the ERP Procurement Import flow."
 }
@@ -890,6 +934,7 @@ $flowJson = $starter | ConvertTo-Json -Depth 100
 
 # ---- write the package: copy the starter and swap only definition.json
 Copy-Item -LiteralPath $starterPath -Destination $outputPath -Force
+(Get-Item -LiteralPath $outputPath).IsReadOnly = $false
 $package = [System.IO.Compression.ZipFile]::Open($outputPath, [System.IO.Compression.ZipArchiveMode]::Update)
 try {
     $package.GetEntry($definitionEntryName).Delete()
