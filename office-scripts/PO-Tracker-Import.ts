@@ -79,12 +79,30 @@ interface PoTrackerResult {
   projectNumber: string;
   sourceName: string;
   sheetName: string;
+  sheetsScanned: string;
   lines: PoLine[];
   exceptions: ImportException[];
   summary: ImportSummary;
 }
 
 type CellValue = string | number | boolean;
+
+// Minimal ambient Office Scripts types for type-checking outside Excel.
+declare namespace ExcelScript {
+  interface Workbook {
+    getWorksheets(): Worksheet[];
+  }
+
+  interface Worksheet {
+    getUsedRange(valuesOnly?: boolean): Range;
+    getName(): string;
+  }
+
+  interface Range {
+    getValues(): CellValue[][];
+    getRowIndex(): number;
+  }
+}
 
 interface ColumnMap {
   status: number;
@@ -143,18 +161,32 @@ function main(
   projectNumber: string,
   sourceName: string
 ): PoTrackerResult {
-  const sheets = workbook.getWorksheets();
-  for (const sheet of sheets) {
+  const scanned: string[] = [];
+  for (const sheet of workbook.getWorksheets()) {
     const used = sheet.getUsedRange(true);
     if (!used) {
+      scanned.push(`${sheet.getName()} (empty)`);
       continue;
     }
     const values = used.getValues() as CellValue[][];
     if (findHeaderRow(values) >= 0) {
-      return parsePoTracker(values, used.getRowIndex(), projectNumber, sourceName, sheet.getName());
+      const result = parsePoTracker(values, used.getRowIndex(), projectNumber, sourceName,
+        sheet.getName());
+      scanned.push(`${sheet.getName()} ${used.getAddress()} (tracker)`);
+      result.sheetsScanned = scanned.join("; ");
+      return result;
     }
+    scanned.push(`${sheet.getName()} ${used.getAddress()} first row: ` +
+      describeRow(values.length > 0 ? values[0] : []));
   }
-  return parsePoTracker([], 0, projectNumber, sourceName, "");
+  const empty = parsePoTracker([], 0, projectNumber, sourceName, "");
+  empty.sheetsScanned = scanned.length > 0 ? scanned.join("; ") : "(workbook has no worksheets)";
+  return empty;
+}
+
+function describeRow(row: CellValue[]): string {
+  const cells = row.map((value) => cleanText(value)).filter((text) => text !== "").slice(0, 6);
+  return cells.length > 0 ? cells.join(" | ").substring(0, 160) : "(blank)";
 }
 
 function parsePoTracker(
@@ -487,6 +519,7 @@ function parsePoTracker(
     projectNumber: project,
     sourceName: cleanText(sourceName),
     sheetName,
+    sheetsScanned: "",
     lines,
     exceptions,
     summary: {

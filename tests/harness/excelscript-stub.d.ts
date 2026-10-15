@@ -4,6 +4,7 @@ declare namespace ExcelScript {
     getValues(): (string | number | boolean)[][];
     getRowIndex(): number;
     getColumnIndex(): number;
+    getAddress(): string;
   }
   interface Worksheet {
     getName(): string;

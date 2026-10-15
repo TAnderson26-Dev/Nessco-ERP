@@ -58,6 +58,18 @@ def run_xlsx(path):
     return run_grid(json.loads(grid)["values"], source=os.path.basename(path))
 
 
+def run_workbook(worksheets, project="625003", source="test.xlsx"):
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+        json.dump({"worksheets": worksheets}, handle)
+        path = handle.name
+    try:
+        out = subprocess.run(["node", HARNESS, path, project, source],
+                             capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+    finally:
+        os.unlink(path)
+
+
 def codes(result, source_row=None):
     return [e["code"] for e in result["exceptions"]
             if source_row is None or e["sourceRow"] == source_row]
@@ -194,6 +206,24 @@ class SyntheticGridTests(unittest.TestCase):
         ], project="")
         self.assertIn("PROJECT_NUMBER_MISSING", codes(result))
         self.assertFalse(result["lines"][0]["importable"])
+
+    def test_main_finds_tracker_sheet_and_reports_what_it_scanned(self):
+        tracker = [["Block"], HEADER,
+                   row(Status="open", PO_Number=405000001, Purchase_Currency="USD",
+                       Part_Number="A", Qty=1, Total_Price=1, Due_Date=46300)]
+        result = run_workbook([{"name": "Empty", "values": []},
+                               {"name": "Notes", "values": [["hello", "world"]]},
+                               {"name": "Sheet1", "values": tracker}])
+        self.assertEqual(result["sheetName"], "Sheet1")
+        self.assertEqual(result["summary"]["lineCount"], 1)
+        self.assertIn("Empty (empty)", result["sheetsScanned"])
+        self.assertIn("first row: hello | world", result["sheetsScanned"])
+        self.assertIn("(tracker)", result["sheetsScanned"])
+
+        missing = run_workbook([{"name": "Other", "values": [["Some", "Report"]]}])
+        self.assertEqual(missing["sheetName"], "")
+        self.assertIn("HEADER_NOT_FOUND", codes(missing))
+        self.assertIn("Other", missing["sheetsScanned"])
 
     def test_header_variants_mapped_by_name(self):
         variant = list(HEADER)

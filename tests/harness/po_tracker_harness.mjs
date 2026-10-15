@@ -13,10 +13,27 @@ const [gridPath, projectNumber = "", sourceName = ""] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "po-tracker-"));
 try {
   const modulePath = join(dir, "script.mts");
-  writeFileSync(modulePath, readFileSync(scriptPath, "utf8") + "\nexport { parsePoTracker };\n");
-  const { parsePoTracker } = await import(pathToFileURL(modulePath).href);
+  writeFileSync(modulePath, readFileSync(scriptPath, "utf8") + "\nexport { parsePoTracker, main };\n");
+  const { parsePoTracker, main } = await import(pathToFileURL(modulePath).href);
   const grid = JSON.parse(readFileSync(gridPath, "utf8"));
-  const result = parsePoTracker(grid.values, grid.rowOffset || 0, projectNumber, sourceName, grid.sheetName || "");
+  let result;
+  if (grid.worksheets) {
+    // {"worksheets": [{"name": "Sheet1", "values": [[...]]}]} -> run main() on a fake workbook
+    const workbook = {
+      getWorksheets: () => grid.worksheets.map((ws) => ({
+        getName: () => ws.name,
+        getUsedRange: () => (ws.values.length === 0 ? undefined : {
+          getValues: () => ws.values,
+          getRowIndex: () => 0,
+          getColumnIndex: () => 0,
+          getAddress: () => `${ws.name}!A1:?${ws.values.length}`,
+        }),
+      })),
+    };
+    result = main(workbook, projectNumber, sourceName);
+  } else {
+    result = parsePoTracker(grid.values, grid.rowOffset || 0, projectNumber, sourceName, grid.sheetName || "");
+  }
   process.stdout.write(JSON.stringify(result));
 } finally {
   rmSync(dir, { recursive: true, force: true });
