@@ -956,7 +956,7 @@ $definitionTemplate = @'
           "type": "SetVariable",
           "inputs": {
             "name": "StopReason",
-            "value": ""
+            "value": "@string('')"
           }
         },
         "Import_Project": {

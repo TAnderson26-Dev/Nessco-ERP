@@ -614,7 +614,7 @@ def build_definition(excel, recurrence_hours=(6,)):
     project = "items('Import_Projects')?['projectNumber']"
     import_loop = {
         "Reset_Stop_Reason": {"runAfter": {}, "type": "SetVariable",
-                              "inputs": {"name": "StopReason", "value": ""}},
+                              "inputs": {"name": "StopReason", "value": "@string('')"}},
         "Import_Project": {"runAfter": run_after("Reset_Stop_Reason"), "type": "Scope",
                            "actions": import_project_actions(excel)},
         "Filter_Failed_Steps": query(
