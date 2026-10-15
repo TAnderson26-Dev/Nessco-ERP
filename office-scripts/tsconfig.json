@@ -1,0 +1,12 @@
+{
+  "//": "Editor-only: lets VS Code type-check Office Scripts. Excel provides ExcelScript itself.",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2019",
+    "lib": ["ES2019", "ES2017.String"],
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": ["../tests/harness/excelscript-stub.d.ts", "PO-Tracker-Import.ts"]
+}
