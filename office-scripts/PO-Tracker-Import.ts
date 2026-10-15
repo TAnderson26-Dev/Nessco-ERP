@@ -13,7 +13,7 @@
  *   - one block may contain several POs; a PO may appear in several blocks
  */
 
-const SCHEMA_VERSION = "PO-TRACKER-IMPORT-1";
+const SCHEMA_VERSION = "PO-TRACKER-IMPORT-2";
 
 interface PoLine {
   lineKey: string;
@@ -50,9 +50,11 @@ interface PoLine {
   blockTitle: string;
   sourceRow: number;
   exceptionCodes: string;
+  rowHash: string;
 }
 
 interface ImportException {
+  exceptionKey: string;
   severity: string;
   code: string;
   sourceRow: number;
@@ -168,15 +170,16 @@ function main(
       scanned.push(`${sheet.getName()} (empty)`);
       continue;
     }
+    const usedAddress = used.getAddress();
     const values = used.getValues() as CellValue[][];
     if (findHeaderRow(values) >= 0) {
       const result = parsePoTracker(values, used.getRowIndex(), projectNumber, sourceName,
         sheet.getName());
-      scanned.push(`${sheet.getName()} ${used.getAddress()} (tracker)`);
+      scanned.push(`${sheet.getName()} ${usedAddress} (tracker)`);
       result.sheetsScanned = scanned.join("; ");
       return result;
     }
-    scanned.push(`${sheet.getName()} ${used.getAddress()} first row: ` +
+    scanned.push(`${sheet.getName()} ${usedAddress} first row: ` +
       describeRow(values.length > 0 ? values[0] : []));
   }
   const empty = parsePoTracker([], 0, projectNumber, sourceName, "");
@@ -484,6 +487,7 @@ function parsePoTracker(
       blockTitle: block ? block.title : "",
       sourceRow,
       exceptionCodes: codes.join(";"),
+      rowHash: "",
     };
     lines.push(line);
     previous = line;
@@ -499,6 +503,18 @@ function parsePoTracker(
     for (const line of lines) {
       line.importable = false;
     }
+  }
+
+  const cleanSource = cleanText(sourceName);
+  for (const line of lines) {
+    line.rowHash = hashText(`${JSON.stringify(line)}|${cleanSource}`);
+  }
+  const exceptionKeyCounts = new Map<string, number>();
+  for (const e of exceptions) {
+    const base = `${project}|${e.code}|${e.lineKey || `ROW ${e.sourceRow}`}`;
+    const seen = (exceptionKeyCounts.get(base) || 0) + 1;
+    exceptionKeyCounts.set(base, seen);
+    e.exceptionKey = seen === 1 ? base : `${base}|${seen}`;
   }
 
   const statusCounts = new Map<string, number>();
@@ -517,7 +533,7 @@ function parsePoTracker(
   return {
     schemaVersion: SCHEMA_VERSION,
     projectNumber: project,
-    sourceName: cleanText(sourceName),
+    sourceName: cleanSource,
     sheetName,
     sheetsScanned: "",
     lines,
@@ -540,7 +556,7 @@ function parsePoTracker(
 
 function makeException(severity: string, code: string, sourceRow: number, lineKey: string,
   message: string): ImportException {
-  return { severity, code, sourceRow, lineKey, message };
+  return { exceptionKey: "", severity, code, sourceRow, lineKey, message };
 }
 
 function deriveLineStatus(lineType: string, poStatus: string, ordered: number | null,
@@ -764,6 +780,18 @@ function serialToIso(serial: number): string {
 
 function normalizeKeyPart(value: string): string {
   return value.toUpperCase().replace(/\|/g, "/").replace(/\s+/g, " ").trim().substring(0, 60);
+}
+
+/** Two independent FNV-1a 32-bit hashes, used only to detect changed rows. */
+function hashText(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193);
+    b = Math.imul(b ^ code, 0x5bd1e995);
+  }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }
 
 function round2(value: number): number {

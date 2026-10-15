@@ -957,6 +957,40 @@ Offline tooling (no SharePoint access needed):
   and real snapshots (skipped when the gitignored samples are absent).
 - Strict type check: `npx -y -p typescript@5 tsc -p tests/harness/tsconfig.json`.
 
+Script output schema `PO-TRACKER-IMPORT-2` adds a `rowHash` per line and a
+stable `exceptionKey` per exception so the flow can upsert without duplicates.
+
+### ERP Procurement Import flow (PO Tracker → ERP lists)
+
+A separate scheduled flow ("ERP Procurement Import", daily 06:00 Central)
+built by `tools/build_procurement_import_flow.py` from the exported starter
+`ERPPOTracker_*.zip`. The builder keeps the starter's flow identity, so the
+output `ERP_Procurement_Import_v<version>.zip` imports as **Update**.
+`Flow3_ProcurementImport.definition.json` is the reviewed snapshot.
+
+Per configured project (`PROJECTS` in the builder; currently 625003):
+
+1. Read-only `GET` of the project's PO Tracker folder; pick the newest
+   `PO Tracker*.xlsx`.
+2. Copy it into **ERP Staging** on Houston Operations ERP (replace). The
+   project file is only read.
+3. Run the "ERP PO Tracker Import" Office Script on the staging copy and reject
+   the result unless schema is v2, lines > 0, and the project number matches.
+4. Upsert **ERP PO Lines** (Title = line key, change detection by RowHash).
+   Lines that vanish are set Active = No — never deleted — and only when no more
+   than max(25, 25% of existing) vanish at once; otherwise the run is logged
+   `SUCCEEDED_DEACTIVATION_SKIPPED`.
+5. Upsert **ERP Import Exceptions** (Title = exception key); findings that
+   disappear are closed (Open = No).
+6. Write one **ERP Import Runs** row with counts. A failing project writes a
+   `FAILED` row with the failed steps, the other projects continue, and the run
+   ends Failed with `PROJECT_IMPORT_FAILED`.
+
+The three lists and their columns are created on first run if missing. Known
+limit: a project with 5,000+ existing PO lines stops until paging is added.
+Tests: `tests/test_flow3_procurement_import.py`; the source-protection test also
+covers this flow (copies and Excel runs must target the ERP site).
+
 ## HOU ERP — proposed lists and data
 
 The following are requested capabilities, not completed schemas. Do not

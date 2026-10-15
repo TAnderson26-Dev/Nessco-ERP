@@ -225,6 +225,27 @@ class SyntheticGridTests(unittest.TestCase):
         self.assertIn("HEADER_NOT_FOUND", codes(missing))
         self.assertIn("Other", missing["sheetsScanned"])
 
+    def test_row_hash_and_exception_keys_support_upserts(self):
+        grid = [
+            HEADER,
+            row(Status="open", PO_Number=405000001, Purchase_Currency="USD", Part_Number="A",
+                Qty=1, REC="x", BO="y", Total_Price=1, Due_Date=46300),
+            row(Part_Number="B", Qty=2, Total_Price=2, Due_Date=46300),
+        ]
+        first, again = run_grid(grid), run_grid(grid)
+        self.assertEqual(first["schemaVersion"], "PO-TRACKER-IMPORT-2")
+        hashes = [line["rowHash"] for line in first["lines"]]
+        self.assertEqual(hashes, [line["rowHash"] for line in again["lines"]])
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{16}", h) for h in hashes))
+        grid[2] = row(Part_Number="B", Qty=2, REC=2, Total_Price=2, Due_Date=46300)
+        changed = run_grid(grid)
+        self.assertEqual(changed["lines"][0]["rowHash"], hashes[0])
+        self.assertNotEqual(changed["lines"][1]["rowHash"], hashes[1])
+        self.assertNotEqual(run_grid(grid, source="other.xlsx")["lines"][0]["rowHash"], hashes[0])
+        keys = [e["exceptionKey"] for e in first["exceptions"]]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertIn("625003|NUMBER_UNPARSED|625003|405000001|A|1|2", keys)
+
     def test_header_variants_mapped_by_name(self):
         variant = list(HEADER)
         variant[variant.index("Part Number")] = "Item"
@@ -288,6 +309,9 @@ class KaskidaSnapshotTests(unittest.TestCase):
             with self.subTest(snapshot=os.path.basename(path)):
                 keys = [line["lineKey"] for line in result["lines"]]
                 self.assertEqual(len(keys), len(set(keys)))
+                exception_keys = [e["exceptionKey"] for e in result["exceptions"]]
+                self.assertEqual(len(exception_keys), len(set(exception_keys)))
+                self.assertTrue(all(len(k) <= 255 for k in keys + exception_keys))
                 summary = result["summary"]
                 self.assertGreater(summary["lineCount"], 300)
                 self.assertLessEqual(summary["errorCount"], 6)

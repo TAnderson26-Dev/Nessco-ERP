@@ -4,7 +4,7 @@
     "noEmit": true,
     "noImplicitAny": true,
     "target": "ES2019",
-    "lib": ["ES2019"],
+    "lib": ["ES2019", "ES2017.String"],
     "skipLibCheck": true,
     "types": []
   },
