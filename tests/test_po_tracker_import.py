@@ -277,6 +277,10 @@ class ReadOnlyGuardTests(unittest.TestCase):
         self.assertEqual([m for m in mutators if m not in allowed], [])
         self.assertIn("function main(", source)
         self.assertNotRegex(source, r"(:\s*any\b|\bas\s+any\b|<any>|any\[\])")
+        # The Office Scripts editor rejects redeclaring its built-in types;
+        # offline type stubs belong in tests/harness/excelscript-stub.d.ts.
+        self.assertNotRegex(source, r"\bdeclare\b|namespace\s+ExcelScript")
+        self.assertNotRegex(source, r"^\s*(import|export)\b")
 
 
 @unittest.skipUnless(shutil.which("node") and os.path.exists(CURRENT),

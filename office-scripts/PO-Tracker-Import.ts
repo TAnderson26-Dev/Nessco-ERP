@@ -89,23 +89,6 @@ interface PoTrackerResult {
 
 type CellValue = string | number | boolean;
 
-// Minimal ambient Office Scripts types for type-checking outside Excel.
-declare namespace ExcelScript {
-  interface Workbook {
-    getWorksheets(): Worksheet[];
-  }
-
-  interface Worksheet {
-    getUsedRange(valuesOnly?: boolean): Range;
-    getName(): string;
-  }
-
-  interface Range {
-    getValues(): CellValue[][];
-    getRowIndex(): number;
-  }
-}
-
 interface ColumnMap {
   status: number;
   raisedBy: number;
