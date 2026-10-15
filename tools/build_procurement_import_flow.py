@@ -526,7 +526,7 @@ def import_project_actions(excel):
                               f"&$filter=ProjectNumber eq '@{{{project}}}'&$top=5000"),
         after=("Validate_Import",))
     a["Check_Line_Page_Size"] = condition(
-        "@greaterOrEqual(length(body('Get_Existing_Lines')?['value']), 5000)",
+        "@greaterOrEquals(length(body('Get_Existing_Lines')?['value']), 5000)",
         fail("Stop_Too_Many_Lines", "'ERP PO Lines has 5000+ rows for this project; "
                                     "paging must be added before importing.'"),
         after=("Get_Existing_Lines",))
@@ -538,7 +538,7 @@ def import_project_actions(excel):
                             "Get_Existing_Lines", "Build_Line_Payloads",
                             "Select_Current_Line_Keys", after=("Select_Current_Line_Keys",)))
     a["Deactivation_Allowed"] = compose(
-        "@lessOrEqual(length(body('Filter_Vanished_Lines')), "
+        "@lessOrEquals(length(body('Filter_Vanished_Lines')), "
         "max(25, div(length(body('Get_Existing_Lines')?['value']), 4)))",
         after=("Update_Changed_Lines",))
     a["Deactivate_If_Safe"] = condition(
@@ -556,7 +556,7 @@ def import_project_actions(excel):
                                    f"&$filter=ProjectNumber eq '@{{{project}}}'&$top=5000"),
         after=("Deactivate_If_Safe",))
     a["Check_Exception_Page_Size"] = condition(
-        "@greaterOrEqual(length(body('Get_Existing_Exceptions')?['value']), 5000)",
+        "@greaterOrEquals(length(body('Get_Existing_Exceptions')?['value']), 5000)",
         fail("Stop_Too_Many_Exceptions", "'ERP Import Exceptions has 5000+ rows for this "
                                          "project; paging must be added before importing.'"),
         after=("Get_Existing_Exceptions",))

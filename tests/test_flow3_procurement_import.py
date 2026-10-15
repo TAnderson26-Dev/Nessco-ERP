@@ -16,6 +16,18 @@ spec = importlib.util.spec_from_file_location(
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 
+# Workflow Definition Language functions used by Flow 3 (verified names; note the
+# trailing "s" in greaterOrEquals/lessOrEquals). Add new ones only after checking
+# https://learn.microsoft.com/azure/logic-apps/workflow-definition-language-functions-reference
+WDL_FUNCTIONS = {
+    "and", "body", "coalesce", "concat", "contains", "createArray", "div", "empty",
+    "endsWith", "equals", "first", "greater", "greaterOrEquals", "if", "int", "item",
+    "items", "join", "json", "last", "length", "lessOrEquals", "max", "not", "outputs",
+    "parameters", "result", "setProperty", "sort", "startsWith", "string", "substring",
+    "take", "toLower", "utcNow", "variables", "workflow",
+}
+SHAREPOINT_REST_SEGMENTS = {"GetFolderByServerRelativeUrl", "getbytitle"}
+
 REFERENCE = re.compile(r"\b(?:body|outputs|actions|result|items)\('([^']+)'\)")
 
 
@@ -108,6 +120,27 @@ class Flow3PackageTests(unittest.TestCase):
         text = json.dumps(self.definition)
         self.assertNotIn('"DELETE"', text.upper())
         self.assertNotIn("DeleteItem", text)
+
+    def test_expressions_use_known_functions(self):
+        strings = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+            elif isinstance(node, str) and "@" in node:
+                strings.append(node)
+
+        walk(self.definition)
+        used = set()
+        for text in strings:
+            without_literals = re.sub(r"'(?:[^']|'')*'", "''", text)
+            used |= set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", without_literals))
+        unknown = used - WDL_FUNCTIONS - SHAREPOINT_REST_SEGMENTS
+        self.assertEqual(unknown, set(), "unknown expression functions")
 
     def test_variables_are_declared_at_top_level(self):
         declared = {v["name"] for a in self.definition["actions"].values()

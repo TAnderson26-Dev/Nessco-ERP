@@ -1214,7 +1214,7 @@ $definitionTemplate = @'
                 ]
               },
               "type": "If",
-              "expression": "@greaterOrEqual(length(body('Get_Existing_Lines')?['value']), 5000)",
+              "expression": "@greaterOrEquals(length(body('Get_Existing_Lines')?['value']), 5000)",
               "actions": {
                 "Set_Stop_Too_Many_Lines_Reason": {
                   "runAfter": {},
@@ -1458,7 +1458,7 @@ $definitionTemplate = @'
                 ]
               },
               "type": "Compose",
-              "inputs": "@lessOrEqual(length(body('Filter_Vanished_Lines')), max(25, div(length(body('Get_Existing_Lines')?['value']), 4)))"
+              "inputs": "@lessOrEquals(length(body('Filter_Vanished_Lines')), max(25, div(length(body('Get_Existing_Lines')?['value']), 4)))"
             },
             "Deactivate_If_Safe": {
               "runAfter": {
@@ -1542,7 +1542,7 @@ $definitionTemplate = @'
                 ]
               },
               "type": "If",
-              "expression": "@greaterOrEqual(length(body('Get_Existing_Exceptions')?['value']), 5000)",
+              "expression": "@greaterOrEquals(length(body('Get_Existing_Exceptions')?['value']), 5000)",
               "actions": {
                 "Set_Stop_Too_Many_Exceptions_Reason": {
                   "runAfter": {},
