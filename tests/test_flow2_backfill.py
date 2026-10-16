@@ -2,6 +2,7 @@
 
 import copy
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import shutil
@@ -131,9 +132,35 @@ class Expression:
                 return values[0][0 if name == "first" else -1]
             if name == "json":
                 return json.loads(values[0])
+            if name == "concat":
+                return "".join("" if v is None else str(v) for v in values)
+            if name == "contains":
+                return values[1] in values[0]
+            if name == "split":
+                return values[0].split(values[1])
+            if name == "less":
+                return values[0] < values[1]
+            if name == "utcNow":
+                return context["now"]
+            if name in ("addHours", "addMinutes"):
+                unit = "hours" if name == "addHours" else "minutes"
+                moved = parse_time(values[0]) + timedelta(**{unit: values[1]})
+                return moved.strftime("%Y-%m-%dT%H:%M:%S.0000000Z")
+            if name == "ticks":
+                delta = parse_time(values[0]) - datetime(1, 1, 1, tzinfo=timezone.utc)
+                return (delta.days * 86400 + delta.seconds) * 10_000_000 + delta.microseconds * 10
             raise ValueError(f"Unsupported test function: {name}")
 
         return visit(self.node)
+
+
+def parse_time(text):
+    value = datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", text).replace("Z", "+00:00"))
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+NOW = "2026-10-17T07:30:00.0000000Z"
+TOKEN = "this-run|2026-10-17T07:00:00.0000000Z"
 
 
 class BackfillTests(unittest.TestCase):
@@ -169,15 +196,18 @@ class BackfillTests(unittest.TestCase):
                 (directory / "Flow2_RepairPilot.definition.json").read_text(encoding="utf-8-sig")
             )
             cls.definitions[mode] = definition
-            with zipfile.ZipFile(directory / "ERP_Reconciliation_SI_Projects_v0.3.0_REPAIR_PILOT.zip") as package:
+            with zipfile.ZipFile(directory / "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip") as package:
                 name = next(n for n in package.namelist() if n.endswith("/definition.json"))
                 packaged = json.loads(package.read(name).decode("utf-8-sig"))
                 workflow = packaged.get("properties", {}).get("definition", packaged.get("definition", packaged))
                 if workflow["actions"] != definition["actions"]:
                     raise AssertionError("Packaged actions differ from validated definition")
                 trigger = next(iter(workflow["triggers"].values()))
-                if trigger["recurrence"]["frequency"] != "Hour" or trigger["recurrence"]["interval"] != 1:
-                    raise AssertionError("Backfill package must recur hourly")
+                recurrence = trigger["recurrence"]
+                if (recurrence["frequency"] != "Day" or recurrence["interval"] != 1 or
+                        recurrence.get("timeZone") != "Central Standard Time" or
+                        recurrence.get("schedule") != {"hours": ["2"], "minutes": [0]}):
+                    raise AssertionError("Backfill package must run once nightly at 02:00 Central")
                 if "runtimeConfiguration" in trigger:
                     raise AssertionError("Trigger concurrency would block manual recurrence runs")
 
@@ -190,8 +220,8 @@ class BackfillTests(unittest.TestCase):
                     "LastItemID": 5000, "Title": "SI_PROJECTS_600000",
                     "RunOwner": "", "__metadata": {"etag": '"7"'},
                 }},
-                "Read_Backfill_Claim": {"d": {"RunOwner": "this-run", "LastItemID": 5000}},
-                "Read_Backfill_Release": {"d": {"RunOwner": "this-run", "LastItemID": 5000}},
+                "Read_Backfill_Claim": {"d": {"RunOwner": TOKEN, "LastItemID": 5000}},
+                "Read_Backfill_Release": {"d": {"RunOwner": TOKEN, "LastItemID": 5000}},
                 "Get_SI_Projects_Files": {"value": [{"ID": 5002}, {"ID": 7009}]},
                 "Backfill_Page_IDs": [5002, 7009],
                 "Backfill_Out_Of_Range_IDs": [],
@@ -204,11 +234,18 @@ class BackfillTests(unittest.TestCase):
                 "For_each_Repair_Pilot_Record": {"status": "Succeeded"},
             },
             "variables": {"PilotEventsAlreadyRecordedNotSuccess": 0},
+            "outputs": {"Backfill_Lock_Token": TOKEN},
+            "now": NOW,
         }
 
     def evaluate(self, action, field="expression", mode=False):
         actions = {n: a for n, _, a in flatten(self.definitions[mode]["actions"])}
         return Expression(actions[action][field]).evaluate(self.context)
+
+    def checkpoint_available(self, owner):
+        self.context["body"]["Read_Backfill_Checkpoint"]["d"]["RunOwner"] = owner
+        self.context["outputs"]["Backfill_Existing_Lock_At"] = self.evaluate("Backfill_Existing_Lock_At", "inputs")
+        return self.evaluate("Validate_Checkpoint_Format")
 
     def test_graph_and_platform_limits(self):
         for definition in self.definitions.values():
@@ -253,7 +290,7 @@ class BackfillTests(unittest.TestCase):
         self.assertEqual(len(reads), 1)
         self.assertEqual(reads[0]["inputs"]["parameters"]["$orderby"], "ID asc")
         self.assertIn("ID gt @{int(", reads[0]["inputs"]["parameters"]["$filter"])
-        self.assertEqual(reads[0]["inputs"]["parameters"]["$top"], 200)
+        self.assertEqual(reads[0]["inputs"]["parameters"]["$top"], 50)
         self.assertNotIn("runtimeConfiguration", reads[0])
         loop = self.actions["For_each_Repair_Pilot_Record"]
         self.assertEqual(loop["runtimeConfiguration"]["concurrency"]["repetitions"], 1)
@@ -288,9 +325,9 @@ class BackfillTests(unittest.TestCase):
 
     def test_control_bodies_send_evaluated_values(self):
         # SharePoint's HttpRequest body is a string; nested "@" values are sent literally.
-        self.context["outputs"] = {"Backfill_Next_Cursor": 7009}
+        self.context["outputs"]["Backfill_Next_Cursor"] = 7009
         expected = {
-            "Claim_Backfill_Run": {"RunOwner": "this-run"},
+            "Claim_Backfill_Run": {"RunOwner": TOKEN},
             "Commit_Backfill_Checkpoint": {"LastItemID": 7009, "RunOwner": ""},
         }
         for name, body in expected.items():
@@ -332,8 +369,9 @@ class BackfillTests(unittest.TestCase):
         self.assertFalse(self.evaluate("Validate_Backfill_Record_Coverage"))
 
     def test_owner_and_etag_are_required(self):
-        self.assertTrue(self.evaluate("Validate_Checkpoint_Format"))
-        for field, value in (("RunOwner", "other-run"), ("LastItemID", None), ("__metadata", {})):
+        self.assertTrue(self.checkpoint_available(""))
+        self.assertFalse(self.checkpoint_available("other-run|2026-10-17T06:00:00.0000000Z"))
+        for field, value in (("LastItemID", None), ("__metadata", {})):
             original = copy.deepcopy(self.context["body"]["Read_Backfill_Checkpoint"]["d"])
             self.context["body"]["Read_Backfill_Checkpoint"]["d"][field] = value
             self.assertFalse(self.evaluate("Validate_Checkpoint_Format"))
@@ -341,8 +379,42 @@ class BackfillTests(unittest.TestCase):
         for action in ("Validate_Backfill_Claim", "Validate_Backfill_Release_Owner"):
             self.assertTrue(self.evaluate(action))
             key = "Read_Backfill_Claim" if action.endswith("Claim") else "Read_Backfill_Release"
-            self.context["body"][key]["d"]["RunOwner"] = "other-run"
+            self.context["body"][key]["d"]["RunOwner"] = "other-run|2026-10-17T07:00:00.0000000Z"
             self.assertFalse(self.evaluate(action))
+
+    def test_lock_token_is_run_name_and_claim_time(self):
+        token = self.actions["Backfill_Lock_Token"]
+        self.assertEqual(token["runAfter"], {"Validate_Checkpoint_Range": ["Succeeded"]})
+        self.assertEqual(self.actions["Claim_Backfill_Run"]["runAfter"], {"Backfill_Lock_Token": ["Succeeded"]})
+        self.assertEqual(self.evaluate("Backfill_Lock_Token", "inputs"), "this-run|" + NOW)
+
+    def test_expired_lock_is_taken_over_and_fresh_lock_blocks(self):
+        # Fresh lock: claimed 11h59m ago, inside the 12-hour expiry.
+        self.assertFalse(self.checkpoint_available("old-run|2026-10-16T19:31:00.0000000Z"))
+        # Expired lock: an abandoned or cancelled run from more than 12 hours ago.
+        self.assertTrue(self.checkpoint_available("old-run|2026-10-16T19:29:00.0000000Z"))
+        # Legacy v0.3.0 lock (run name only) has no claim time and is treated as abandoned.
+        self.assertTrue(self.checkpoint_available("08584640713150283412045373442CU17"))
+        self.context["outputs"]["Backfill_Next_Cursor"] = 5000
+        summary = self.actions["Backfill_Summary"]["inputs"]
+        self.assertTrue(Expression(summary["expiredLockTakenOver"]).evaluate(self.context))
+        self.assertEqual(summary["lockExpiryHours"], 12)
+        self.assertEqual(summary["runDeadlineMinutes"], 180)
+
+    def test_run_deadline_stops_each_file_before_lock_expiry(self):
+        loop = self.actions["For_each_Repair_Pilot_Record"]["actions"]
+        self.assertEqual(next(iter(loop)), "Check_Backfill_Run_Deadline")
+        self.assertEqual(loop["Check_Backfill_Run_Deadline"]["runAfter"], {})
+        self.assertEqual(loop["Count_Pilot_Record_Processed"]["runAfter"],
+                         {"Check_Backfill_Run_Deadline": ["Succeeded"]})
+        self.assertTrue(self.evaluate("Check_Backfill_Run_Deadline"))
+        self.context["now"] = "2026-10-17T09:59:00.0000000Z"
+        self.assertTrue(self.evaluate("Check_Backfill_Run_Deadline"))
+        self.context["now"] = "2026-10-17T10:00:00.0000000Z"
+        self.assertFalse(self.evaluate("Check_Backfill_Run_Deadline"))
+        # A deadline failure fails the work scope, so the cursor stays and the lock is released.
+        self.context["actions"]["Backfill_Work"]["status"] = "Failed"
+        self.assertEqual(self.evaluate("Backfill_Next_Cursor", "inputs"), 5000)
 
     def test_competing_claim_uses_stale_etag_and_cannot_acquire(self):
         headers = self.actions["Claim_Backfill_Run"]["inputs"]["parameters"]["parameters/headers"]

@@ -204,8 +204,8 @@ alter the other. If a shared contract changes, update both files and re-verify
 both.
 
 Flow 2 uses staged deployment. R8 `DISCOVERY` is the proven read-only baseline.
-R13 is the current SI Projects resumable backfill increment. It reads up to
-200 files after a durable ID checkpoint and processes eligible records
+R14 (v0.3.1) is the current SI Projects resumable backfill increment. It reads up to
+50 files after a durable ID checkpoint and processes eligible records
 sequentially, with create-missing-only access to the four HOU ERP maintenance
 lists. Validation-only mode (`$backfillValidationOnly = $true`: no business
 writes and no cursor advancement) passed live on 2026-10-15 with a full
@@ -213,12 +213,17 @@ writes and no cursor advancement) passed live on 2026-10-15 with a full
 (`$backfillValidationOnly = $false`).
 The dedicated control list is the sole exception to the no-update rule:
 its checkpoint and run owner must be updated. The first live write run moved
-the cursor from 0 to 268, and the second started at ID 269. The R13 package now recurs
-**every hour** (`$backfillRecurrenceFrequency` / `$backfillRecurrenceInterval`)
-and runs unattended, one 200-item page per run. Trigger concurrency remains off because Power
-Automate skips manually requested recurrence runs when that control is active;
-the control-row lock is the overlap guard. Full multi-source `REPAIR` and
-Modified-time catch-up remain deferred. See the R13 setup and recovery instructions below.
+the cursor from 0 to 268, and the second started at ID 269. R13 then ran
+hourly with 200-file pages, which exceeded the owner's daily Power Platform
+request allowance; see **R14 action budget and lock expiry** below. The R14
+package runs **once nightly at 02:00 Central** with 50 files per run, and its
+lock expires so an abandoned run no longer blocks the flow.
+**R14 is imported but kept turned off** until the intake cleanup and sorters
+are built and tested, so the backfill does not use up the shared allowance.
+Trigger concurrency remains off because Power Automate skips manually requested
+recurrence runs when that control is active; the control-row lock is the overlap
+guard. Full multi-source `REPAIR` and Modified-time catch-up remain deferred.
+See the R13 setup and the R14 recovery instructions below.
 
 ### Approved first-release scope
 
@@ -273,7 +278,7 @@ cannot reach it. Record that gap instead of substituting a GUID.
 
 The builder uses the verified starter
 `ERPReconciliationStarter_20261013183727.zip` and emits
-`ERP_Reconciliation_SI_Projects_v0.3.0_REPAIR_PILOT.zip` next to it for import
+`ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip` next to it for import
 through **Power Automate > Import > Import Package (Legacy)**. The last known
 good R8 read-only package,
 `ERP_Reconciliation_SI_Projects_v0.2.0_DISCOVERY.zip`, remains unchanged and
@@ -353,6 +358,51 @@ For the first controlled run:
 Without a starter package the builder still writes
 `Flow2_Discovery.definition.json` and skips packaging.
 
+### R14 action budget and lock expiry (v0.3.1, current)
+
+`V2-RECON-RESUMABLE-BACKFILL-20261016-R14` fixes the R13 failures seen on
+2026-10-15 and 2026-10-16:
+
+- **Cause.** The owner's licence is Power Automate for Office 365 (standard
+  connectors only). It allows about **6,000 Power Platform requests per 24
+  hours**, shared by every flow the owner runs. One new SI Projects file costs
+  about 44 actions (about 53 when it also creates a requisition), an already
+  recorded file about 9, and each run about 17 fixed actions. An hourly 200-file
+  page cost about 8,800-10,600 actions, more than the whole daily allowance.
+  Power Automate throttled the flow; the 1:29 PM run on 2026-10-15 crawled for
+  23h45m and was cancelled while it held the control-row lock. R13 locks never
+  expired, so every later run stopped at `CONTROL_CHECKPOINT_INVALID_OR_LOCKED`
+  within seconds. Flows throttled for 14 days in a row are turned off by the
+  platform.
+- **Cadence.** One run nightly at 02:00 Central Standard Time
+  (`$backfillRecurrenceFrequency = "Day"`, `$backfillRunHourLocal = 2`) with
+  `$backfillBatchSize = 50`: about 2,300-2,800 actions per night, leaving about
+  half the allowance for Live Intake, Procurement Import, and Reporting.
+- **Lock expiry.** `RunOwner` now stores `<run name>|<claimed UTC>` (the
+  **Backfill Lock Token** action). A lock older than
+  `$backfillLockExpiryHours = 12` is treated as abandoned, and the next run
+  takes it over with the same ETag compare-and-swap claim. An R13 lock holding
+  only a run name has no claim time and is treated as abandoned, so the stuck
+  R13 lock clears itself on the first R14 run. **Do not clear RunOwner by
+  hand.** `Backfill Summary` reports `expiredLockTakenOver` and
+  `previousLockOwner`.
+- **Run deadline.** Each file starts with **Check Backfill Run Deadline**.
+  After `$backfillRunDeadlineMinutes = 180` from the claim, every remaining file
+  fails immediately without writing; the page fails, the cursor stays, and the
+  lock is released normally. The deadline is limited to half the expiry, so a
+  throttled run stops writing long before another run could take over its lock.
+  Writes stay safe to repeat (find before create), so the next night
+  redoes the page from the same cursor.
+
+**Deployment (keep it off).** Import
+`ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip` through Import Package
+(Legacy) as an **Update** of the existing reconciliation flow, select the
+existing SharePoint connection, and leave the flow **turned off**. Turn it on
+only after the intake cleanup and sorters are live and their daily action use is
+known. When it is turned on, the first nightly run takes over the old lock and
+continues from the saved `LastItemID`. Check the owner's Power Platform request
+usage after the first few nights before raising the batch size.
+
 ### R13 resumable SI Projects backfill
 
 R13 (`V2-RECON-RESUMABLE-BACKFILL-20261015-R13`) adds ordered ID paging and a
@@ -428,15 +478,13 @@ before reading source files or writing business records.
    progress, not merely a replay of the first page. Review new ERP rows,
    especially the still-unproven requisition-create path.
 
-One run processes **one page**, not the whole library. After steps 6-7 pass,
-turn the flow on and let the hourly recurrence continue the backfill. A new
-page of 200 files takes about 27 minutes, so roughly 10,000 files need about
-50 hourly runs (about two days). If a run is still active when the next hour
-starts, the new run fails at `CONTROL_CHECKPOINT_INVALID_OR_LOCKED` before it
-writes anything and leaves the other run's lock alone; one such failure is
-harmless. Repeated failures at the same point mean the lock is stuck (see
-recovery below). Watch the Power Platform request limits for the flow owner;
-sustained overage throttles the flow.
+One run processes **one page**, not the whole library. From R14 the recurrence
+is one 50-file page per night (see the R14 section); about 10,000 remaining
+files would need about 200 nights at that rate. Raise `$backfillBatchSize` only
+after the owner's daily request usage shows room. If a run is still active when
+the next one starts, the new run fails at `CONTROL_CHECKPOINT_INVALID_OR_LOCKED`
+before it writes anything and leaves the other run's lock alone, unless the lock
+is older than the 12-hour expiry.
 An empty successful page reports `atEndOfLibraryAtRead = true`, leaves the
 cursor unchanged, and releases the lock. A partial page is not treated as
 proof of completion; the next empty read confirms the end at that time.
@@ -466,13 +514,13 @@ Claim and commit requests do not automatically retry ambiguous outcomes.
   then run again. Files already completed in that page are recognized by
   their existing Intake events.
 - **Cancellation, interrupted cleanup, failed claim verification, or failed
-  commit:** `RunOwner` may remain populated. It deliberately never expires.
-  Match it to the run in run history; cancel and confirm **all** related
-  Flow 2 runs have finished before clearing **RunOwner only**. Do not reset
-  LastItemID. If a commit response was lost, the saved row is authoritative:
-  rerun from its current cursor.
-- **Held lock:** a second run fails without taking ownership or releasing
-  the other run's lock. Never clear it while the owning run is active.
+  commit:** `RunOwner` may remain populated. From R14 it expires after 12
+  hours and the next scheduled run takes it over; do not clear it by hand or
+  reset LastItemID. If a commit response was lost, the saved row is
+  authoritative: rerun from its current cursor.
+- **Held lock:** a second run inside the 12-hour window fails without taking
+  ownership or releasing the other run's lock. The 180-minute run deadline
+  stops the owning run's writes long before the lock can expire.
 - **Rechecking an already processed range:** only with every Flow 2 run
   stopped, move the cursor backward, not forward. Existing event keys make
   unchanged completed files safe to revisit. Inspect the prior failure first.
@@ -1434,7 +1482,7 @@ above.
 | Flow | Release | Live status |
 |---|---|---|
 | Flow 1 - ERP Live Intake | v1.0.7A | Passing. Protected; not modified by later work. |
-| Flow 2 - ERP Reconciliation | R13 resumable backfill (hourly) | Ran live; runs are currently failing. On the back burner. Report shows its health as NOT VERIFIED. |
+| Flow 2 - ERP Reconciliation | R14 v0.3.1 resumable backfill (nightly, 50 files) | Fixed and packaged; **kept turned off** until intake cleanup and sorters are tested. Report shows its health as NOT VERIFIED. |
 | Flow 3 - ERP Procurement Import | v1.3.0 | Live. Imports PO Trackers and indexes procurement documents (metadata only). |
 | Flow 4 - ERP Reporting | v1.2.0 | Live run confirmed. Manual only, no email, weekly folder library. |
 
@@ -1470,11 +1518,20 @@ above.
   `JSON/` folder with every run's snapshot. Baseline moved to `_System/` with
   automatic migration from the library root. Layout leaves room for future
   Financial, Engineering, and Logistics reports. Live run confirmed.
+- **October 16, 2026 - Flow 2 R14 (v0.3.1).** Diagnosed the R13 failures:
+  hourly 200-file pages (about 9,000-10,600 actions each) exceeded the Office
+  365 licence allowance of about 6,000 requests per day, the throttled run was
+  cancelled after 23h45m while holding the lock, and the lock never expired.
+  R14 runs nightly at 02:00 Central with 50 files, stores a timestamped lock
+  that expires after 12 hours (the legacy lock is taken over automatically),
+  and stops writing 180 minutes after the claim. Kept off to save the action
+  allowance for the other flows.
 
 ### Next
 
 1. Clean up intake (Live Intake and Flow 3 data quality: vendor-name variants,
    missing units and currencies, open import findings).
 2. Build internal sorters (scope and rules to be defined before building).
-3. Resolve the Flow 2 reconciliation failures.
+3. Turn Flow 2 R14 back on once the other flows are tested and their daily
+   action use is known.
 4. Revise Flow 4 to report the sorted data and data-quality measures.
