@@ -960,7 +960,7 @@ Offline tooling (no SharePoint access needed):
 Script output schema `PO-TRACKER-IMPORT-2` adds a `rowHash` per line and a
 stable `exceptionKey` per exception so the flow can upsert without duplicates.
 
-### ERP Procurement Import flow (PO Tracker → ERP lists)
+### ERP Procurement Import flow (PO Trackers, invoices, and RFQs → ERP lists)
 
 A separate scheduled flow ("ERP Procurement Import", daily 06:00 Central)
 built by `tools/build_procurement_import_flow.py` from the exported starter
@@ -971,7 +971,89 @@ builder also generates **`ERP Procurement.ps1`**, a self-contained PowerShell
 builder like the Flow 1/Flow 2 files: run it, pick the exported starter zip, and
 it writes the import zip next to it.
 
-Per configured project (`PROJECTS` in the builder; currently 625003):
+The flow discovers projects under Systems Integration Projects →
+`600000 Projects` on every run. It selects immediate folders whose names start
+with a six-digit project number, then checks for `Procurement/PO Tracker` and
+at least one `PO Tracker*.xlsx` file. It also queries the `600000 Projects`
+library for PDF and Excel files recursively under each project's folder; the
+query is scoped by the SharePoint `FileDirRef` path, not just the project root.
+For this phase, candidate names/types are:
+
+- **PO:** PDF/Excel filenames beginning with `PO`, or files under `PO`,
+  `Purchase Order`, or `Purchase Orders` folders.
+- **Invoice:** PDF/Excel filenames beginning with `Invoice` or `Inv` (excluding
+  `Inventory`), or files under folders whose path contains `Invoice` or a
+  folder name beginning with `Inv`.
+- **RFQ:** PDF/Excel filenames beginning with `RFQ` or `Request for
+  Quotation`, or files under folders whose path contains `RFQ` or `Request
+  for Quotation`.
+
+Recognized file extensions are `.pdf`, `.xls`, `.xlsx`, and `.xlsm`.
+Classification cues that match exactly one type are marked
+`CLASSIFIED_BY_FILENAME_OR_FOLDER`; conflicting cues are retained as
+`REVIEW_REQUIRED` rather than guessed. This is a filename/path heuristic, not
+business verification; naming conventions and samples need review during the
+controlled run. The flow no longer depends on a hard-coded project list.
+
+Projects without a matching PO Tracker folder or workbook are skipped and
+receive an **ERP Import Runs** row with status `SKIPPED_NO_TRACKER`; these do
+not make the tracker import fail. Recursively discovered PO, invoice, and RFQ
+PDF/Excel files are recorded in **ERP Procurement Documents**, keyed by project
+number and SharePoint file `UniqueId`, with candidate type, classification
+status, filename, file extension, source path, and modified time. If a matching
+candidate lacks a `UniqueId`, that project's document inventory fails
+explicitly rather than silently dropping the file. This is metadata-only: the
+flow does not read PDF contents, OCR documents, or interpret invoice/RFQ
+workbooks. Source folders and files are read-only; source documents are not
+copied to staging. Existing inventory rows are marked inactive if the
+corresponding file disappears; no source or ERP row is deleted.
+
+#### Project parts and ordered-item register
+
+**ERP PO Lines** is the current per-project ordered-item register, populated
+from recognized PO Tracker rows. A row represents a tracker line, including
+material lines and charge lines where present. Available tracker values include
+PO and line status, PO number/date, part number, item description, system,
+ordered/received/backordered quantity, unit of measure, unit price, line total,
+currency, supplier, due/received dates, GR number, comments, stores shelf, HS
+code, ECCN, and country of origin. Parsed values retain raw date text where
+normalization is uncertain, and tracker validation findings go to
+**ERP Import Exceptions**.
+
+This provides the requested parts/status/cost detail **for the lines present
+in successfully imported trackers**; it does not yet prove an exhaustive
+project-wide parts register. Completeness depends on each project having a
+current and correctly structured tracker, successful parsing, and review of
+import exceptions. Direct PO PDFs and per-PO Excel workbooks are currently
+indexed as documents only: their line items are not added to ERP PO Lines.
+Invoice/RFQ contents likewise do not alter ordered quantities or costs.
+Reconcile tracker PO/line counts against source documents before treating this
+as a complete or finance-authoritative parts ledger.
+
+Project and document indexing run sequentially, and the trigger permits only
+one active run to avoid competing upserts. Missing trackers are logged
+as skips, while failures to inventory a project's procurement documents are
+logged as failed document-index runs and do not prevent other projects from being
+processed. If the SharePoint project-root folder listing or a project's
+recursive file query returns 5,000 or more items, that step fails explicitly
+rather than silently using a possibly truncated result. Projects with more
+than 4,999 descendant files therefore need a verified paging strategy before
+they can be fully inventoried. SharePoint permissions, `FileDirRef` filtering,
+connector behavior, and discovered project/file counts still require a
+controlled live run.
+
+Content extraction from the newly indexed documents is deliberately deferred.
+The currently confirmed tools (SharePoint, Power Automate, and Office Scripts)
+do not provide PDF OCR, and the per-PO Excel files may not share a known
+layout. A later extraction phase needs an approved OCR/document-processing
+service and representative PDF and workbook samples. The requested invoice candidates are invoice number,
+supplier, invoice/due dates, PO number, currency, subtotal/tax/total, and line
+items; RFQ candidates are RFQ number, buyer/requester, issue/response-due
+dates, supplier/recipients, PO/project number, currency, and requested line
+items. Extracted values should remain review candidates until a person checks
+them; no automatic ERP posting is in scope.
+
+For each discovered project with a tracker:
 
 1. Read-only `GET` of the project's PO Tracker folder; pick the newest
    `PO Tracker*.xlsx`.
@@ -987,12 +1069,14 @@ Per configured project (`PROJECTS` in the builder; currently 625003):
    disappear are closed (Open = No).
 6. Write one **ERP Import Runs** row with counts. A failing project writes a
    `FAILED` row with the failed steps, the other projects continue, and the run
-   ends Failed with `PROJECT_IMPORT_FAILED`.
+   ends Failed with `PROJECT_PO_INGESTION_FAILED`.
 
-The three lists and their columns are created on first run if missing. Known
-limit: a project with 5,000+ existing PO lines stops until paging is added.
-Tests: `tests/test_flow3_procurement_import.py`; the source-protection test also
-covers this flow (copies and Excel runs must target the ERP site).
+The ERP PO Lines, ERP Procurement Documents, ERP Import Exceptions, and ERP
+Import Runs lists and their columns are created on first run if missing. Known
+limit: a project with 5,000+ existing PO lines or document metadata rows stops
+until paging is added. Tests: `tests/test_flow3_procurement_import.py`; the
+source-protection test also covers this flow (tracker staging copies and
+Office Script runs must target the ERP site).
 
 ## HOU ERP — proposed lists and data
 
@@ -1036,6 +1120,215 @@ receipt dates.
 
 **Status: requirements/access not yet confirmed; no calendar flows should be
 built yet.**
+
+## Flow 4 - manual ERP reporting (v1.2.0 weekly report library)
+
+`ERP Reporting.ps1` is a self-contained Windows PowerShell 5.1+ builder.
+It accepts the exported **ERP Reporting** starter, adds the reporting actions
+and the existing ERP SharePoint connection resources, and produces
+`ERP_Reporting_v1.2.0.zip`. Python is not needed on the operator's workstation.
+The generated definition is `Flow4_Reporting.definition.json`; the generator
+is `tools/build_reporting_flow.py`.
+
+v1.0.1 fixed case-insensitive action-name collisions rejected during import;
+the builder checks global trigger/action-name uniqueness before packaging.
+v1.0.2 replaced background-color bars and grouped repeated findings.
+
+v1.1.0 was the production presentation redesign. v1.2.0 organizes ERP Reports
+into one folder per ISO reporting week (Monday-Sunday, Houston date) so that
+future Financial, Engineering, and Logistics reports can sit beside the
+Operations Report:
+
+```text
+ERP Reports/
+  2026-W42 (12 Oct - 18 Oct)/
+    Operations Report - 2026-W42.pdf        <- latest run in the week
+    JSON/
+      Operations-Snapshot-20261016-171330.json   <- every run is kept
+  _System/
+    ERP-Reporting-Baseline-v1.json          <- comparison baseline (do not edit)
+```
+
+Names use plain hyphens (no en dashes) so SharePoint URLs stay unambiguous.
+Rerunning in the same week replaces the week's PDF: the previous PDF goes to
+the site recycle bin (recoverable) and the new one takes its name. The flow
+creates the week, `JSON`, and `_System` folders when missing. The first v1.2.0
+run reads a v1.1 baseline left in the library root, then publishes the new
+baseline to `_System`; after that succeeds, the root baseline and the older
+root-level `ERP-Report-*` files can be deleted or moved manually. The baseline
+schema is unchanged. The report masthead and audit table show the reporting
+week. The report is a themed, letter-size document in this order:
+
+1. **Operations summary** - masthead, six KPI tiles, a *Requires attention*
+   table with recommended actions, committed spend by currency (all projects),
+   top-10 vendors per currency, and a changes summary.
+2. **Data coverage** - every ERP source (CONNECTED / NOT CONNECTED, record
+   counts) and every indexed project with PO Tracker import status.
+3. **One section per project with PO lines or findings** (requisition-only
+   projects are listed in Appendix C; empty projects appear only in coverage) - KPI tiles,
+   commitments by currency, top-12 vendor bar tables per currency with an
+   *Other vendors* roll-up and totals, PO line status bars, the 12 priority
+   outstanding lines (overdue first, with days overdue), and findings grouped by
+   severity and code (most records first, with an example message).
+4. **Changes since previous report** by source.
+5. **Appendices** - A: outstanding material lines by due date, then PO (first 500 per
+   project); B: complete vendor commitment register by currency; C:
+   requisition register; D: change detail (first 100 per category).
+6. **Definitions and audit** - term definitions, report ID, capture window,
+   Houston report date, reporting week, comparison baseline, builder version, and limitations.
+
+Bars are CSS border bars (rendered reliably by the OneDrive converter) showing
+each vendor's share of its currency total or each status's share of active
+lines; numbers stay authoritative and credits get no bar. Due dates are read as
+calendar dates in the ERP site time zone (Flow 3's noon-UTC stamps and
+Houston-midnight values both resolve to the intended day) and compared with the
+Houston report date; a line without a due date is never overdue and sorts last. Unknown values
+are shown as *(Vendor not recorded)*, *(Currency not recorded)*, *Not recorded*
+or *Unknown*, never inferred. All user text is HTML-escaped and long text is
+clipped with an ellipsis.
+
+### Build and import
+
+1. Download `ERP Reporting.ps1` and keep the original ERP Reporting export.
+2. On Trey's workstation, run:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   & "C:\Users\TreyAnderson\OneDrive - Nessco Group\Desktop\ERP Reporting.ps1"
+   ```
+
+3. Select `ERPReporting_20261016160410.zip` in the file picker. The output ZIP
+   is saved beside the selected export. Optional explicit parameters:
+   `-StarterPackage <export.zip> -OutputPath <new-package.zip>`.
+   A re-export of this reporting flow is also supported. Another ERP flow
+   is deliberately rejected to prevent updating the wrong automation.
+4. Import the generated ZIP into Power Automate as **Update** for **ERP
+   Reporting**, selecting the company **OneDrive for Business** and
+   **SharePoint** connections. Do not update Live Intake, Reconciliation, or
+   Procurement Import.
+5. Confirm these existing destinations and connection permissions:
+   - Company OneDrive: `/ERP Report Staging`
+   - Houston Operations ERP SharePoint site: `/ERP Reports` (week, `JSON`, and
+     `_System` subfolders are created by the flow)
+   - Read access to the ERP lists; write access only to report destinations.
+6. Save and run manually. No email actions or recurrence trigger are included.
+
+OneDrive for Business is a standard connector. Its native **Convert file**
+action converts staged HTML to PDF; the flow waits 20 seconds after creating
+the HTML and applies exponential retries. Actual licensing, tenant policies,
+conversion behavior, PDF layout, and live list contracts still require a
+tenant test; local package tests do not establish runtime success.
+The user confirmed a successful v1.0.1 live run through PDF save, snapshot
+archive, and baseline publication on October 16, 2026. Its exported PDF
+exposed missing background bars and repetitive findings. v1.1.0 was rendered
+locally in headless Chromium from the offline simulator output; the live
+v1.1.0 PDF (run 17:13) then drove the due-date, findings-grouping, and
+appendix-ordering fixes. On October 16, 2026 the user confirmed a successful
+v1.2.0 live run: the flow created `_System` and `2026-W42 (12 Oct - 18 Oct)`,
+published `Operations Report - 2026-W42.pdf`, archived the snapshot in `JSON/`,
+and migrated the baseline from the library root to `_System`. A same-week
+rerun (recycle and replace of the weekly PDF) is still to be observed live.
+
+### Report content and interpretation
+
+- All projects currently indexed in **ERP Projects**, with project-specific
+  vendor/currency commitment tables, vendor bars, and line-status charts.
+- Commitments include only active, importable lines with a PO number and
+  non-null total, excluding cancelled line/PO statuses. Zero and negative
+  values remain valid. Currencies are never combined or converted; missing
+  vendors/currencies remain explicit groups. Distinct PO counts are per
+  vendor/currency group, not additive company-wide PO counts.
+- Outstanding placed material lines: OPEN, PARTIALLY_RECEIVED, BACKORDERED;
+  cancelled POs and charges are excluded. Missing received/ordered quantities
+  remain *Not recorded*/*Unknown*, not inferred zero. Remaining quantities are
+  per line/unit and floored at zero.
+- Requisition identities/project assignments, open import findings, source
+  coverage, and latest **PO Tracker** import status/date per project.
+  Procurement document-inventory runs do not establish PO-line freshness.
+- A latest PO Tracker run older than 36 hours or not SUCCEEDED warns that
+  data may be stale/incomplete. This is a report warning threshold, not a
+  change to intake/import schedules. Reconciliation health remains **NOT
+  VERIFIED** while its reported failures are unresolved.
+- Material-demand register count only: its quantity/project/fulfilment schema
+  is not yet verified. Production, milestones, invoices, actual costs, and
+  assigned personnel are explicitly **NOT CONNECTED**, not fabricated.
+  Commitments are not actual expenditure, P&L, or verified paid cost.
+- Active PO lines with no indexed project are counted and excluded from
+  project totals. Missing optional lists are labelled NOT CONNECTED. A
+  missing Projects list, incompatible field contract, unreadable source,
+  duplicate/empty project number, or incomplete source read fails the run.
+
+### Snapshots, publication, and limits
+
+The first successful report establishes a comparison baseline. Later reports
+show added/changed/removed ERP record keys and counts against the previous
+completed report, only for sources connected in both captures. The report
+does not calculate financial variances or present a full field-level diff.
+PO comparison uses stable business fields/row hashes rather than ingestion
+write timestamps; requisitions compare title/project lookup; demand uses
+Title/Modified metadata and may therefore change on a metadata-only update.
+Import-run history itself is not a business-record change.
+
+Each run writes staged HTML in company OneDrive, then saves the PDF under a
+run-unique pending name in the week folder, recycles any earlier PDF for that
+week, and renames the new PDF to `Operations Report - <week>.pdf`. It then
+archives the JSON snapshot in the week's `JSON` folder. Only after the PDF has
+a valid binary PDF signature and both archives are saved does it overwrite
+`_System/ERP-Reporting-Baseline-v1.json`. If a run fails after the save, a
+`... - run <timestamp>.pdf` file may remain in the week folder; it is a
+candidate, not the published report. A malformed/version-mismatched baseline
+fails explicitly rather than silently resetting comparison history. Check
+that the flow run and **Publish Baseline** succeeded before treating the PDF
+as completed; earlier files from a failed run are candidates. Cloud writes
+are not transactional: if publication times out, inspect the baseline's
+report ID and run history before retrying. Never manually edit the baseline.
+
+Reads are sequential ID-keyset pages (1,000 rows/page, at most 60 pages per
+source, one hour per pagination loop); a full last page at the limit fails
+rather than silently truncating. Capture start/end are shown because ERP
+ingestion can continue during the read: this is not a transactional snapshot.
+The PDF shows 12 priority outstanding lines per project section and the first
+500 per project in Appendix A, and 100 entries per change category, all
+explicitly labelled; requisitions and the vendor register are complete. Findings
+summaries include every group and count across all open findings;
+source counts and aggregate totals still use complete reads. Full tracked
+states are retained in the JSON snapshot. HTML over 1,500,000 characters
+fails before conversion as a conservative application guard, not a guarantee
+of the converter's service limits. Very large reports may require a later
+split-report design.
+
+No source-site access, ERP list writes, Office Scripts, external renderers,
+email, file deletion, or changes to Flow 1/2/3 are included. Report HTML,
+PDFs, and JSON snapshots contain operational information: restrict both
+destinations to authorized readers. Staging/archive retention is manual in
+this release; files accumulate and no cleanup policy is assumed.
+
+`tests/harness/flow4_simulator.py` executes the generated definition offline
+against `tests/harness/flow4_fixture.py` (mocked SharePoint/OneDrive). The
+Flow 4 tests run it twice - first report, then a compared report - and check
+writes, section order, escaping, change counts, and baseline publication. It
+is a contract harness, not a Power Automate runtime.
+
+### Controlled runtime acceptance
+
+1. First run: confirm PDF opens correctly, per-currency/vendor totals match a
+   small verified ERP sample, and source gaps/freshness warnings are visible.
+2. Second run without business-data changes: expect no tracked changes,
+   except demand metadata changes if its Modified timestamps were touched.
+3. On a controlled ERP test record, verify addition, business-field update,
+   and removal/inactivation comparison. Inactive PO lines are tracked state
+   changes, not deleted records, and are excluded from commitment totals.
+4. In a test copy, verify conversion/destination failure cannot advance the
+   baseline before the PDF and archive succeed; review candidate artifacts.
+5. Keep manual-only until these pass. Weekly scheduling is a separate change.
+
+Local validation:
+
+```text
+python tools/build_reporting_flow.py
+python -m unittest discover -s tests -p test_flow4_reporting.py -v
+python -m unittest discover -s tests -p test_source_protection.py -v
+```
 
 ## Charts and reporting
 
@@ -1129,3 +1422,59 @@ The latest request ended with “I also wanted to add this in but havent done it
 yet..” but did not include the item to add. It is intentionally left
 unspecified here rather than inferred. Add it to this whitepaper when its
 requirements are provided.
+
+## Work log
+
+A running record of delivered work and live status. Add a dated entry for each
+release or live confirmation; keep the detailed behavior in the flow sections
+above.
+
+### Current status (October 16, 2026)
+
+| Flow | Release | Live status |
+|---|---|---|
+| Flow 1 - ERP Live Intake | v1.0.7A | Passing. Protected; not modified by later work. |
+| Flow 2 - ERP Reconciliation | R13 resumable backfill (hourly) | Ran live; runs are currently failing. On the back burner. Report shows its health as NOT VERIFIED. |
+| Flow 3 - ERP Procurement Import | v1.3.0 | Live. Imports PO Trackers and indexes procurement documents (metadata only). |
+| Flow 4 - ERP Reporting | v1.2.0 | Live run confirmed. Manual only, no email, weekly folder library. |
+
+### Entries
+
+- **October 13-15, 2026 - Flow 2 reconciliation.** Built discovery parity with
+  Live Intake, then bounded write pilots (R10 25 records, R11 100, R12
+  1,000 cap). R13 added a resumable ID-bookmark backfill of SI Projects
+  history into the four ERP lists; it ran live and was set to hourly.
+- **October 15, 2026 - Procurement data.** Built the read-only PO Tracker
+  Office Script importer (schema `PO-TRACKER-IMPORT-2`) with a workbook test
+  harness, then Flow 3 **ERP Procurement Import** and its `ERP Procurement.ps1`
+  builder. Through v1.3.0 it discovers all project folders, imports tracker
+  lines into ERP PO Lines with exceptions and run history, and indexes PO,
+  invoice, and RFQ files in ERP Procurement Documents. Source project files
+  remain read-only.
+- **Through October 16, 2026 - Business case.** Houston ERP business case revised
+  through Rev7.
+- **October 16, 2026 - Flow 4 ERP Reporting v1.0.0-v1.0.2.** Manual PDF report
+  from the ERP lists via OneDrive HTML-to-PDF conversion, saved to ERP Reports
+  with a JSON snapshot and comparison baseline. v1.0.1 fixed case-insensitive
+  duplicate action names rejected on import and ran live; v1.0.2 replaced
+  background-color bars and grouped repeated findings.
+- **October 16, 2026 - Flow 4 v1.1.0.** Production presentation redesign
+  (themed letter-size layout, KPI tiles, vendor/status bar tables, appendices,
+  definitions and audit). Hardened against the live PDF: Houston-time due
+  dates for Flow 3's noon-UTC values, Charge label, blank-unit dash,
+  requisition-only projects moved to Appendix C, findings grouped by severity
+  and code, Appendix A ordered by due date then PO (500 lines per project).
+- **October 16, 2026 - Flow 4 v1.2.0.** One folder per ISO week
+  (`2026-W42 (12 Oct - 18 Oct)`) containing `Operations Report - <week>.pdf`
+  (latest run replaces it; the previous PDF goes to the recycle bin) and a
+  `JSON/` folder with every run's snapshot. Baseline moved to `_System/` with
+  automatic migration from the library root. Layout leaves room for future
+  Financial, Engineering, and Logistics reports. Live run confirmed.
+
+### Next
+
+1. Clean up intake (Live Intake and Flow 3 data quality: vendor-name variants,
+   missing units and currencies, open import findings).
+2. Build internal sorters (scope and rules to be defined before building).
+3. Resolve the Flow 2 reconciliation failures.
+4. Revise Flow 4 to report the sorted data and data-quality measures.
