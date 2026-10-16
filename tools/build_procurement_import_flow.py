@@ -24,7 +24,7 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VERSION = "1.0.0"
+VERSION = "1.3.0"
 OUTPUT_NAME = f"ERP_Procurement_Import_v{VERSION}.zip"
 DEFINITION_SNAPSHOT = "Flow3_ProcurementImport.definition.json"
 POWERSHELL_BUILDER = "ERP Procurement.ps1"
@@ -34,19 +34,13 @@ EXCEL_PLACEHOLDERS = {"source": "__EXCEL_SOURCE__", "drive": "__EXCEL_DRIVE__",
 ERP_SITE = "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP"
 SOURCE_SITE = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects"
 SOURCE_SITE_PATH = "/sites/SystemsIntegrationProjects"
+PROJECTS_ROOT = SOURCE_SITE_PATH + "/600000 Projects"
 STAGING_FOLDER = "/ERP Staging"
 ERP_SITE_ID = "d1f286d1-90a5-4906-9760-756acc4eb537"
 SCRIPT_SCHEMA = "PO-TRACKER-IMPORT-2"
 
-PROJECTS = [
-    {
-        "projectNumber": "625003",
-        "trackerFolder": SOURCE_SITE_PATH
-        + "/600000 Projects/625003 - Seatrium (SG) PTE Ltd -  BP Kaskida/Procurement/PO Tracker",
-    },
-]
-
 LINES_LIST = "ERP PO Lines"
+DOCUMENTS_LIST = "ERP Procurement Documents"
 EXCEPTIONS_LIST = "ERP Import Exceptions"
 RUNS_LIST = "ERP Import Runs"
 WRITE_CONCURRENCY = 10
@@ -125,6 +119,26 @@ LIST_SCHEMA = [
             field("Importable", "Importable", "bool"),
             field("IsActive", "Active", "bool"),
             field("RowHash", "Row Hash", "text"),
+            field("LastWrittenRun", "Last Written Run", "text"),
+            field("LastWrittenAt", "Last Written At", "datetime"),
+        ],
+    },
+    {
+        "title": DOCUMENTS_LIST,
+        "description": "Metadata-only index of PO, invoice, and RFQ PDF/Excel files found "
+                       "recursively under project folders. Title = project number plus "
+                       "SharePoint file UniqueId. Source files are read-only; document "
+                       "contents are not extracted.",
+        "fields": [
+            field("ProjectNumber", "Project Number", "text", indexed=True),
+            field("DocumentType", "Document Type", "text"),
+            field("ClassificationStatus", "Classification Status", "text"),
+            field("SourceUniqueId", "Source Unique ID", "text"),
+            field("SourceName", "Source File", "text"),
+            field("SourcePath", "Source Path", "note"),
+            field("FileType", "File Type", "text"),
+            field("SourceModified", "Source Modified", "datetime"),
+            field("IsActive", "Active", "bool"),
             field("LastWrittenRun", "Last Written Run", "text"),
             field("LastWrittenAt", "Last Written At", "datetime"),
         ],
@@ -610,8 +624,230 @@ def import_project_actions(excel):
     return a
 
 
+def discover_project_actions():
+    project_folder = "items('Discover_Project_Trackers')?['ServerRelativeUrl']"
+    procurement_folder = "first(body('Filter_Procurement_Folders'))?['ServerRelativeUrl']"
+    tracker_folder = "first(body('Filter_PO_Tracker_Folders'))?['ServerRelativeUrl']"
+    project_number = "@substring(items('Discover_Project_Trackers')?['Name'],0,6)"
+    missing_project = {
+        "projectNumber": project_number,
+        "projectFolder": f"@{project_folder}",
+    }
+    missing_tracker = {
+        "projectNumber": project_number,
+        "projectFolder": f"@{tracker_folder}",
+    }
+
+    def append_variable(name, value):
+        return {
+            "runAfter": {},
+            "type": "AppendToArrayVariable",
+            "inputs": {"name": name, "value": value},
+        }
+
+    return {
+            "Record_Discovered_Project_Folder": append_variable(
+                "AllProjects", {
+                    "projectNumber": project_number,
+                    "projectFolder": f"@{project_folder}",
+                }),
+            "List_Project_Subfolders": sp_http(
+                SOURCE_SITE, "GET",
+                "_api/web/GetFolderByServerRelativeUrl('@{replace(" + project_folder
+                + ",'''','''''')}')/Folders?$select=Name,ServerRelativeUrl&$top=5000",
+                after=("Record_Discovered_Project_Folder",)),
+        "Check_Project_Subfolder_Page_Size": condition(
+            "@greaterOrEquals(length(body('List_Project_Subfolders')?['value']), 5000)",
+            fail("Stop_Project_Subfolder_Page_Size",
+                 "'project folder has 5000+ immediate subfolders; paging is required.'"),
+            after=("List_Project_Subfolders",)),
+        "Filter_Procurement_Folders": query(
+            "@body('List_Project_Subfolders')?['value']",
+            "@equals(toLower(item()?['Name']), 'procurement')",
+            after=("Check_Project_Subfolder_Page_Size",)),
+        "Check_Procurement_Folder": condition(
+            "@empty(body('Filter_Procurement_Folders'))",
+            {"Record_Missing_Procurement_Tracker": append_variable(
+                "MissingTrackerProjects", missing_project)},
+            {
+                "List_Procurement_Subfolders": sp_http(
+                    SOURCE_SITE, "GET",
+                    "_api/web/GetFolderByServerRelativeUrl('@{replace(" + procurement_folder
+                    + ",'''','''''')}')/Folders?$select=Name,ServerRelativeUrl&$top=5000"),
+                "Check_Procurement_Subfolder_Page_Size": condition(
+                    "@greaterOrEquals(length(body('List_Procurement_Subfolders')?['value']), "
+                    "5000)",
+                    fail("Stop_Procurement_Subfolder_Page_Size",
+                         "'Procurement folder has 5000+ immediate subfolders; paging is "
+                         "required.'"),
+                    after=("List_Procurement_Subfolders",)),
+                "Filter_PO_Tracker_Folders": query(
+                    "@body('List_Procurement_Subfolders')?['value']",
+                    "@equals(toLower(item()?['Name']), 'po tracker')",
+                    after=("Check_Procurement_Subfolder_Page_Size",)),
+                "Check_PO_Tracker_Folder": condition(
+                    "@empty(body('Filter_PO_Tracker_Folders'))",
+                    {"Record_Missing_PO_Tracker_Folder": append_variable(
+                        "MissingTrackerProjects", missing_project)},
+                    {
+                        "List_Discovered_Tracker_Files": sp_http(
+                            SOURCE_SITE, "GET",
+                            "_api/web/GetFolderByServerRelativeUrl('@{replace("
+                            + tracker_folder
+                            + ",'''','''''')}')/Files?$select=Name,ServerRelativeUrl,"
+                              "TimeLastModified&$top=5000"),
+                        "Filter_Discovered_Tracker_Files": query(
+                            "@body('List_Discovered_Tracker_Files')?['value']",
+                            "@and(startsWith(toLower(item()?['Name']),'po tracker'), "
+                            "endsWith(toLower(item()?['Name']),'.xlsx'))",
+                            after=("List_Discovered_Tracker_Files",)),
+                        "Check_Discovered_Tracker_Files_Page_Size": condition(
+                            "@greaterOrEquals(length(body('List_Discovered_Tracker_Files')?"
+                            "['value']), 5000)",
+                            fail("Stop_Discovered_Tracker_Files_Page_Size",
+                                 "'PO Tracker folder has 5000+ files; paging is required.'"),
+                            after=("List_Discovered_Tracker_Files",)),
+                        "Check_Discovered_Tracker_Files": condition(
+                            "@empty(body('Filter_Discovered_Tracker_Files'))",
+                            {"Record_Missing_PO_Tracker_File": append_variable(
+                                "MissingTrackerProjects", missing_tracker)},
+                            {"Record_Discovered_Project": append_variable(
+                                "Project_Config", {
+                                    "projectNumber": project_number,
+                                    "trackerFolder": f"@{tracker_folder}",
+                                })},
+                            after=("Check_Discovered_Tracker_Files_Page_Size",)),
+                    },
+                    after=("Filter_PO_Tracker_Folders",)),
+            },
+            after=("Filter_Procurement_Folders",)),
+    }
+
+
+def index_project_documents_actions():
+    project = "items('Index_Direct_PO_Documents')?['projectNumber']"
+    folder = "items('Index_Direct_PO_Documents')?['projectFolder']"
+    name = "toLower(item()?['FileLeafRef'])"
+    directory = "toLower(item()?['FileDirRef'])"
+    po_match = (
+        f"or(startsWith({name},'po'),contains({directory},'/po/'),"
+        f"contains({directory},'/purchase order/'),"
+        f"contains({directory},'/purchase orders/'))")
+    invoice_match = (
+        f"or(startsWith({name},'invoice'),"
+        f"and(startsWith({name},'inv'),not(startsWith({name},'inventory'))),"
+        f"contains({directory},'/invoice'),contains({directory},'/inv/'),"
+        f"contains({directory},'/inv '),contains({directory},'/inv-'),"
+        f"contains({directory},'/inv_'))")
+    rfq_match = (
+        f"or(startsWith({name},'rfq'),startsWith({name},'request for quotation'),"
+        f"contains({directory},'/rfq'),contains({directory},'/request for quotation'))")
+    file_extension = (
+        f"or(endsWith({name},'.pdf'),endsWith({name},'.xls'),"
+        f"endsWith({name},'.xlsx'),endsWith({name},'.xlsm'))")
+    classification_rules = (
+        f"and({po_match},not({invoice_match}),not({rfq_match}))",
+        f"and({invoice_match},not({po_match}),not({rfq_match}))",
+        f"and({rfq_match},not({po_match}),not({invoice_match}))",
+    )
+    document_type = (
+        f"@if({classification_rules[0]},'PO',if({classification_rules[1]},'INVOICE',"
+        f"if({classification_rules[2]},'RFQ','REVIEW_REQUIRED')))")
+    classification_status = (
+        f"@if(or({','.join(classification_rules)}),"
+        "'CLASSIFIED_BY_FILENAME_OR_FOLDER','REVIEW_REQUIRED')"
+    )
+    a = {}
+    a["List_Project_Procurement_Files"] = sp_http(
+        SOURCE_SITE, "GET",
+        "_api/web/lists/getbytitle('600000 Projects')/items"
+        "?$select=FileLeafRef,FileRef,FileDirRef,UniqueId,Modified,FSObjType"
+        "&$filter=FSObjType eq 0 and startswith(FileDirRef,'@{replace("
+        + folder + ",'''','''''')}')&$top=5000")
+    a["Filter_Procurement_Documents"] = query(
+        "@body('List_Project_Procurement_Files')?['value']",
+        f"@and({file_extension},or({po_match},{invoice_match},{rfq_match}))",
+        after=("List_Project_Procurement_Files",))
+    a["Check_Project_File_Page_Size"] = condition(
+        "@greaterOrEquals(length(body('List_Project_Procurement_Files')?['value']), 5000)",
+        fail("Stop_Project_File_Page_Size",
+             "'project folder tree has 5000+ files; paging is required before indexing "
+             "procurement documents.'"),
+        after=("Filter_Procurement_Documents",))
+    a["Filter_Missing_Document_UniqueIds"] = query(
+        "@body('Filter_Procurement_Documents')",
+        "@empty(item()?['UniqueId'])",
+        after=("Check_Project_File_Page_Size",))
+    a["Check_Document_UniqueIds"] = condition(
+        "@greater(length(body('Filter_Missing_Document_UniqueIds')),0)",
+        fail("Stop_Missing_Document_UniqueIds",
+             "'one or more PO/invoice/RFQ candidates has no SharePoint UniqueId; "
+             "nothing was indexed for this project to avoid unstable keys.'"),
+        after=("Filter_Missing_Document_UniqueIds",))
+    a["Get_Existing_PO_Documents"] = sp_http(
+        ERP_SITE, "GET",
+        items_uri(DOCUMENTS_LIST, "?$select=Id,Title,SourceModified,IsActive"
+                  f"&$filter=ProjectNumber eq '@{{{project}}}'&$top=5000"),
+        after=("Check_Document_UniqueIds",))
+    a["Check_PO_Document_Page_Size"] = condition(
+        "@greaterOrEquals(length(body('Get_Existing_PO_Documents')?['value']), 5000)",
+        fail("Stop_PO_Document_Page_Size",
+             "'ERP PO Documents has 5000+ rows for this project; paging is required.'"),
+        after=("Get_Existing_PO_Documents",))
+    a["Build_PO_Document_Payloads"] = select(
+        "@body('Filter_Procurement_Documents')",
+        {
+            "Title": f"@concat({project}, '|', string(item()?['UniqueId']))",
+            "ProjectNumber": text(project),
+            "DocumentType": document_type,
+            "ClassificationStatus": classification_status,
+            "SourceUniqueId": text("item()?['UniqueId']"),
+            "SourceName": text("item()?['FileLeafRef']"),
+            "SourcePath": "@item()?['FileRef']",
+            "FileType": "@if(endsWith(toLower(item()?['FileLeafRef']),'.pdf'),'PDF',"
+                        "if(endsWith(toLower(item()?['FileLeafRef']),'.xlsm'),'XLSM',"
+                        "if(endsWith(toLower(item()?['FileLeafRef']),'.xls'),'XLS','XLSX')))",
+            "SourceModified": "@item()?['Modified']",
+            "IsActive": True,
+            "LastWrittenRun": "@workflow()?['run']?['name']",
+            "LastWrittenAt": "@utcNow()",
+        },
+        after=("Check_PO_Document_Page_Size",))
+    a["Select_Current_PO_Document_Keys"] = select(
+        "@body('Build_PO_Document_Payloads')", "@item()?['Title']",
+        after=("Build_PO_Document_Payloads",))
+    a["Filter_Review_Required_PO_Documents"] = query(
+        "@body('Build_PO_Document_Payloads')",
+        "@equals(item()?['ClassificationStatus'],'REVIEW_REQUIRED')",
+        after=("Build_PO_Document_Payloads",))
+    a.update(upsert_actions(
+        "PO_Documents", DOCUMENTS_LIST, "Title", "SourceModified", "IsActive",
+        "Get_Existing_PO_Documents", "Build_PO_Document_Payloads",
+        "Select_Existing_PO_Documents_Keys", after=("Select_Current_PO_Document_Keys",)))
+    a["Build_PO_Document_Run_Log"] = compose({
+        "Title": f"@concat({project}, ' Procurement Documents ', "
+                 "workflow()?['run']?['name'])",
+        "ProjectNumber": f"@{project}",
+        "Importer": "Procurement Document Inventory",
+        "RunStatus": "SUCCEEDED",
+        "Details": "@concat('Indexed recursive PO/invoice/RFQ PDF/XLSX metadata only; document "
+                   "content was not extracted. Files found: ', "
+                   "string(length(body('Filter_Procurement_Documents'))), '; created: ', "
+                   "string(length(body('Filter_New_PO_Documents'))), '; updated: ', "
+                   "string(length(body('Filter_Changed_PO_Documents'))), "
+                   "'; classification review required: ', "
+                   "string(length(body('Filter_Review_Required_PO_Documents'))), '.')",
+    }, after=("Update_Changed_PO_Documents", "Filter_Review_Required_PO_Documents"))
+    a["Write_PO_Document_Run_Log"] = sp_http(
+        ERP_SITE, "POST", items_uri(RUNS_LIST),
+        body="@{string(outputs('Build_PO_Document_Run_Log'))}",
+        after=("Build_PO_Document_Run_Log",))
+    return a
+
+
 def build_definition(excel, recurrence_hours=(6,)):
     project = "items('Import_Projects')?['projectNumber']"
+    document_project = "items('Index_Direct_PO_Documents')?['projectNumber']"
     import_loop = {
         "Reset_Stop_Reason": {"runAfter": {}, "type": "SetVariable",
                               "inputs": {"name": "StopReason", "value": "@string('')"}},
@@ -644,6 +880,45 @@ def build_definition(excel, recurrence_hours=(6,)):
             "inputs": {"name": "FailedProjects", "value": f"@{project}"},
         },
     }
+    document_index_loop = {
+        "Reset_Stop_Reason_For_Documents": {
+            "runAfter": {}, "type": "SetVariable",
+            "inputs": {"name": "StopReason", "value": "@string('')"},
+        },
+        "Index_Project_PO_Documents": {
+            "runAfter": run_after("Reset_Stop_Reason_For_Documents"),
+            "type": "Scope",
+            "actions": index_project_documents_actions(),
+        },
+        "Filter_Failed_Document_Steps": query(
+            "@result('Index_Project_PO_Documents')",
+            "@contains(createArray('Failed','TimedOut'), item()?['status'])") | {
+                "runAfter": {"Index_Project_PO_Documents": ["Failed", "TimedOut"]}},
+        "Select_Failed_Document_Steps": select(
+            "@body('Filter_Failed_Document_Steps')",
+            {"step": "@item()?['name']", "status": "@item()?['status']",
+             "error": "@coalesce(item()?['error']?['message'], item()?['code'], '')"},
+            after=("Filter_Failed_Document_Steps",)),
+        "Build_Document_Failure_Log": compose({
+            "Title": f"@concat({document_project}, ' Procurement Documents ', "
+                     "workflow()?['run']?['name'])",
+            "ProjectNumber": f"@{document_project}",
+            "Importer": "Procurement Document Inventory",
+            "RunStatus": "FAILED",
+            "Details": "@concat(if(empty(variables('StopReason')), '', "
+                       "concat(variables('StopReason'), ' | ')), 'failed steps: ', "
+                       "string(body('Select_Failed_Document_Steps')))",
+        }, after=("Select_Failed_Document_Steps",)),
+        "Write_Document_Failure_Log": sp_http(
+            ERP_SITE, "POST", items_uri(RUNS_LIST),
+            body="@{string(outputs('Build_Document_Failure_Log'))}",
+            after=("Build_Document_Failure_Log",)),
+        "Record_Failed_Document_Project": {
+            "runAfter": {"Write_Document_Failure_Log": ["Succeeded", "Failed", "TimedOut"]},
+            "type": "AppendToArrayVariable",
+            "inputs": {"name": "FailedDocumentProjects", "value": f"@{document_project}"},
+        },
+    }
     actions = {
         "Initialize_Failed_Projects": {
             "runAfter": {}, "type": "InitializeVariable",
@@ -653,25 +928,96 @@ def build_definition(excel, recurrence_hours=(6,)):
             "runAfter": run_after("Initialize_Failed_Projects"), "type": "InitializeVariable",
             "inputs": {"variables": [{"name": "StopReason", "type": "string", "value": ""}]},
         },
-        "Project_Config": compose(PROJECTS, after=("Initialize_Stop_Reason",)),
+        "Initialize_Project_Config": {
+            "runAfter": run_after("Initialize_Stop_Reason"), "type": "InitializeVariable",
+            "inputs": {"variables": [{"name": "Project_Config", "type": "array", "value": []}]},
+        },
+        "Initialize_Missing_Tracker_Projects": {
+            "runAfter": run_after("Initialize_Project_Config"), "type": "InitializeVariable",
+            "inputs": {"variables": [
+                {"name": "MissingTrackerProjects", "type": "array", "value": []}]},
+        },
+        "Initialize_All_Projects": {
+            "runAfter": run_after("Initialize_Missing_Tracker_Projects"),
+            "type": "InitializeVariable",
+            "inputs": {"variables": [{"name": "AllProjects", "type": "array", "value": []}]},
+        },
+        "Initialize_Failed_Document_Projects": {
+            "runAfter": run_after("Initialize_All_Projects"),
+            "type": "InitializeVariable",
+            "inputs": {"variables": [
+                {"name": "FailedDocumentProjects", "type": "array", "value": []}]},
+        },
+        "List_Project_Folders": sp_http(
+            SOURCE_SITE, "GET",
+            f"_api/web/GetFolderByServerRelativeUrl('{PROJECTS_ROOT}')/Folders"
+            "?$select=Name,ServerRelativeUrl&$top=5000",
+            after=("Initialize_Failed_Document_Projects",)),
+        "Filter_Project_Folders": query(
+            "@body('List_Project_Folders')?['value']",
+            "@and(greaterOrEquals(length(item()?['Name']),6), "
+            "isInt(take(item()?['Name'],6)))",
+            after=("List_Project_Folders",)),
+        "Check_Project_Folder_Page_Size": condition(
+            "@greaterOrEquals(length(body('List_Project_Folders')?['value']), 5000)",
+            fail("Stop_Project_Folder_Page_Size",
+                 "'600000 Projects has 5000+ immediate folders; paging is required.'"),
+            after=("Filter_Project_Folders",)),
+        "Check_Project_Folders_Found": condition(
+            "@empty(body('Filter_Project_Folders'))",
+            fail("Stop_No_Project_Folders",
+                 "'no six-digit project folders were discovered in 600000 Projects.'"),
+            {},
+            after=("Check_Project_Folder_Page_Size",)),
+        "Discover_Project_Trackers": foreach(
+            "@body('Filter_Project_Folders')", discover_project_actions(),
+            after=("Check_Project_Folders_Found",)),
         "List_Schema": compose([{k: v for k, v in entry.items()} for entry in LIST_SCHEMA],
-                               after=("Project_Config",)),
+                               after=("Discover_Project_Trackers",)),
         "Ensure_Lists": foreach("@outputs('List_Schema')", ensure_lists_actions(),
                                 after=("List_Schema",)),
-        "Import_Projects": foreach("@outputs('Project_Config')", import_loop,
-                                   after=("Ensure_Lists",)),
+        "Log_Missing_Tracker_Projects": foreach(
+            "@variables('MissingTrackerProjects')",
+            {
+                "Build_Skipped_Tracker_Run_Log": compose({
+                    "Title": "@concat(items('Log_Missing_Tracker_Projects')?['projectNumber'], "
+                             "' PO Tracker ', workflow()?['run']?['name'])",
+                    "ProjectNumber": "@items('Log_Missing_Tracker_Projects')?['projectNumber']",
+                    "Importer": "PO Tracker",
+                    "RunStatus": "SKIPPED_NO_TRACKER",
+                    "Details": "@concat('No PO Tracker*.xlsx found for project folder ', "
+                               "items('Log_Missing_Tracker_Projects')?['projectFolder'], "
+                               "'. Skipped; no PO data was imported.')",
+                }),
+                "Write_Skipped_Tracker_Run_Log": sp_http(
+                    ERP_SITE, "POST", items_uri(RUNS_LIST),
+                    body="@{string(outputs('Build_Skipped_Tracker_Run_Log'))}",
+                    after=("Build_Skipped_Tracker_Run_Log",)),
+            },
+            after=("Index_Direct_PO_Documents",)),
+        "Index_Direct_PO_Documents": foreach(
+            "@variables('AllProjects')", document_index_loop,
+            after=("Ensure_Lists",)),
+        "Import_Projects": foreach("@variables('Project_Config')", import_loop,
+                                   after=("Log_Missing_Tracker_Projects",)),
         "Check_Failures": condition(
-            "@greater(length(variables('FailedProjects')), 0)",
+            "@or(greater(length(variables('FailedProjects')), 0), "
+            "greater(length(variables('FailedDocumentProjects')), 0))",
             {"Fail_Run": {
                 "runAfter": {}, "type": "Terminate",
                 "inputs": {"runStatus": "Failed", "runError": {
-                    "code": "PROJECT_IMPORT_FAILED",
-                    "message": "@{concat('PO Tracker import failed for: ', "
+                    "code": "PROJECT_PO_INGESTION_FAILED",
+                    "message": "@{concat('Failed PO Tracker imports: ', "
                                "join(variables('FailedProjects'), ', '), "
-                               "'. See the ERP Import Runs list for details.')}"}},
+                               "'; failed PO document index projects: ', "
+                               "join(variables('FailedDocumentProjects'), ', '), "
+                               "'. See the ERP Import Runs list for details.')}" }},
             }},
-            after=("Import_Projects",)) | {
-                "runAfter": {"Import_Projects": ["Succeeded", "Failed", "TimedOut"]}},
+            after=("Import_Projects", "Index_Direct_PO_Documents")) | {
+                "runAfter": {
+                    "Import_Projects": ["Succeeded", "Failed", "TimedOut"],
+                    "Index_Direct_PO_Documents": ["Succeeded", "Failed", "TimedOut"],
+                }},
     }
     return {
         "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/"
@@ -684,6 +1030,7 @@ def build_definition(excel, recurrence_hours=(6,)):
         "triggers": {
             "Recurrence": {
                 "type": "Recurrence",
+                "runtimeConfiguration": {"concurrency": {"runs": 1}},
                 "recurrence": {
                     "frequency": "Day", "interval": 1,
                     "timeZone": "Central Standard Time",
@@ -742,8 +1089,9 @@ def build_package(starter_path, output_path):
         props["definition"] = build_definition(excel)
         props["definition"]["metadata"] = metadata
         props["displayName"] = "ERP Procurement Import"
-        props["description"] = (f"Flow 3 v{VERSION}: imports project PO Trackers into the "
-                                "Houston Operations ERP lists. Read-only on project sites.")
+        props["description"] = (
+            f"Flow 3 v{VERSION}: imports project PO Trackers and indexes direct PO document "
+            "metadata into the Houston Operations ERP lists. Read-only on project sites.")
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zout:
             for name in names:
@@ -767,13 +1115,15 @@ PS_TEMPLATE = r'''$ErrorActionPreference = "Stop"
 # SEPARATION RULE: Flow 3 is separate from Flow 1 (live intake) and
 # Flow 2 (reconciliation). This script never touches their packages.
 #
-# What the flow does, per configured project (daily 06:00 Central):
-#   1. reads the project's PO Tracker folder (GET only),
-#   2. copies the newest "PO Tracker*.xlsx" into ERP Staging on
-#      Houston Operations ERP (the project file is only read),
-#   3. runs the read-only "ERP PO Tracker Import" Office Script on the copy,
-#   4. upserts ERP PO Lines / ERP Import Exceptions, logs ERP Import Runs.
+# What the flow does, per discovered project (daily 06:00 Central):
+#   1. indexes direct PO*.pdf and PO*.xlsx file metadata (GET only; no content extraction),
+#   2. reads the project's PO Tracker folder and copies the newest tracker into ERP Staging,
+#   3. runs the read-only "ERP PO Tracker Import" Office Script on the staging copy,
+#   4. upserts ERP PO Documents / ERP PO Lines / ERP Import Exceptions and logs ERP Import Runs.
 #   Nothing is ever deleted. Project-site files are never changed.
+#
+#   The direct PO PDFs and Excel files are inventoried only. Their content is not parsed;
+#   ERP PO Lines continue to come from the structured tracker workbook.
 #
 # How to use:
 #   1. Export the "ERP Procurement Import" flow (Export > Package (.zip)).
@@ -922,7 +1272,7 @@ if ($starter.properties.definition.metadata) {
 }
 $starter.properties.definition = $definition
 $starter.properties.displayName = "ERP Procurement Import"
-$description = "Flow 3 " + $releaseId + ": imports project PO Trackers into the Houston Operations ERP lists. Read-only on project sites."
+$description = "Flow 3 " + $releaseId + ": imports project PO Trackers and indexes direct PO document metadata into the Houston Operations ERP lists. Read-only on project sites."
 if ($starter.properties.PSObject.Properties.Name -contains "description") {
     $starter.properties.description = $description
 }
@@ -973,7 +1323,7 @@ def powershell_builder():
         "__VERSION__": f"v{VERSION}",
         "__OUTPUT_NAME__": OUTPUT_NAME,
         "__ERP_SITE_ID__": ERP_SITE_ID,
-        "__PROJECTS__": ", ".join(p["projectNumber"] for p in PROJECTS),
+        "__PROJECTS__": "auto-discovered 600000 Projects folders",
         "__SCRIPT_SCHEMA__": SCRIPT_SCHEMA,
     }
     text = PS_TEMPLATE
@@ -1008,7 +1358,7 @@ def main(argv):
     print(f"Built {output}")
     print(f"  PowerShell builder: {POWERSHELL_BUILDER}")
     print(f"  starter: {os.path.basename(starter)}")
-    print(f"  actions: {actions}; projects: {', '.join(p['projectNumber'] for p in PROJECTS)}")
+    print(f"  actions: {actions}; projects: auto-discovered from 600000 Projects")
     print(f"  schedule: daily 06:00 Central; script schema {SCRIPT_SCHEMA}")
 
 

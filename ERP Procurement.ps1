@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 # ============================================================
-# ERP PROCUREMENT IMPORT - FLOW 3  (v1.0.0)
+# ERP PROCUREMENT IMPORT - FLOW 3  (v1.3.0)
 # ============================================================
 # GENERATED FILE - do not edit by hand.
 # Source: tools/build_procurement_import_flow.py (run it to regenerate).
@@ -9,13 +9,15 @@ $ErrorActionPreference = "Stop"
 # SEPARATION RULE: Flow 3 is separate from Flow 1 (live intake) and
 # Flow 2 (reconciliation). This script never touches their packages.
 #
-# What the flow does, per configured project (daily 06:00 Central):
-#   1. reads the project's PO Tracker folder (GET only),
-#   2. copies the newest "PO Tracker*.xlsx" into ERP Staging on
-#      Houston Operations ERP (the project file is only read),
-#   3. runs the read-only "ERP PO Tracker Import" Office Script on the copy,
-#   4. upserts ERP PO Lines / ERP Import Exceptions, logs ERP Import Runs.
+# What the flow does, per discovered project (daily 06:00 Central):
+#   1. indexes direct PO*.pdf and PO*.xlsx file metadata (GET only; no content extraction),
+#   2. reads the project's PO Tracker folder and copies the newest tracker into ERP Staging,
+#   3. runs the read-only "ERP PO Tracker Import" Office Script on the staging copy,
+#   4. upserts ERP PO Documents / ERP PO Lines / ERP Import Exceptions and logs ERP Import Runs.
 #   Nothing is ever deleted. Project-site files are never changed.
+#
+#   The direct PO PDFs and Excel files are inventoried only. Their content is not parsed;
+#   ERP PO Lines continue to come from the structured tracker workbook.
 #
 # How to use:
 #   1. Export the "ERP Procurement Import" flow (Export > Package (.zip)).
@@ -23,8 +25,8 @@ $ErrorActionPreference = "Stop"
 #   3. Import the generated zip with "Update" on the existing flow.
 # ============================================================
 
-$releaseId = "v1.0.0"
-$outputName = "ERP_Procurement_Import_v1.0.0.zip"
+$releaseId = "v1.3.0"
+$outputName = "ERP_Procurement_Import_v1.3.0.zip"
 $erpSiteId = "d1f286d1-90a5-4906-9760-756acc4eb537"
 
 $definitionTemplate = @'
@@ -44,6 +46,11 @@ $definitionTemplate = @'
   "triggers": {
     "Recurrence": {
       "type": "Recurrence",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "runs": 1
+        }
+      },
       "recurrence": {
         "frequency": "Day",
         "interval": 1,
@@ -90,23 +97,488 @@ $definitionTemplate = @'
         ]
       }
     },
-    "Project_Config": {
+    "Initialize_Project_Config": {
       "runAfter": {
         "Initialize_Stop_Reason": [
           "Succeeded"
         ]
       },
-      "type": "Compose",
-      "inputs": [
-        {
-          "projectNumber": "625003",
-          "trackerFolder": "/sites/SystemsIntegrationProjects/600000 Projects/625003 - Seatrium (SG) PTE Ltd -  BP Kaskida/Procurement/PO Tracker"
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "Project_Config",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Initialize_Missing_Tracker_Projects": {
+      "runAfter": {
+        "Initialize_Project_Config": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "MissingTrackerProjects",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Initialize_All_Projects": {
+      "runAfter": {
+        "Initialize_Missing_Tracker_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "AllProjects",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Initialize_Failed_Document_Projects": {
+      "runAfter": {
+        "Initialize_All_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "FailedDocumentProjects",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "List_Project_Folders": {
+      "runAfter": {
+        "Initialize_Failed_Document_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('/sites/SystemsIntegrationProjects/600000 Projects')/Folders?$select=Name,ServerRelativeUrl&$top=5000",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('$authentication')"
+      }
+    },
+    "Filter_Project_Folders": {
+      "runAfter": {
+        "List_Project_Folders": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('List_Project_Folders')?['value']",
+        "where": "@and(greaterOrEquals(length(item()?['Name']),6), isInt(take(item()?['Name'],6)))"
+      }
+    },
+    "Check_Project_Folder_Page_Size": {
+      "runAfter": {
+        "Filter_Project_Folders": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@greaterOrEquals(length(body('List_Project_Folders')?['value']), 5000)",
+      "actions": {
+        "Set_Stop_Project_Folder_Page_Size_Reason": {
+          "runAfter": {},
+          "type": "SetVariable",
+          "inputs": {
+            "name": "StopReason",
+            "value": "@{concat('FLOW3_STOP: ', '600000 Projects has 5000+ immediate folders; paging is required.')}"
+          }
+        },
+        "Stop_Project_Folder_Page_Size": {
+          "runAfter": {
+            "Set_Stop_Project_Folder_Page_Size_Reason": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@int(variables('StopReason'))"
         }
-      ]
+      },
+      "else": {
+        "actions": {}
+      }
+    },
+    "Check_Project_Folders_Found": {
+      "runAfter": {
+        "Check_Project_Folder_Page_Size": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@empty(body('Filter_Project_Folders'))",
+      "actions": {
+        "Set_Stop_No_Project_Folders_Reason": {
+          "runAfter": {},
+          "type": "SetVariable",
+          "inputs": {
+            "name": "StopReason",
+            "value": "@{concat('FLOW3_STOP: ', 'no six-digit project folders were discovered in 600000 Projects.')}"
+          }
+        },
+        "Stop_No_Project_Folders": {
+          "runAfter": {
+            "Set_Stop_No_Project_Folders_Reason": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@int(variables('StopReason'))"
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    },
+    "Discover_Project_Trackers": {
+      "runAfter": {
+        "Check_Project_Folders_Found": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@body('Filter_Project_Folders')",
+      "actions": {
+        "Record_Discovered_Project_Folder": {
+          "runAfter": {},
+          "type": "AppendToArrayVariable",
+          "inputs": {
+            "name": "AllProjects",
+            "value": {
+              "projectNumber": "@substring(items('Discover_Project_Trackers')?['Name'],0,6)",
+              "projectFolder": "@items('Discover_Project_Trackers')?['ServerRelativeUrl']"
+            }
+          }
+        },
+        "List_Project_Subfolders": {
+          "runAfter": {
+            "Record_Discovered_Project_Folder": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{replace(items('Discover_Project_Trackers')?['ServerRelativeUrl'],'''','''''')}')/Folders?$select=Name,ServerRelativeUrl&$top=5000",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Check_Project_Subfolder_Page_Size": {
+          "runAfter": {
+            "List_Project_Subfolders": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@greaterOrEquals(length(body('List_Project_Subfolders')?['value']), 5000)",
+          "actions": {
+            "Set_Stop_Project_Subfolder_Page_Size_Reason": {
+              "runAfter": {},
+              "type": "SetVariable",
+              "inputs": {
+                "name": "StopReason",
+                "value": "@{concat('FLOW3_STOP: ', 'project folder has 5000+ immediate subfolders; paging is required.')}"
+              }
+            },
+            "Stop_Project_Subfolder_Page_Size": {
+              "runAfter": {
+                "Set_Stop_Project_Subfolder_Page_Size_Reason": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@int(variables('StopReason'))"
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        },
+        "Filter_Procurement_Folders": {
+          "runAfter": {
+            "Check_Project_Subfolder_Page_Size": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@body('List_Project_Subfolders')?['value']",
+            "where": "@equals(toLower(item()?['Name']), 'procurement')"
+          }
+        },
+        "Check_Procurement_Folder": {
+          "runAfter": {
+            "Filter_Procurement_Folders": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@empty(body('Filter_Procurement_Folders'))",
+          "actions": {
+            "Record_Missing_Procurement_Tracker": {
+              "runAfter": {},
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "MissingTrackerProjects",
+                "value": {
+                  "projectNumber": "@substring(items('Discover_Project_Trackers')?['Name'],0,6)",
+                  "projectFolder": "@items('Discover_Project_Trackers')?['ServerRelativeUrl']"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "List_Procurement_Subfolders": {
+                "runAfter": {},
+                "type": "OpenApiConnection",
+                "inputs": {
+                  "host": {
+                    "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                    "connectionName": "shared_sharepointonline",
+                    "operationId": "HttpRequest"
+                  },
+                  "parameters": {
+                    "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                    "parameters/method": "GET",
+                    "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{replace(first(body('Filter_Procurement_Folders'))?['ServerRelativeUrl'],'''','''''')}')/Folders?$select=Name,ServerRelativeUrl&$top=5000",
+                    "parameters/headers": {
+                      "Accept": "application/json;odata=nometadata",
+                      "Content-Type": "application/json;odata=nometadata"
+                    }
+                  },
+                  "authentication": "@parameters('$authentication')"
+                }
+              },
+              "Check_Procurement_Subfolder_Page_Size": {
+                "runAfter": {
+                  "List_Procurement_Subfolders": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "If",
+                "expression": "@greaterOrEquals(length(body('List_Procurement_Subfolders')?['value']), 5000)",
+                "actions": {
+                  "Set_Stop_Procurement_Subfolder_Page_Size_Reason": {
+                    "runAfter": {},
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "StopReason",
+                      "value": "@{concat('FLOW3_STOP: ', 'Procurement folder has 5000+ immediate subfolders; paging is required.')}"
+                    }
+                  },
+                  "Stop_Procurement_Subfolder_Page_Size": {
+                    "runAfter": {
+                      "Set_Stop_Procurement_Subfolder_Page_Size_Reason": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "Compose",
+                    "inputs": "@int(variables('StopReason'))"
+                  }
+                },
+                "else": {
+                  "actions": {}
+                }
+              },
+              "Filter_PO_Tracker_Folders": {
+                "runAfter": {
+                  "Check_Procurement_Subfolder_Page_Size": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Query",
+                "inputs": {
+                  "from": "@body('List_Procurement_Subfolders')?['value']",
+                  "where": "@equals(toLower(item()?['Name']), 'po tracker')"
+                }
+              },
+              "Check_PO_Tracker_Folder": {
+                "runAfter": {
+                  "Filter_PO_Tracker_Folders": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "If",
+                "expression": "@empty(body('Filter_PO_Tracker_Folders'))",
+                "actions": {
+                  "Record_Missing_PO_Tracker_Folder": {
+                    "runAfter": {},
+                    "type": "AppendToArrayVariable",
+                    "inputs": {
+                      "name": "MissingTrackerProjects",
+                      "value": {
+                        "projectNumber": "@substring(items('Discover_Project_Trackers')?['Name'],0,6)",
+                        "projectFolder": "@items('Discover_Project_Trackers')?['ServerRelativeUrl']"
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "actions": {
+                    "List_Discovered_Tracker_Files": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "HttpRequest"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                          "parameters/method": "GET",
+                          "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{replace(first(body('Filter_PO_Tracker_Folders'))?['ServerRelativeUrl'],'''','''''')}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified&$top=5000",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata",
+                            "Content-Type": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Filter_Discovered_Tracker_Files": {
+                      "runAfter": {
+                        "List_Discovered_Tracker_Files": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Query",
+                      "inputs": {
+                        "from": "@body('List_Discovered_Tracker_Files')?['value']",
+                        "where": "@and(startsWith(toLower(item()?['Name']),'po tracker'), endsWith(toLower(item()?['Name']),'.xlsx'))"
+                      }
+                    },
+                    "Check_Discovered_Tracker_Files_Page_Size": {
+                      "runAfter": {
+                        "List_Discovered_Tracker_Files": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@greaterOrEquals(length(body('List_Discovered_Tracker_Files')?['value']), 5000)",
+                      "actions": {
+                        "Set_Stop_Discovered_Tracker_Files_Page_Size_Reason": {
+                          "runAfter": {},
+                          "type": "SetVariable",
+                          "inputs": {
+                            "name": "StopReason",
+                            "value": "@{concat('FLOW3_STOP: ', 'PO Tracker folder has 5000+ files; paging is required.')}"
+                          }
+                        },
+                        "Stop_Discovered_Tracker_Files_Page_Size": {
+                          "runAfter": {
+                            "Set_Stop_Discovered_Tracker_Files_Page_Size_Reason": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Compose",
+                          "inputs": "@int(variables('StopReason'))"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      }
+                    },
+                    "Check_Discovered_Tracker_Files": {
+                      "runAfter": {
+                        "Check_Discovered_Tracker_Files_Page_Size": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@empty(body('Filter_Discovered_Tracker_Files'))",
+                      "actions": {
+                        "Record_Missing_PO_Tracker_File": {
+                          "runAfter": {},
+                          "type": "AppendToArrayVariable",
+                          "inputs": {
+                            "name": "MissingTrackerProjects",
+                            "value": {
+                              "projectNumber": "@substring(items('Discover_Project_Trackers')?['Name'],0,6)",
+                              "projectFolder": "@first(body('Filter_PO_Tracker_Folders'))?['ServerRelativeUrl']"
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Record_Discovered_Project": {
+                            "runAfter": {},
+                            "type": "AppendToArrayVariable",
+                            "inputs": {
+                              "name": "Project_Config",
+                              "value": {
+                                "projectNumber": "@substring(items('Discover_Project_Trackers')?['Name'],0,6)",
+                                "trackerFolder": "@first(body('Filter_PO_Tracker_Folders'))?['ServerRelativeUrl']"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
     },
     "List_Schema": {
       "runAfter": {
-        "Project_Config": [
+        "Discover_Project_Trackers": [
           "Succeeded"
         ]
       },
@@ -462,6 +934,122 @@ $definitionTemplate = @'
               "body": {
                 "parameters": {
                   "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"Row Hash\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenRun",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"Last Written Run\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "LastWrittenAt",
+              "kind": "datetime",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastWrittenAt\" StaticName=\"LastWrittenAt\" DisplayName=\"Last Written At\" />",
+                  "Options": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "title": "ERP Procurement Documents",
+          "description": "Metadata-only index of PO, invoice, and RFQ PDF/Excel files found recursively under project folders. Title = project number plus SharePoint file UniqueId. Source files are read-only; document contents are not extracted.",
+          "fields": [
+            {
+              "name": "ProjectNumber",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"Project Number\" Indexed=\"TRUE\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "DocumentType",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DocumentType\" StaticName=\"DocumentType\" DisplayName=\"Document Type\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "ClassificationStatus",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ClassificationStatus\" StaticName=\"ClassificationStatus\" DisplayName=\"Classification Status\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceUniqueId",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"Source Unique ID\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceName",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceName\" StaticName=\"SourceName\" DisplayName=\"Source File\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourcePath",
+              "kind": "note",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"Source Path\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "FileType",
+              "kind": "text",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"FileType\" StaticName=\"FileType\" DisplayName=\"File Type\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "SourceModified",
+              "kind": "datetime",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"Source Modified\" />",
+                  "Options": 24
+                }
+              }
+            },
+            {
+              "name": "IsActive",
+              "kind": "bool",
+              "body": {
+                "parameters": {
+                  "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"Active\" />",
                   "Options": 24
                 }
               }
@@ -942,14 +1530,591 @@ $definitionTemplate = @'
         }
       }
     },
-    "Import_Projects": {
+    "Log_Missing_Tracker_Projects": {
+      "runAfter": {
+        "Index_Direct_PO_Documents": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@variables('MissingTrackerProjects')",
+      "actions": {
+        "Build_Skipped_Tracker_Run_Log": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": {
+            "Title": "@concat(items('Log_Missing_Tracker_Projects')?['projectNumber'], ' PO Tracker ', workflow()?['run']?['name'])",
+            "ProjectNumber": "@items('Log_Missing_Tracker_Projects')?['projectNumber']",
+            "Importer": "PO Tracker",
+            "RunStatus": "SKIPPED_NO_TRACKER",
+            "Details": "@concat('No PO Tracker*.xlsx found for project folder ', items('Log_Missing_Tracker_Projects')?['projectFolder'], '. Skipped; no PO data was imported.')"
+          }
+        },
+        "Write_Skipped_Tracker_Run_Log": {
+          "runAfter": {
+            "Build_Skipped_Tracker_Run_Log": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('ERP Import Runs')/items",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{string(outputs('Build_Skipped_Tracker_Run_Log'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Index_Direct_PO_Documents": {
       "runAfter": {
         "Ensure_Lists": [
           "Succeeded"
         ]
       },
       "type": "Foreach",
-      "foreach": "@outputs('Project_Config')",
+      "foreach": "@variables('AllProjects')",
+      "actions": {
+        "Reset_Stop_Reason_For_Documents": {
+          "runAfter": {},
+          "type": "SetVariable",
+          "inputs": {
+            "name": "StopReason",
+            "value": "@string('')"
+          }
+        },
+        "Index_Project_PO_Documents": {
+          "runAfter": {
+            "Reset_Stop_Reason_For_Documents": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "List_Project_Procurement_Files": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                  "parameters/method": "GET",
+                  "parameters/uri": "_api/web/lists/getbytitle('600000 Projects')/items?$select=FileLeafRef,FileRef,FileDirRef,UniqueId,Modified,FSObjType&$filter=FSObjType eq 0 and startswith(FileDirRef,'@{replace(items('Index_Direct_PO_Documents')?['projectFolder'],'''','''''')}')&$top=5000",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Filter_Procurement_Documents": {
+              "runAfter": {
+                "List_Project_Procurement_Files": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('List_Project_Procurement_Files')?['value']",
+                "where": "@and(or(endsWith(toLower(item()?['FileLeafRef']),'.pdf'),endsWith(toLower(item()?['FileLeafRef']),'.xls'),endsWith(toLower(item()?['FileLeafRef']),'.xlsx'),endsWith(toLower(item()?['FileLeafRef']),'.xlsm')),or(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/')),or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_')),or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation'))))"
+              }
+            },
+            "Check_Project_File_Page_Size": {
+              "runAfter": {
+                "Filter_Procurement_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@greaterOrEquals(length(body('List_Project_Procurement_Files')?['value']), 5000)",
+              "actions": {
+                "Set_Stop_Project_File_Page_Size_Reason": {
+                  "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'project folder tree has 5000+ files; paging is required before indexing procurement documents.')}"
+                  }
+                },
+                "Stop_Project_File_Page_Size": {
+                  "runAfter": {
+                    "Set_Stop_Project_File_Page_Size_Reason": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@int(variables('StopReason'))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Filter_Missing_Document_UniqueIds": {
+              "runAfter": {
+                "Check_Project_File_Page_Size": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Filter_Procurement_Documents')",
+                "where": "@empty(item()?['UniqueId'])"
+              }
+            },
+            "Check_Document_UniqueIds": {
+              "runAfter": {
+                "Filter_Missing_Document_UniqueIds": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@greater(length(body('Filter_Missing_Document_UniqueIds')),0)",
+              "actions": {
+                "Set_Stop_Missing_Document_UniqueIds_Reason": {
+                  "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'one or more PO/invoice/RFQ candidates has no SharePoint UniqueId; nothing was indexed for this project to avoid unstable keys.')}"
+                  }
+                },
+                "Stop_Missing_Document_UniqueIds": {
+                  "runAfter": {
+                    "Set_Stop_Missing_Document_UniqueIds_Reason": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@int(variables('StopReason'))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Get_Existing_PO_Documents": {
+              "runAfter": {
+                "Check_Document_UniqueIds": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "GET",
+                  "parameters/uri": "_api/web/lists/getbytitle('ERP Procurement Documents')/items?$select=Id,Title,SourceModified,IsActive&$filter=ProjectNumber eq '@{items('Index_Direct_PO_Documents')?['projectNumber']}'&$top=5000",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  }
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Check_PO_Document_Page_Size": {
+              "runAfter": {
+                "Get_Existing_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@greaterOrEquals(length(body('Get_Existing_PO_Documents')?['value']), 5000)",
+              "actions": {
+                "Set_Stop_PO_Document_Page_Size_Reason": {
+                  "runAfter": {},
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "StopReason",
+                    "value": "@{concat('FLOW3_STOP: ', 'ERP PO Documents has 5000+ rows for this project; paging is required.')}"
+                  }
+                },
+                "Stop_PO_Document_Page_Size": {
+                  "runAfter": {
+                    "Set_Stop_PO_Document_Page_Size_Reason": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@int(variables('StopReason'))"
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "Build_PO_Document_Payloads": {
+              "runAfter": {
+                "Check_PO_Document_Page_Size": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Filter_Procurement_Documents')",
+                "select": {
+                  "Title": "@concat(items('Index_Direct_PO_Documents')?['projectNumber'], '|', string(item()?['UniqueId']))",
+                  "ProjectNumber": "@take(coalesce(string(items('Index_Direct_PO_Documents')?['projectNumber']),''),255)",
+                  "DocumentType": "@if(and(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/')),not(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')))),'PO',if(and(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_')),not(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')))),'INVOICE',if(and(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')),not(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_')))),'RFQ','REVIEW_REQUIRED')))",
+                  "ClassificationStatus": "@if(or(and(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/')),not(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')))),and(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_')),not(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')))),and(or(startsWith(toLower(item()?['FileLeafRef']),'rfq'),startsWith(toLower(item()?['FileLeafRef']),'request for quotation'),contains(toLower(item()?['FileDirRef']),'/rfq'),contains(toLower(item()?['FileDirRef']),'/request for quotation')),not(or(startsWith(toLower(item()?['FileLeafRef']),'po'),contains(toLower(item()?['FileDirRef']),'/po/'),contains(toLower(item()?['FileDirRef']),'/purchase order/'),contains(toLower(item()?['FileDirRef']),'/purchase orders/'))),not(or(startsWith(toLower(item()?['FileLeafRef']),'invoice'),and(startsWith(toLower(item()?['FileLeafRef']),'inv'),not(startsWith(toLower(item()?['FileLeafRef']),'inventory'))),contains(toLower(item()?['FileDirRef']),'/invoice'),contains(toLower(item()?['FileDirRef']),'/inv/'),contains(toLower(item()?['FileDirRef']),'/inv '),contains(toLower(item()?['FileDirRef']),'/inv-'),contains(toLower(item()?['FileDirRef']),'/inv_'))))),'CLASSIFIED_BY_FILENAME_OR_FOLDER','REVIEW_REQUIRED')",
+                  "SourceUniqueId": "@take(coalesce(string(item()?['UniqueId']),''),255)",
+                  "SourceName": "@take(coalesce(string(item()?['FileLeafRef']),''),255)",
+                  "SourcePath": "@item()?['FileRef']",
+                  "FileType": "@if(endsWith(toLower(item()?['FileLeafRef']),'.pdf'),'PDF',if(endsWith(toLower(item()?['FileLeafRef']),'.xlsm'),'XLSM',if(endsWith(toLower(item()?['FileLeafRef']),'.xls'),'XLS','XLSX')))",
+                  "SourceModified": "@item()?['Modified']",
+                  "IsActive": true,
+                  "LastWrittenRun": "@workflow()?['run']?['name']",
+                  "LastWrittenAt": "@utcNow()"
+                }
+              }
+            },
+            "Select_Current_PO_Document_Keys": {
+              "runAfter": {
+                "Build_PO_Document_Payloads": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Build_PO_Document_Payloads')",
+                "select": "@item()?['Title']"
+              }
+            },
+            "Filter_Review_Required_PO_Documents": {
+              "runAfter": {
+                "Build_PO_Document_Payloads": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_PO_Document_Payloads')",
+                "where": "@equals(item()?['ClassificationStatus'],'REVIEW_REQUIRED')"
+              }
+            },
+            "Select_Existing_PO_Documents_Keys": {
+              "runAfter": {
+                "Select_Current_PO_Document_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_PO_Documents')?['value']",
+                "select": "@item()?['Title']"
+              }
+            },
+            "Select_Existing_PO_Documents_States": {
+              "runAfter": {
+                "Select_Existing_PO_Documents_Keys": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Get_Existing_PO_Documents')?['value']",
+                "select": "@concat(item()?['Title'],'#',string(item()?['SourceModified']),'#',if(equals(item()?['IsActive'],true),'1','0'))"
+              }
+            },
+            "Filter_New_PO_Documents": {
+              "runAfter": {
+                "Select_Existing_PO_Documents_States": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_PO_Document_Payloads')",
+                "where": "@not(contains(body('Select_Existing_PO_Documents_Keys'), item()?['Title']))"
+              }
+            },
+            "Filter_Changed_PO_Documents": {
+              "runAfter": {
+                "Filter_New_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Build_PO_Document_Payloads')",
+                "where": "@and(contains(body('Select_Existing_PO_Documents_Keys'), item()?['Title']), not(contains(body('Select_Existing_PO_Documents_States'), concat(item()?['Title'],'#',string(item()?['SourceModified']),'#1'))))"
+              }
+            },
+            "Filter_Vanished_PO_Documents": {
+              "runAfter": {
+                "Filter_Changed_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('Get_Existing_PO_Documents')?['value']",
+                "where": "@and(equals(item()?['IsActive'],true), not(contains(body('Select_Existing_PO_Documents_Keys'), item()?['Title'])))"
+              }
+            },
+            "Create_New_PO_Documents": {
+              "runAfter": {
+                "Filter_Vanished_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_New_PO_Documents')",
+              "actions": {
+                "Create_PO_Documents_Item": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP Procurement Documents')/items",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@{string(items('Create_New_PO_Documents'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Update_Changed_PO_Documents": {
+              "runAfter": {
+                "Create_New_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('Filter_Changed_PO_Documents')",
+              "actions": {
+                "Find_PO_Documents_Item_Id": {
+                  "runAfter": {},
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Get_Existing_PO_Documents')?['value']",
+                    "where": "@equals(item()?['Title'], items('Update_Changed_PO_Documents')?['Title'])"
+                  }
+                },
+                "Update_PO_Documents_Item": {
+                  "runAfter": {
+                    "Find_PO_Documents_Item_Id": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP Procurement Documents')/items(@{first(body('Find_PO_Documents_Item_Id'))?['Id']})",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "IF-MATCH": "*",
+                        "X-HTTP-Method": "MERGE"
+                      },
+                      "parameters/body": "@{string(items('Update_Changed_PO_Documents'))}"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 10
+                }
+              }
+            },
+            "Build_PO_Document_Run_Log": {
+              "runAfter": {
+                "Update_Changed_PO_Documents": [
+                  "Succeeded"
+                ],
+                "Filter_Review_Required_PO_Documents": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": {
+                "Title": "@concat(items('Index_Direct_PO_Documents')?['projectNumber'], ' Procurement Documents ', workflow()?['run']?['name'])",
+                "ProjectNumber": "@items('Index_Direct_PO_Documents')?['projectNumber']",
+                "Importer": "Procurement Document Inventory",
+                "RunStatus": "SUCCEEDED",
+                "Details": "@concat('Indexed recursive PO/invoice/RFQ PDF/XLSX metadata only; document content was not extracted. Files found: ', string(length(body('Filter_Procurement_Documents'))), '; created: ', string(length(body('Filter_New_PO_Documents'))), '; updated: ', string(length(body('Filter_Changed_PO_Documents'))), '; classification review required: ', string(length(body('Filter_Review_Required_PO_Documents'))), '.')"
+              }
+            },
+            "Write_PO_Document_Run_Log": {
+              "runAfter": {
+                "Build_PO_Document_Run_Log": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "parameters/method": "POST",
+                  "parameters/uri": "_api/web/lists/getbytitle('ERP Import Runs')/items",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  },
+                  "parameters/body": "@{string(outputs('Build_PO_Document_Run_Log'))}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          }
+        },
+        "Filter_Failed_Document_Steps": {
+          "runAfter": {
+            "Index_Project_PO_Documents": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@result('Index_Project_PO_Documents')",
+            "where": "@contains(createArray('Failed','TimedOut'), item()?['status'])"
+          }
+        },
+        "Select_Failed_Document_Steps": {
+          "runAfter": {
+            "Filter_Failed_Document_Steps": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Filter_Failed_Document_Steps')",
+            "select": {
+              "step": "@item()?['name']",
+              "status": "@item()?['status']",
+              "error": "@coalesce(item()?['error']?['message'], item()?['code'], '')"
+            }
+          }
+        },
+        "Build_Document_Failure_Log": {
+          "runAfter": {
+            "Select_Failed_Document_Steps": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": {
+            "Title": "@concat(items('Index_Direct_PO_Documents')?['projectNumber'], ' Procurement Documents ', workflow()?['run']?['name'])",
+            "ProjectNumber": "@items('Index_Direct_PO_Documents')?['projectNumber']",
+            "Importer": "Procurement Document Inventory",
+            "RunStatus": "FAILED",
+            "Details": "@concat(if(empty(variables('StopReason')), '', concat(variables('StopReason'), ' | ')), 'failed steps: ', string(body('Select_Failed_Document_Steps')))"
+          }
+        },
+        "Write_Document_Failure_Log": {
+          "runAfter": {
+            "Build_Document_Failure_Log": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('ERP Import Runs')/items",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{string(outputs('Build_Document_Failure_Log'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Record_Failed_Document_Project": {
+          "runAfter": {
+            "Write_Document_Failure_Log": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "AppendToArrayVariable",
+          "inputs": {
+            "name": "FailedDocumentProjects",
+            "value": "@items('Index_Direct_PO_Documents')?['projectNumber']"
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Import_Projects": {
+      "runAfter": {
+        "Log_Missing_Tracker_Projects": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@variables('Project_Config')",
       "actions": {
         "Reset_Stop_Reason": {
           "runAfter": {},
@@ -1946,10 +3111,15 @@ $definitionTemplate = @'
           "Succeeded",
           "Failed",
           "TimedOut"
+        ],
+        "Index_Direct_PO_Documents": [
+          "Succeeded",
+          "Failed",
+          "TimedOut"
         ]
       },
       "type": "If",
-      "expression": "@greater(length(variables('FailedProjects')), 0)",
+      "expression": "@or(greater(length(variables('FailedProjects')), 0), greater(length(variables('FailedDocumentProjects')), 0))",
       "actions": {
         "Fail_Run": {
           "runAfter": {},
@@ -1957,8 +3127,8 @@ $definitionTemplate = @'
           "inputs": {
             "runStatus": "Failed",
             "runError": {
-              "code": "PROJECT_IMPORT_FAILED",
-              "message": "@{concat('PO Tracker import failed for: ', join(variables('FailedProjects'), ', '), '. See the ERP Import Runs list for details.')}"
+              "code": "PROJECT_PO_INGESTION_FAILED",
+              "message": "@{concat('Failed PO Tracker imports: ', join(variables('FailedProjects'), ', '), '; failed PO document index projects: ', join(variables('FailedDocumentProjects'), ', '), '. See the ERP Import Runs list for details.')}"
             }
           }
         }
@@ -2104,7 +3274,7 @@ if ($starter.properties.definition.metadata) {
 }
 $starter.properties.definition = $definition
 $starter.properties.displayName = "ERP Procurement Import"
-$description = "Flow 3 " + $releaseId + ": imports project PO Trackers into the Houston Operations ERP lists. Read-only on project sites."
+$description = "Flow 3 " + $releaseId + ": imports project PO Trackers and indexes direct PO document metadata into the Houston Operations ERP lists. Read-only on project sites."
 if ($starter.properties.PSObject.Properties.Name -contains "description") {
     $starter.properties.description = $description
 }
@@ -2135,7 +3305,7 @@ Write-Host "============================================================" -Foreg
 Write-Host "Import package:" -ForegroundColor Green
 Write-Host ("  " + $outputPath)
 Write-Host ""
-Write-Host "  Projects   = 625003" -ForegroundColor Yellow
+Write-Host "  Projects   = auto-discovered 600000 Projects folders" -ForegroundColor Yellow
 Write-Host "  Schedule   = daily 06:00 Central" -ForegroundColor Yellow
 Write-Host "  Script     = PO-TRACKER-IMPORT-2 (re-paste office-scripts/PO-Tracker-Import.ts if older)" -ForegroundColor Yellow
 Write-Host "  Writes     = Houston Operations ERP only (ERP Staging + 3 ERP lists)" -ForegroundColor Yellow

@@ -22,11 +22,11 @@ spec.loader.exec_module(builder)
 WDL_FUNCTIONS = {
     "and", "body", "coalesce", "concat", "contains", "createArray", "div", "empty",
     "endsWith", "equals", "first", "greater", "greaterOrEquals", "if", "int", "item",
-    "items", "join", "json", "last", "length", "lessOrEquals", "max", "not", "outputs",
-    "parameters", "result", "setProperty", "sort", "startsWith", "string", "substring",
+    "isInt", "items", "join", "json", "last", "length", "lessOrEquals", "max", "not", "outputs",
+    "or", "parameters", "result", "setProperty", "sort", "startsWith", "string", "substring",
     "take", "toLower", "utcNow", "variables", "workflow",
 }
-SHAREPOINT_REST_SEGMENTS = {"GetFolderByServerRelativeUrl", "getbytitle"}
+SHAREPOINT_REST_SEGMENTS = {"GetFolderByServerRelativeUrl", "getbytitle", "startswith"}
 
 REFERENCE = re.compile(r"\b(?:body|outputs|actions|result|items)\('([^']+)'\)")
 
@@ -80,6 +80,7 @@ class Flow3PackageTests(unittest.TestCase):
     def test_scheduled_with_embedded_connections(self):
         trigger = self.definition["triggers"]["Recurrence"]
         self.assertEqual(trigger["recurrence"]["frequency"], "Day")
+        self.assertEqual(trigger["runtimeConfiguration"]["concurrency"]["runs"], 1)
         for ref in self.flow["properties"]["connectionReferences"].values():
             self.assertEqual(ref["source"], "Embedded")
         for name, action in self.actions.items():
@@ -88,8 +89,84 @@ class Flow3PackageTests(unittest.TestCase):
                                  "@parameters('$authentication')", name)
 
     def test_project_loop_is_sequential(self):
-        loop = self.definition["actions"]["Import_Projects"]
-        self.assertEqual(loop["runtimeConfiguration"]["concurrency"]["repetitions"], 1)
+        for name in ("Discover_Project_Trackers", "Index_Direct_PO_Documents",
+                     "Import_Projects"):
+            loop = self.definition["actions"][name]
+            self.assertEqual(loop["runtimeConfiguration"]["concurrency"]["repetitions"], 1)
+
+    def test_discovers_every_six_digit_project_and_logs_tracker_skips(self):
+        actions = self.definition["actions"]
+        root_list = actions["List_Project_Folders"]["inputs"]["parameters"]["parameters/uri"]
+        self.assertIn("/600000 Projects", root_list)
+        self.assertIn("$top=5000", root_list)
+        self.assertIn("isInt(take(item()?['Name'],6))",
+                      actions["Filter_Project_Folders"]["inputs"]["where"])
+        self.assertIn("5000", json.dumps(actions["Check_Project_Folder_Page_Size"]))
+        self.assertEqual(actions["Initialize_Project_Config"]["inputs"]["variables"][0]["value"],
+                         [])
+        self.assertEqual(actions["Import_Projects"]["foreach"], "@variables('Project_Config')")
+        self.assertEqual(
+            actions["Log_Missing_Tracker_Projects"]["foreach"],
+            "@variables('MissingTrackerProjects')")
+        self.assertIn(
+            "SKIPPED_NO_TRACKER",
+            json.dumps(actions["Log_Missing_Tracker_Projects"]))
+        self.assertNotIn("625003", json.dumps(actions["Filter_Project_Folders"]))
+
+    def test_indexes_direct_po_file_metadata_without_extracting_content(self):
+        actions = self.definition["actions"]
+        self.assertEqual(actions["Index_Direct_PO_Documents"]["foreach"],
+                         "@variables('AllProjects')")
+        self.assertEqual(
+            actions["Initialize_All_Projects"]["inputs"]["variables"][0]["name"],
+            "AllProjects")
+        recursive_query = self.actions["List_Project_Procurement_Files"]["inputs"][
+            "parameters"]["parameters/uri"]
+        self.assertIn("startswith(FileDirRef", recursive_query)
+        self.assertIn("FileLeafRef,FileRef,FileDirRef,UniqueId,Modified,FSObjType",
+                      recursive_query)
+        candidates = self.actions["Filter_Procurement_Documents"]["inputs"]["where"]
+        for token in ("'po'", "'invoice'", "'inv'", "'inventory'", "'rfq'",
+                      "'request for quotation'", "'.pdf'", "'.xls'", "'.xlsx'", "'.xlsm'"):
+            self.assertIn(token, candidates)
+        self.assertIn("Filter_Missing_Document_UniqueIds", self.actions)
+        self.assertIn("one or more PO/invoice/RFQ candidates has no SharePoint UniqueId",
+                      json.dumps(self.actions["Check_Document_UniqueIds"]))
+        self.assertIn("UniqueId", json.dumps(
+            self.actions["Build_PO_Document_Payloads"]["inputs"]["select"]))
+        self.assertNotIn("Run_PO_Document_Script", self.actions)
+        payload = self.actions["Build_PO_Document_Payloads"]["inputs"]["select"]
+        self.assertIn("DocumentType", payload)
+        self.assertIn("ClassificationStatus", payload)
+        self.assertIn("REVIEW_REQUIRED", json.dumps(payload))
+        self.assertEqual(
+            self.actions["Build_PO_Document_Run_Log"]["inputs"]["Importer"],
+            "Procurement Document Inventory")
+        self.assertNotIn("LineCount", self.actions["Build_PO_Document_Run_Log"]["inputs"])
+        self.assertIn(
+            "document content was not extracted",
+            self.actions["Build_PO_Document_Run_Log"]["inputs"]["Details"])
+        self.assertIn(
+            "Filter_Review_Required_PO_Documents",
+            self.actions["Build_PO_Document_Run_Log"]["runAfter"])
+        docs_schema = next(item for item in builder.LIST_SCHEMA
+                           if item["title"] == builder.DOCUMENTS_LIST)
+        self.assertTrue({"ProjectNumber", "DocumentType", "ClassificationStatus",
+                         "SourceUniqueId", "SourceName", "SourcePath", "FileType",
+                         "SourceModified", "IsActive"} <=
+                        set(builder.list_fields(docs_schema["title"])))
+
+    def test_readme_matches_recursive_metadata_only_scope(self):
+        readme = (ROOT / "README.md").read_text()
+        section = readme.split("### ERP Procurement Import flow", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        for required in ("600000 Projects", "recursively", "Invoice", "RFQ",
+                         "ERP Procurement Documents", "metadata-only", "PDF OCR",
+                         "representative PDF and", "Project parts and ordered-item register",
+                         "ordered/received/backordered quantity", "unit price", "line total",
+                         "PROJECT_PO_INGESTION_FAILED"):
+            self.assertIn(required, section)
+        self.assertNotIn("ends Failed with `PROJECT_IMPORT_FAILED`", section)
 
     def test_excel_script_runs_on_staging_copy(self):
         params = self.actions["Run_PO_Tracker_Script"]["inputs"]["parameters"]
@@ -100,6 +177,7 @@ class Flow3PackageTests(unittest.TestCase):
 
     def test_payloads_match_list_schema(self):
         for action, list_title in (("Build_Line_Payloads", builder.LINES_LIST),
+                                   ("Build_PO_Document_Payloads", builder.DOCUMENTS_LIST),
                                    ("Build_Exception_Payloads", builder.EXCEPTIONS_LIST),
                                    ("Build_Run_Log", builder.RUNS_LIST),
                                    ("Build_Failure_Log", builder.RUNS_LIST)):
