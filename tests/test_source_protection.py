@@ -31,6 +31,64 @@ def load_definition(path):
 
 
 class SourceProtectionTests(unittest.TestCase):
+    def test_reporting_writes_only_to_dedicated_report_locations(self):
+        path = ROOT / "Flow4_Reporting.definition.json"
+        self.assertTrue(path.exists(), "generate Flow 4 before running protection checks")
+        actions = dict(iter_actions(load_definition(path)["actions"]))
+        library = "/sites/HoustonOperationsERP/ERP Reports"
+        # Dynamic week paths are composed once; every one must stay inside the ERP Reports library.
+        report_files = actions["Report_Files"]["inputs"]
+        for key in ("folder", "snapshotFolder"):
+            self.assertTrue(report_files[key].startswith("@concat('/ERP Reports/',outputs('Week_Folder')"), key)
+        self.assertTrue(report_files["weekPath"].startswith(f"@concat('{library}/',outputs('Week_Folder')"))
+        weekly = "outputs('Report_Files')?['weekPath']"
+        for key, uri in actions["Report_Uris"]["inputs"].items():
+            self.assertTrue(uri.startswith(f"@concat('_api/web/") and
+                            (f"Url(''',{weekly}" in uri or f"Url(''{library}'')" in uri or
+                             f"add(''',{weekly}" in uri), key)
+            if "newurl" in uri:
+                self.assertIn(f"newurl=''',{weekly},'/'", uri, key)
+        allowed_posts = {
+            "Create_Week_Folder": "@outputs('Report_Uris')?['createWeek']",
+            "Create_Snapshot_Folder": "@outputs('Report_Uris')?['createSnapshot']",
+            "Create_System_Folder": f"_api/web/folders/add('{library}/_System')",
+            "Recycle_Previous_PDF": "@outputs('Report_Uris')?['recyclePdf']",
+            "Publish_Report_PDF": "@outputs('Report_Uris')?['publishPdf']",
+            "Publish_Baseline": f"_api/web/GetFolderByServerRelativeUrl('{library}/_System')/"
+                                "Files/add(url='ERP-Reporting-Baseline-v1.json',overwrite=true)",
+        }
+        writes = set()
+        for name, action in actions.items():
+            if action.get("type") != "OpenApiConnection":
+                continue
+            inputs = action["inputs"]
+            params = inputs["parameters"]
+            operation = inputs["host"]["operationId"]
+            api = inputs["host"]["apiId"]
+            if api.endswith("shared_onedriveforbusiness"):
+                self.assertIn(operation, {"CreateFile", "ConvertFile"}, name)
+                if operation == "CreateFile":
+                    self.assertEqual(params["folderPath"], "/ERP Report Staging")
+                    writes.add(name)
+                continue
+            self.assertTrue(api.endswith("shared_sharepointonline"), name)
+            self.assertEqual(params["dataset"], ERP_SITE, name)
+            if operation in READ_OPERATIONS:
+                continue
+            if operation == "HttpRequest" and params["parameters/method"] == "GET":
+                continue
+            if operation == "CreateFile":
+                self.assertIn(params["folderPath"], {"@outputs('Report_Files')?['folder']",
+                                                     "@outputs('Report_Files')?['snapshotFolder']"}, name)
+            else:
+                self.assertEqual(operation, "HttpRequest", name)
+                self.assertEqual(params["parameters/method"], "POST", name)
+                self.assertEqual(params["parameters/uri"], allowed_posts.get(name), name)
+            writes.add(name)
+        self.assertEqual(writes, {"Create_Report_HTML", "Save_Report_PDF", "Archive_Snapshot"}
+                         | set(allowed_posts))
+
+
     def test_writes_only_target_houston_operations_erp(self):
         checked = 0
         for file_name in DEFINITIONS:
