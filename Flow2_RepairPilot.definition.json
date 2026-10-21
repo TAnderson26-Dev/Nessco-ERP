@@ -1,0 +1,2548 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$authentication": {
+      "defaultValue": {},
+      "type": "SecureObject"
+    },
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+  "triggers": {
+    "Recurrence": {
+      "recurrence": {
+        "frequency": "Day",
+        "interval": 1,
+        "startTime": "2026-10-17T02:00:00",
+        "timeZone": "Central Standard Time",
+        "schedule": {
+          "hours": [
+            "2"
+          ],
+          "minutes": [
+            0
+          ]
+        }
+      },
+      "evaluatedRecurrence": {
+        "frequency": "Day",
+        "interval": "1",
+        "startTime": "2026-10-17T02:00:00",
+        "timeZone": "Central Standard Time",
+        "schedule": {
+          "hours": [
+            "2"
+          ],
+          "minutes": [
+            0
+          ]
+        }
+      },
+      "type": "Recurrence"
+    }
+  },
+  "actions": {
+    "Initialize_PilotRecordsProcessed": {
+      "runAfter": {},
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotRecordsProcessed",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotEventsAlreadyRecorded": {
+      "runAfter": {
+        "Initialize_PilotRecordsProcessed": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotEventsAlreadyRecorded",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotEventsAlreadyRecordedNotSuccess": {
+      "runAfter": {
+        "Initialize_PilotEventsAlreadyRecorded": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotEventsAlreadyRecordedNotSuccess",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotProjectsCreated": {
+      "runAfter": {
+        "Initialize_PilotEventsAlreadyRecordedNotSuccess": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotProjectsCreated",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotSourceDocumentsCreated": {
+      "runAfter": {
+        "Initialize_PilotProjectsCreated": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotSourceDocumentsCreated",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotRequisitionsCreated": {
+      "runAfter": {
+        "Initialize_PilotSourceDocumentsCreated": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotRequisitionsCreated",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotIntakeEventsCreated": {
+      "runAfter": {
+        "Initialize_PilotRequisitionsCreated": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotIntakeEventsCreated",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Initialize_PilotCollisionsResolved": {
+      "runAfter": {
+        "Initialize_PilotIntakeEventsCreated": [
+          "Succeeded"
+        ]
+      },
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PilotCollisionsResolved",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Preflight_Control_Title": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/fields/getbyinternalnameortitle('Title')",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Preflight_Control_LastItemID": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/fields/getbyinternalnameortitle('LastItemID')",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Preflight_Control_RunOwner": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/fields/getbyinternalnameortitle('RunOwner')",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Validate_Control_Schema": {
+      "type": "If",
+      "runAfter": {
+        "Preflight_Control_Title": [
+          "Succeeded"
+        ],
+        "Preflight_Control_LastItemID": [
+          "Succeeded"
+        ],
+        "Preflight_Control_RunOwner": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@and(equals(body('Preflight_Control_Title')?['InternalName'],'Title'),equals(body('Preflight_Control_Title')?['TypeAsString'],'Text'),equals(body('Preflight_Control_Title')?['EnforceUniqueValues'],true),equals(body('Preflight_Control_Title')?['Indexed'],true),equals(body('Preflight_Control_LastItemID')?['InternalName'],'LastItemID'),equals(body('Preflight_Control_LastItemID')?['TypeAsString'],'Number'),equals(body('Preflight_Control_RunOwner')?['InternalName'],'RunOwner'),equals(body('Preflight_Control_RunOwner')?['TypeAsString'],'Text'))",
+      "actions": {
+        "CONTROL_SCHEMA_INVALID_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_SCHEMA_INVALID": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_SCHEMA_INVALID')"
+          }
+        }
+      }
+    },
+    "Find_Backfill_Checkpoint": {
+      "runAfter": {
+        "Validate_Control_Schema": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items?$select=Id&$filter=Title eq 'SI_PROJECTS_600000'&$top=2",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Validate_Checkpoint_Count": {
+      "type": "If",
+      "runAfter": {
+        "Find_Backfill_Checkpoint": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@equals(length(body('Find_Backfill_Checkpoint')?['value']),1)",
+      "actions": {
+        "CONTROL_ROW_MISSING_OR_DUPLICATE_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_ROW_MISSING_OR_DUPLICATE": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_ROW_MISSING_OR_DUPLICATE')"
+          }
+        }
+      }
+    },
+    "Read_Backfill_Checkpoint": {
+      "runAfter": {
+        "Validate_Checkpoint_Count": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items(@{first(body('Find_Backfill_Checkpoint')?['value'])?['Id']})",
+          "parameters/headers": {
+            "Accept": "application/json;odata=verbose"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Backfill_Existing_Lock_At": {
+      "runAfter": {
+        "Read_Backfill_Checkpoint": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(contains(coalesce(body('Read_Backfill_Checkpoint')?['d']?['RunOwner'],''),'|'),last(split(coalesce(body('Read_Backfill_Checkpoint')?['d']?['RunOwner'],''),'|')),'1900-01-01T00:00:00Z')"
+    },
+    "Validate_Checkpoint_Format": {
+      "type": "If",
+      "runAfter": {
+        "Backfill_Existing_Lock_At": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@and(isInt(string(body('Read_Backfill_Checkpoint')?['d']?['LastItemID'])),not(empty(body('Read_Backfill_Checkpoint')?['d']?['__metadata']?['etag'])),equals(body('Read_Backfill_Checkpoint')?['d']?['Title'],'SI_PROJECTS_600000'),or(empty(coalesce(body('Read_Backfill_Checkpoint')?['d']?['RunOwner'],'')),less(ticks(outputs('Backfill_Existing_Lock_At')),ticks(addHours(utcNow(),-12)))))",
+      "actions": {
+        "CONTROL_CHECKPOINT_INVALID_OR_LOCKED_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_CHECKPOINT_INVALID_OR_LOCKED": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_CHECKPOINT_INVALID_OR_LOCKED')"
+          }
+        }
+      }
+    },
+    "Validate_Checkpoint_Range": {
+      "type": "If",
+      "runAfter": {
+        "Validate_Checkpoint_Format": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@greaterOrEquals(int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID']),0)",
+      "actions": {
+        "CONTROL_CURSOR_NEGATIVE_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_CURSOR_NEGATIVE": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_CURSOR_NEGATIVE')"
+          }
+        }
+      }
+    },
+    "Backfill_Lock_Token": {
+      "runAfter": {
+        "Validate_Checkpoint_Range": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@concat(workflow()?['run']?['name'],'|',utcNow())"
+    },
+    "Claim_Backfill_Run": {
+      "runAfter": {
+        "Backfill_Lock_Token": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "POST",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items(@{first(body('Find_Backfill_Checkpoint')?['value'])?['Id']})",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata",
+            "X-HTTP-Method": "MERGE",
+            "IF-MATCH": "@body('Read_Backfill_Checkpoint')?['d']?['__metadata']?['etag']"
+          },
+          "parameters/body": "@string(setProperty(json('{}'),'RunOwner',outputs('Backfill_Lock_Token')))"
+        },
+        "authentication": "@parameters('')",
+        "retryPolicy": {
+          "type": "none"
+        }
+      }
+    },
+    "Read_Backfill_Claim": {
+      "runAfter": {
+        "Claim_Backfill_Run": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items(@{first(body('Find_Backfill_Checkpoint')?['value'])?['Id']})",
+          "parameters/headers": {
+            "Accept": "application/json;odata=verbose"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Validate_Backfill_Claim": {
+      "type": "If",
+      "runAfter": {
+        "Read_Backfill_Claim": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@and(equals(body('Read_Backfill_Claim')?['d']?['RunOwner'],outputs('Backfill_Lock_Token')),equals(body('Read_Backfill_Claim')?['d']?['LastItemID'],body('Read_Backfill_Checkpoint')?['d']?['LastItemID']))",
+      "actions": {
+        "CONTROL_CLAIM_NOT_VERIFIED_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_CLAIM_NOT_VERIFIED": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_CLAIM_NOT_VERIFIED')"
+          }
+        }
+      }
+    },
+    "Backfill_Work": {
+      "type": "Scope",
+      "runAfter": {
+        "Validate_Backfill_Claim": [
+          "Succeeded"
+        ],
+        "Initialize_PilotCollisionsResolved": [
+          "Succeeded"
+        ]
+      },
+      "actions": {
+        "Get_SI_Projects_Files": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetFileItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+              "table": "494e1496-2d79-4408-b7f7-b61c009de82d",
+              "$filter": "ID gt @{int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID'])} and FSObjType eq 0",
+              "$orderby": "ID asc",
+              "$top": 50
+            }
+          }
+        },
+        "Normalize_Get_SI_Projects_Files": {
+          "runAfter": {
+            "Validate_Backfill_Page_Order": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@body('Get_SI_Projects_Files')?['value']"
+        },
+        "Tag_Get_SI_Projects_Files": {
+          "runAfter": {
+            "Normalize_Get_SI_Projects_Files": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@outputs('Normalize_Get_SI_Projects_Files')",
+            "select": {
+              "sourceScope": "SI_PROJECTS|600000_PROJECTS|",
+              "sourceScopeToken": "SI_PROJECTS_600000",
+              "sourceRoot": "600000 Projects",
+              "sourceSite": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+              "sourceItemId": "@string(coalesce(item()?['ID'],item()?['ItemId'],''))",
+              "fileName": "@coalesce(item()?['{FilenameWithExtension}'],item()?['Name'],'')",
+              "sourcePath": "@coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')",
+              "sourceCreated": "@coalesce(item()?['Created'],'')",
+              "sourceModified": "@coalesce(item()?['Modified'],item()?['Last_x0020_Modified'],'')",
+              "sourceVersion": "@coalesce(item()?['{VersionNumber}'],item()?['OData__UIVersionString'],'')",
+              "sourceUniqueId": "@coalesce(item()?['{UniqueId}'],item()?['UniqueId'],'')",
+              "sourceRawLink": "@coalesce(item()?['{Link}'],item()?['Link to item'],'')",
+              "isFolder": "@equals(coalesce(item()?['{IsFolder}'],if(equals(string(coalesce(item()?['FSObjType'],0)),'1'),true,false)),true)",
+              "isApprovedPath": true
+            }
+          }
+        },
+        "Merge_Source_Files": {
+          "runAfter": {
+            "Tag_Get_SI_Projects_Files": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@body('Tag_Get_SI_Projects_Files')"
+        },
+        "Filter_Eligible_Source_Files": {
+          "runAfter": {
+            "Merge_Source_Files": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@outputs('Merge_Source_Files')",
+            "where": "@and(equals(coalesce(item()?['isApprovedPath'],false),true),equals(coalesce(item()?['isFolder'],false),false),not(empty(item()?['sourceItemId'])),not(empty(item()?['sourceModified'])),not(startsWith(toLower(item()?['fileName']),'~$')),not(startsWith(toLower(item()?['fileName']),'._')),not(endsWith(toLower(item()?['fileName']),'.tmp')),not(endsWith(toLower(item()?['fileName']),'.temp')),not(equals(toLower(item()?['fileName']),'thumbs.db')),not(equals(toLower(item()?['fileName']),'desktop.ini')),not(equals(toLower(item()?['fileName']),'.ds_store')))"
+          }
+        },
+        "Select_Discovery_Base": {
+          "runAfter": {
+            "Filter_Eligible_Source_Files": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Filter_Eligible_Source_Files')",
+            "select": {
+              "sourceScope": "@item()?['sourceScope']",
+              "sourceScopeToken": "@item()?['sourceScopeToken']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "fileNameLower": "@toLower(item()?['fileName'])",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourcePathLower": "@toLower(item()?['sourcePath'])",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceRawLink']",
+              "fileExtension": "@if(contains(toLower(item()?['fileName']),'.'),last(split(toLower(item()?['fileName']),'.')),'')",
+              "fileNameTokens": "@concat(' ',replace(replace(replace(replace(replace(toLower(item()?['fileName']),'-',' '),'_',' '),'.',' '),'(',' '),')',' '),' ')",
+              "sourceRecordKey": "@if(empty(item()?['sourceItemId']),'',concat(item()?['sourceScope'],string(item()?['sourceItemId'])))",
+              "sourceEventKey": "@if(empty(item()?['sourceItemId']),'',concat(item()?['sourceScope'],string(item()?['sourceItemId']),'|v=',if(empty(item()?['sourceVersion']),'NA',item()?['sourceVersion']),'|m=',string(item()?['sourceModified'])))"
+            }
+          }
+        },
+        "Select_Discovery_Project_Context": {
+          "runAfter": {
+            "Select_Discovery_Base": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Select_Discovery_Base')",
+            "select": {
+              "sourceScope": "@item()?['sourceScope']",
+              "sourceScopeToken": "@item()?['sourceScopeToken']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "fileNameLower": "@item()?['fileNameLower']",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourcePathLower": "@item()?['sourcePathLower']",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+              "fileExtension": "@item()?['fileExtension']",
+              "fileNameTokens": "@item()?['fileNameTokens']",
+              "sourceRecordKey": "@item()?['sourceRecordKey']",
+              "sourceEventKey": "@item()?['sourceEventKey']",
+              "projectFolderCandidate": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(contains(item()?['sourcePathLower'],'600000 projects/'),first(split(last(split(item()?['sourcePathLower'],'600000 projects/')),'/')),if(startsWith(item()?['sourcePathLower'],'/'),if(greater(length(split(item()?['sourcePathLower'],'/')),1),first(skip(split(item()?['sourcePathLower'],'/'),1)),''),first(split(item()?['sourcePathLower'],'/')))),if(contains(item()?['sourcePathLower'],'after market sales/us-ams/'),first(skip(split(last(split(item()?['sourcePathLower'],'after market sales/us-ams/')),'/'),1)),if(contains(item()?['sourcePathLower'],'si&a/'),first(skip(split(last(split(item()?['sourcePathLower'],'si&a/')),'/'),1)),'')))",
+              "projectFolderSourceName": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(contains(item()?['sourcePath'],'600000 Projects/'),first(split(last(split(item()?['sourcePath'],'600000 Projects/')),'/')),if(startsWith(item()?['sourcePath'],'/'),if(greater(length(split(item()?['sourcePath'],'/')),1),first(skip(split(item()?['sourcePath'],'/'),1)),''),first(split(item()?['sourcePath'],'/')))),if(contains(item()?['sourcePath'],'SIA Projects/After Market Sales/US-AMS/'),first(skip(split(last(split(item()?['sourcePath'],'SIA Projects/After Market Sales/US-AMS/')),'/'),1)),if(contains(item()?['sourcePath'],'SIA Projects/SI&A/'),first(skip(split(last(split(item()?['sourcePath'],'SIA Projects/SI&A/')),'/'),1)),if(contains(item()?['sourcePathLower'],'after market sales/us-ams/'),first(skip(split(last(split(item()?['sourcePath'],'After Market Sales/US-AMS/')),'/'),1)),item()?['sourcePath']))))"
+            }
+          }
+        },
+        "Select_Discovery_Project_Identity": {
+          "runAfter": {
+            "Select_Discovery_Project_Context": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Select_Discovery_Project_Context')",
+            "select": {
+              "sourceScope": "@item()?['sourceScope']",
+              "sourceScopeToken": "@item()?['sourceScopeToken']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "fileNameLower": "@item()?['fileNameLower']",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourcePathLower": "@item()?['sourcePathLower']",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+              "fileExtension": "@item()?['fileExtension']",
+              "fileNameTokens": "@item()?['fileNameTokens']",
+              "sourceRecordKey": "@item()?['sourceRecordKey']",
+              "sourceEventKey": "@item()?['sourceEventKey']",
+              "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+              "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+              "projectDisplayNameCandidate": "@if(empty(item()?['projectFolderSourceName']),'',if(and(or(equals(item()?['sourceScopeToken'],'SIA_BIDS_SIA_PROJECTS'),equals(item()?['sourceScopeToken'],'SIA_BIDS_AMS')),startsWith(toUpper(item()?['projectFolderSourceName']),'US-AMS')),trim(substring(item()?['projectFolderSourceName'],length(first(split(item()?['projectFolderSourceName'],' '))))),if(contains(item()?['projectFolderSourceName'],' - '),trim(last(split(item()?['projectFolderSourceName'],' - '))),item()?['projectFolderSourceName'])))",
+              "projectNumberFromFolder": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(greaterOrEquals(length(item()?['projectFolderCandidate']),6),substring(item()?['projectFolderCandidate'],0,6),''),if(startsWith(toUpper(item()?['projectFolderSourceName']),'US-AMS'),first(split(item()?['projectFolderSourceName'],' ')),if(contains(item()?['projectFolderSourceName'],' - '),trim(first(split(item()?['projectFolderSourceName'],' - '))),'')))",
+              "projectNumberFromFile": "@if(greaterOrEquals(length(item()?['fileNameLower']),6),substring(item()?['fileNameLower'],0,6),'')"
+            }
+          }
+        },
+        "Select_Discovery_Derived_Context": {
+          "runAfter": {
+            "Select_Discovery_Project_Identity": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Select_Discovery_Project_Identity')",
+            "select": {
+              "sourceScope": "@item()?['sourceScope']",
+              "sourceScopeToken": "@item()?['sourceScopeToken']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "fileNameLower": "@item()?['fileNameLower']",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourcePathLower": "@item()?['sourcePathLower']",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+              "fileExtension": "@item()?['fileExtension']",
+              "fileNameTokens": "@item()?['fileNameTokens']",
+              "sourceRecordKey": "@item()?['sourceRecordKey']",
+              "sourceEventKey": "@item()?['sourceEventKey']",
+              "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+              "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+              "projectDisplayNameCandidate": "@item()?['projectDisplayNameCandidate']",
+              "projectNumberFromFolder": "@item()?['projectNumberFromFolder']",
+              "projectNumberFromFile": "@item()?['projectNumberFromFile']",
+              "derivedProjectNumber": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(and(equals(length(item()?['projectNumberFromFolder']),6),isInt(item()?['projectNumberFromFolder'])),item()?['projectNumberFromFolder'],if(and(equals(length(item()?['projectNumberFromFile']),6),isInt(item()?['projectNumberFromFile'])),item()?['projectNumberFromFile'],'')),item()?['projectNumberFromFolder'])",
+              "procurementState": "@if(contains(item()?['sourcePathLower'],'/procurement/open/'),'OPEN',if(contains(item()?['sourcePathLower'],'/procurement/closed/'),'CLOSED',if(contains(item()?['sourcePathLower'],'/procurement/'),'PROCUREMENT_OTHER','NOT_PROCUREMENT')))",
+              "transactionFolderCandidate": "@if(contains(item()?['sourcePathLower'],'/procurement/open/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/open/')),'/')),if(contains(item()?['sourcePathLower'],'/procurement/closed/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/closed/')),'/')),if(contains(item()?['sourcePathLower'],'/procurement/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/')),'/')),'')))",
+              "requisitionNumberRawFromFile": "@if(contains(item()?['fileNameLower'],'pr '),trim(first(split(last(split(item()?['fileNameLower'],'pr ')),' '))),'')",
+              "fileType": "@if(or(equals(item()?['fileExtension'],'xlsx'),equals(item()?['fileExtension'],'xlsm'),equals(item()?['fileExtension'],'xls')),'EXCEL',if(equals(item()?['fileExtension'],'pdf'),'PDF',if(or(equals(item()?['fileExtension'],'docx'),equals(item()?['fileExtension'],'doc')),'WORD',if(or(equals(item()?['fileExtension'],'pptx'),equals(item()?['fileExtension'],'ppt')),'POWERPOINT',if(or(equals(item()?['fileExtension'],'csv'),equals(item()?['fileExtension'],'txt'),equals(item()?['fileExtension'],'xml'),equals(item()?['fileExtension'],'json')),'DATA',if(or(equals(item()?['fileExtension'],'jpg'),equals(item()?['fileExtension'],'jpeg'),equals(item()?['fileExtension'],'png'),equals(item()?['fileExtension'],'tif'),equals(item()?['fileExtension'],'tiff')),'IMAGE',if(or(equals(item()?['fileExtension'],'zip'),equals(item()?['fileExtension'],'rar'),equals(item()?['fileExtension'],'7z')),'ARCHIVE','OTHER')))))))",
+              "functionalArea": "@if(contains(item()?['sourcePathLower'],'/procurement/'),'PROCUREMENT',if(or(contains(item()?['sourcePathLower'],'/commercial/'),contains(item()?['sourcePathLower'],'/bids/'),contains(item()?['sourcePathLower'],'/bid/')),'COMMERCIAL',if(or(contains(item()?['sourcePathLower'],'/documentation/'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'DOCUMENT_CONTROL',if(or(contains(item()?['sourcePathLower'],'/engineering/'),contains(item()?['sourcePathLower'],'/design/')),'ENGINEERING',if(contains(item()?['sourcePathLower'],'/implementation/'),'IMPLEMENTATION',if(or(contains(item()?['sourcePathLower'],'/project management/'),contains(item()?['sourcePathLower'],'/project controls/')),'PROJECT_MANAGEMENT',if(contains(item()?['sourcePathLower'],'/photos/'),'PHOTOS','PROJECT_GENERAL')))))))"
+            }
+          }
+        },
+        "Select_Discovery_Classification": {
+          "runAfter": {
+            "Select_Discovery_Derived_Context": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Select_Discovery_Derived_Context')",
+            "select": {
+              "sourceScope": "@item()?['sourceScope']",
+              "sourceScopeToken": "@item()?['sourceScopeToken']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "fileNameLower": "@item()?['fileNameLower']",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourcePathLower": "@item()?['sourcePathLower']",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+              "fileExtension": "@item()?['fileExtension']",
+              "fileNameTokens": "@item()?['fileNameTokens']",
+              "sourceRecordKey": "@item()?['sourceRecordKey']",
+              "sourceEventKey": "@item()?['sourceEventKey']",
+              "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+              "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+              "projectDisplayNameCandidate": "@item()?['projectDisplayNameCandidate']",
+              "projectNumberFromFolder": "@item()?['projectNumberFromFolder']",
+              "projectNumberFromFile": "@item()?['projectNumberFromFile']",
+              "derivedProjectNumber": "@item()?['derivedProjectNumber']",
+              "procurementState": "@item()?['procurementState']",
+              "transactionFolderCandidate": "@item()?['transactionFolderCandidate']",
+              "requisitionNumberRawFromFile": "@item()?['requisitionNumberRawFromFile']",
+              "fileType": "@item()?['fileType']",
+              "functionalArea": "@item()?['functionalArea']",
+              "transactionPOCandidate": "@if(or(startsWith(item()?['transactionFolderCandidate'],'po '),startsWith(item()?['transactionFolderCandidate'],'po4')),first(split(item()?['transactionFolderCandidate'],' ')),'')",
+              "transactionPRContextPresent": "@or(startsWith(item()?['transactionFolderCandidate'],'pr '),contains(item()?['transactionFolderCandidate'],' pr '),contains(item()?['transactionFolderCandidate'],'- pr '),contains(item()?['transactionFolderCandidate'],'-pr '))",
+              "transactionPRCandidate": "@if(or(startsWith(item()?['transactionFolderCandidate'],'pr '),contains(item()?['transactionFolderCandidate'],' pr '),contains(item()?['transactionFolderCandidate'],'- pr '),contains(item()?['transactionFolderCandidate'],'-pr ')),if(contains(item()?['transactionFolderCandidate'],'pr '),trim(first(split(last(split(item()?['transactionFolderCandidate'],'pr ')),' - '))),item()?['transactionFolderCandidate']),'')",
+              "documentFamily": "@if(or(contains(item()?['fileNameLower'],'purchase order'),contains(item()?['fileNameLower'],'po request'),contains(item()?['fileNameLower'],' - po - '),contains(item()?['fileNameLower'],'-po-'),startsWith(item()?['fileNameLower'],'po4'),startsWith(item()?['fileNameLower'],'po ')),'PURCHASE_ORDER',if(or(contains(item()?['fileNameLower'],'purchase requisition'),contains(item()?['fileNameLower'],'prq'),contains(item()?['fileNameLower'],'pr form'),contains(item()?['fileNameLower'],' - pr - '),contains(item()?['fileNameLower'],'-pr-'),contains(item()?['fileNameLower'],' pr for '),contains(item()?['fileNameLower'],'new pr form'),startsWith(item()?['fileNameLower'],'pr ')),'PURCHASE_REQUISITION',if(or(contains(item()?['fileNameLower'],'quotation'),contains(item()?['fileNameLower'],'quote'),contains(item()?['fileNameLower'],'rfq'),contains(item()?['fileNameLower'],' qt0'),contains(item()?['fileNameLower'],' qt2'),startsWith(item()?['fileNameLower'],'qt0'),startsWith(item()?['fileNameLower'],'qt2'),startsWith(item()?['fileNameLower'],'q-')),'QUOTE_RFQ',if(or(contains(item()?['fileNameLower'],'bill of material'),contains(item()?['fileNameLower'],'material take off'),contains(item()?['fileNameLower'],'material take-off'),contains(item()?['fileNameTokens'],' bom '),contains(item()?['fileNameTokens'],' mto '),contains(item()?['sourcePathLower'],'/boms/')),'BOM_MTO',if(or(contains(item()?['fileNameLower'],'technical bid evaluation'),contains(item()?['fileNameTokens'],' tbe ')),'TBE',if(or(contains(item()?['fileNameLower'],'transmittal'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'TRANSMITTAL',if(or(contains(item()?['fileNameLower'],'clarification'),contains(item()?['fileNameLower'],'exceptions'),contains(item()?['fileNameLower'],'pre&post bid'),contains(item()?['fileNameLower'],'prepost bid'),contains(item()?['fileNameTokens'],' rfi '),contains(item()?['fileNameTokens'],' tq ')),'CLARIFICATION_RFI_TQ',if(or(contains(item()?['fileNameLower'],'commercial bid form'),contains(item()?['fileNameLower'],'proposal approval'),contains(item()?['fileNameLower'],'proposal'),contains(item()?['fileNameLower'],'tender'),contains(item()?['fileNameLower'],' bid ')),'BID_PROPOSAL',if(or(contains(item()?['fileNameLower'],'comparison'),contains(item()?['fileNameLower'],'comparrison'),contains(item()?['fileNameLower'],'evaluation')),'COMPARISON_EVALUATION',if(or(contains(item()?['fileNameLower'],'procurement status'),contains(item()?['fileNameLower'],'vendor progress'),contains(item()?['fileNameLower'],'expediting')),'PROCUREMENT_STATUS_PROGRESS',if(or(contains(item()?['fileNameLower'],'work order'),contains(item()?['fileNameTokens'],' wo ')),'WORK_ORDER',if(or(contains(item()?['fileNameLower'],'service report'),contains(item()?['fileNameLower'],'field service report'),contains(item()?['fileNameTokens'],' fsr ')),'SERVICE_REPORT',if(or(contains(item()?['fileNameLower'],'service request'),contains(item()?['fileNameLower'],'callout'),contains(item()?['fileNameLower'],'call out'),contains(item()?['fileNameLower'],'site support'),contains(item()?['fileNameLower'],'onsite support')),'SERVICE_REQUEST_CALLOUT',if(or(contains(item()?['fileNameLower'],'factory acceptance test'),contains(item()?['fileNameLower'],'site acceptance test'),contains(item()?['fileNameLower'],'test procedure'),contains(item()?['fileNameLower'],'test protocol'),contains(item()?['fileNameTokens'],' fat '),contains(item()?['fileNameTokens'],' sat '),contains(item()?['sourcePathLower'],'/fat procedures/')),'TEST_FAT_SAT',if(or(contains(item()?['fileNameLower'],'datasheet'),contains(item()?['fileNameLower'],'data sheet'),contains(item()?['sourcePathLower'],'/equipment datasheets/')),'DATASHEET',if(or(contains(item()?['fileNameLower'],'manual'),contains(item()?['fileNameTokens'],' iom '),contains(item()?['sourcePathLower'],'/ioms/')),'MANUAL_IOM',if(or(contains(item()?['fileNameLower'],'submittal'),contains(item()?['fileNameTokens'],' sdrl '),contains(item()?['fileNameTokens'],' sddr ')),'SDRL_SDDR_SUBMITTAL',if(or(contains(item()?['fileNameLower'],'drawing'),contains(item()?['fileNameLower'],'layout'),contains(item()?['fileNameTokens'],' dwg ')),'DRAWING',if(or(contains(item()?['fileNameLower'],'change order'),contains(item()?['fileNameLower'],'change request'),contains(item()?['fileNameLower'],'variation')),'CHANGE_ORDER',if(or(contains(item()?['fileNameLower'],'packing slip'),contains(item()?['fileNameLower'],'delivery note'),contains(item()?['fileNameLower'],'bill of lading'),contains(item()?['fileNameLower'],'receiving'),contains(item()?['fileNameLower'],'shipment'),contains(item()?['fileNameLower'],'shipping')),'LOGISTICS_RECEIVING',if(contains(item()?['fileNameLower'],'invoice'),'INVOICE',if(or(contains(item()?['fileNameLower'],'schedule'),contains(item()?['fileNameLower'],'manpower')),'SCHEDULE_MANPOWER',if(or(contains(item()?['fileNameLower'],'certificate'),contains(item()?['fileNameLower'],'certification'),contains(item()?['fileNameLower'],'compliance')),'CERTIFICATE_COMPLIANCE',if(and(equals(item()?['fileType'],'IMAGE'),contains(item()?['sourcePathLower'],'/photos/')),'PHOTO_IMAGE','OTHER'))))))))))))))))))))))))",
+              "classificationReason": "@if(or(contains(item()?['fileNameLower'],'purchase order'),contains(item()?['fileNameLower'],'po request'),contains(item()?['fileNameLower'],' - po - '),contains(item()?['fileNameLower'],'-po-'),startsWith(item()?['fileNameLower'],'po4'),startsWith(item()?['fileNameLower'],'po ')),'Matched purchase-order naming pattern',if(or(contains(item()?['fileNameLower'],'purchase requisition'),contains(item()?['fileNameLower'],'prq'),contains(item()?['fileNameLower'],'pr form'),contains(item()?['fileNameLower'],' - pr - '),contains(item()?['fileNameLower'],'-pr-'),contains(item()?['fileNameLower'],' pr for '),contains(item()?['fileNameLower'],'new pr form'),startsWith(item()?['fileNameLower'],'pr ')),'Matched purchase-requisition naming pattern',if(or(contains(item()?['fileNameLower'],'quotation'),contains(item()?['fileNameLower'],'quote'),contains(item()?['fileNameLower'],'rfq'),contains(item()?['fileNameLower'],' qt0'),contains(item()?['fileNameLower'],' qt2'),startsWith(item()?['fileNameLower'],'qt0'),startsWith(item()?['fileNameLower'],'qt2'),startsWith(item()?['fileNameLower'],'q-')),'Matched quote/RFQ naming pattern',if(or(contains(item()?['fileNameLower'],'bill of material'),contains(item()?['fileNameLower'],'material take off'),contains(item()?['fileNameLower'],'material take-off'),contains(item()?['fileNameTokens'],' bom '),contains(item()?['fileNameTokens'],' mto '),contains(item()?['sourcePathLower'],'/boms/')),'Matched BOM/MTO/material-take-off context',if(or(contains(item()?['fileNameLower'],'technical bid evaluation'),contains(item()?['fileNameTokens'],' tbe ')),'Matched technical bid evaluation',if(or(contains(item()?['fileNameLower'],'transmittal'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'Matched transmittal filename/folder',if(or(contains(item()?['fileNameLower'],'clarification'),contains(item()?['fileNameLower'],'exceptions'),contains(item()?['fileNameLower'],'pre&post bid'),contains(item()?['fileNameLower'],'prepost bid'),contains(item()?['fileNameTokens'],' rfi '),contains(item()?['fileNameTokens'],' tq ')),'Matched clarification/RFI/TQ/exception record',if(or(contains(item()?['fileNameLower'],'commercial bid form'),contains(item()?['fileNameLower'],'proposal approval'),contains(item()?['fileNameLower'],'proposal'),contains(item()?['fileNameLower'],'tender'),contains(item()?['fileNameLower'],' bid ')),'Matched bid/proposal/commercial submission',if(or(contains(item()?['fileNameLower'],'comparison'),contains(item()?['fileNameLower'],'comparrison'),contains(item()?['fileNameLower'],'evaluation')),'Matched comparison/evaluation record',if(or(contains(item()?['fileNameLower'],'procurement status'),contains(item()?['fileNameLower'],'vendor progress'),contains(item()?['fileNameLower'],'expediting')),'Matched procurement-status/vendor-progress record',if(or(contains(item()?['fileNameLower'],'work order'),contains(item()?['fileNameTokens'],' wo ')),'Matched work-order naming pattern',if(or(contains(item()?['fileNameLower'],'service report'),contains(item()?['fileNameLower'],'field service report'),contains(item()?['fileNameTokens'],' fsr ')),'Matched service-report record',if(or(contains(item()?['fileNameLower'],'service request'),contains(item()?['fileNameLower'],'callout'),contains(item()?['fileNameLower'],'call out'),contains(item()?['fileNameLower'],'site support'),contains(item()?['fileNameLower'],'onsite support')),'Matched service request/callout/site-support record',if(or(contains(item()?['fileNameLower'],'factory acceptance test'),contains(item()?['fileNameLower'],'site acceptance test'),contains(item()?['fileNameLower'],'test procedure'),contains(item()?['fileNameLower'],'test protocol'),contains(item()?['fileNameTokens'],' fat '),contains(item()?['fileNameTokens'],' sat '),contains(item()?['sourcePathLower'],'/fat procedures/')),'Matched FAT/SAT/test record using bounded tokens',if(or(contains(item()?['fileNameLower'],'datasheet'),contains(item()?['fileNameLower'],'data sheet'),contains(item()?['sourcePathLower'],'/equipment datasheets/')),'Matched equipment datasheet',if(or(contains(item()?['fileNameLower'],'manual'),contains(item()?['fileNameTokens'],' iom '),contains(item()?['sourcePathLower'],'/ioms/')),'Matched manual/IOM record',if(or(contains(item()?['fileNameLower'],'submittal'),contains(item()?['fileNameTokens'],' sdrl '),contains(item()?['fileNameTokens'],' sddr ')),'Matched SDRL/SDDR/submittal record',if(or(contains(item()?['fileNameLower'],'drawing'),contains(item()?['fileNameLower'],'layout'),contains(item()?['fileNameTokens'],' dwg ')),'Matched drawing/layout record',if(or(contains(item()?['fileNameLower'],'change order'),contains(item()?['fileNameLower'],'change request'),contains(item()?['fileNameLower'],'variation')),'Matched change/variation record',if(or(contains(item()?['fileNameLower'],'packing slip'),contains(item()?['fileNameLower'],'delivery note'),contains(item()?['fileNameLower'],'bill of lading'),contains(item()?['fileNameLower'],'receiving'),contains(item()?['fileNameLower'],'shipment'),contains(item()?['fileNameLower'],'shipping')),'Matched logistics/receiving record',if(contains(item()?['fileNameLower'],'invoice'),'Matched invoice record',if(or(contains(item()?['fileNameLower'],'schedule'),contains(item()?['fileNameLower'],'manpower')),'Matched schedule/manpower record',if(or(contains(item()?['fileNameLower'],'certificate'),contains(item()?['fileNameLower'],'certification'),contains(item()?['fileNameLower'],'compliance')),'Matched certificate/compliance record',if(and(equals(item()?['fileType'],'IMAGE'),contains(item()?['sourcePathLower'],'/photos/')),'Image located in project Photos context','No verified classifier rule matched'))))))))))))))))))))))))"
+            }
+          }
+        },
+        "Select_Discovery_Records": {
+          "runAfter": {
+            "Select_Discovery_Classification": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Select_Discovery_Classification')",
+            "select": {
+              "sourceScope": "@item()?['sourceScopeToken']",
+              "sourceRecordKey": "@item()?['sourceRecordKey']",
+              "sourceEventKey": "@item()?['sourceEventKey']",
+              "sourceItemId": "@item()?['sourceItemId']",
+              "fileName": "@item()?['fileName']",
+              "sourcePath": "@item()?['sourcePath']",
+              "sourceModified": "@item()?['sourceModified']",
+              "sourceVersion": "@item()?['sourceVersion']",
+              "sourceUniqueId": "@item()?['sourceUniqueId']",
+              "sourceRawLink": "@item()?['sourceRawLink']",
+              "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+              "projectFolder": "@item()?['projectFolderSourceName']",
+              "projectNumber": "@item()?['derivedProjectNumber']",
+              "projectName": "@item()?['projectDisplayNameCandidate']",
+              "procurementState": "@item()?['procurementState']",
+              "transactionFolder": "@item()?['transactionFolderCandidate']",
+              "poCandidate": "@item()?['transactionPOCandidate']",
+              "prContextPresent": "@item()?['transactionPRContextPresent']",
+              "prCandidate": "@item()?['transactionPRCandidate']",
+              "requisitionNumberCandidate": "@if(and(startsWith(item()?['requisitionNumberRawFromFile'],item()?['derivedProjectNumber']),contains(item()?['requisitionNumberRawFromFile'],'-'),not(contains(item()?['requisitionNumberRawFromFile'],'&'))),concat('PR ',item()?['requisitionNumberRawFromFile']),if(and(not(empty(item()?['requisitionNumberRawFromFile'])),isInt(item()?['requisitionNumberRawFromFile'])),concat('PR ',item()?['derivedProjectNumber'],'-',item()?['requisitionNumberRawFromFile']),if(and(startsWith(item()?['transactionPRCandidate'],item()?['derivedProjectNumber']),contains(item()?['transactionPRCandidate'],'-'),not(contains(item()?['transactionPRCandidate'],'&'))),concat('PR ',item()?['transactionPRCandidate']),'')))",
+              "fileType": "@item()?['fileType']",
+              "functionalArea": "@item()?['functionalArea']",
+              "documentFamily": "@item()?['documentFamily']",
+              "classificationReason": "@item()?['classificationReason']"
+            }
+          }
+        },
+        "Preflight_ERP_Projects_ProjectNumber": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'6f191c2a-5eef-43cd-af0f-c099bfae468f')/fields/getbyinternalnameortitle('ProjectNumber')?$select=InternalName,Indexed,EnforceUniqueValues",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Preflight_ERP_Requisitions_Title": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'40736b0b-e410-4578-af1e-a17c9606b196')/fields/getbyinternalnameortitle('Title')?$select=InternalName,Indexed,EnforceUniqueValues",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Preflight_ERP_Source_Documents_Title": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'bdaa726f-bbe9-4f38-afba-3adfbc8968de')/fields/getbyinternalnameortitle('Title')?$select=InternalName,Indexed,EnforceUniqueValues",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Preflight_ERP_Intake_Log_Title": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'1022edbb-b8e1-4b08-86f2-e974f97bed3c')/fields/getbyinternalnameortitle('Title')?$select=InternalName,Indexed,EnforceUniqueValues",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Preflight_ERP_Source_Documents_IngestionMode": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'bdaa726f-bbe9-4f38-afba-3adfbc8968de')/fields/getbyinternalnameortitle('IngestionMode')",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Preflight_ERP_Intake_Log_IngestionMode": {
+          "runAfter": {
+            "Select_Discovery_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/lists(guid'1022edbb-b8e1-4b08-86f2-e974f97bed3c')/fields/getbyinternalnameortitle('IngestionMode')",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Validate_Repair_Pilot_Preflight": {
+          "runAfter": {
+            "Preflight_ERP_Projects_ProjectNumber": [
+              "Succeeded"
+            ],
+            "Preflight_ERP_Requisitions_Title": [
+              "Succeeded"
+            ],
+            "Preflight_ERP_Source_Documents_Title": [
+              "Succeeded"
+            ],
+            "Preflight_ERP_Intake_Log_Title": [
+              "Succeeded"
+            ],
+            "Preflight_ERP_Source_Documents_IngestionMode": [
+              "Succeeded"
+            ],
+            "Preflight_ERP_Intake_Log_IngestionMode": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@and(equals(body('Preflight_ERP_Projects_ProjectNumber')?['InternalName'],'ProjectNumber'),equals(body('Preflight_ERP_Projects_ProjectNumber')?['EnforceUniqueValues'],true),equals(body('Preflight_ERP_Requisitions_Title')?['InternalName'],'Title'),equals(body('Preflight_ERP_Requisitions_Title')?['EnforceUniqueValues'],true),equals(body('Preflight_ERP_Source_Documents_Title')?['InternalName'],'Title'),equals(body('Preflight_ERP_Source_Documents_Title')?['EnforceUniqueValues'],true),equals(body('Preflight_ERP_Intake_Log_Title')?['InternalName'],'Title'),equals(body('Preflight_ERP_Intake_Log_Title')?['EnforceUniqueValues'],true),equals(body('Preflight_ERP_Source_Documents_IngestionMode')?['InternalName'],'IngestionMode'),or(equals(body('Preflight_ERP_Source_Documents_IngestionMode')?['TypeAsString'],'Text'),and(equals(body('Preflight_ERP_Source_Documents_IngestionMode')?['TypeAsString'],'Choice'),or(contains(coalesce(body('Preflight_ERP_Source_Documents_IngestionMode')?['Choices'],json('[]')),'RECONCILIATION'),equals(body('Preflight_ERP_Source_Documents_IngestionMode')?['FillInChoice'],true)))),equals(body('Preflight_ERP_Intake_Log_IngestionMode')?['InternalName'],'IngestionMode'),or(equals(body('Preflight_ERP_Intake_Log_IngestionMode')?['TypeAsString'],'Text'),and(equals(body('Preflight_ERP_Intake_Log_IngestionMode')?['TypeAsString'],'Choice'),or(contains(coalesce(body('Preflight_ERP_Intake_Log_IngestionMode')?['Choices'],json('[]')),'RECONCILIATION'),equals(body('Preflight_ERP_Intake_Log_IngestionMode')?['FillInChoice'],true)))))",
+          "actions": {
+            "Repair_Pilot_Preflight_Passed": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "UNIQUE_KEYS_AND_INGESTION_MODE_VERIFIED"
+            }
+          },
+          "else": {
+            "actions": {
+              "Repair_Pilot_Preflight_Diagnostics": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": {
+                  "Preflight_ERP_Projects_ProjectNumber": "@body('Preflight_ERP_Projects_ProjectNumber')",
+                  "Preflight_ERP_Requisitions_Title": "@body('Preflight_ERP_Requisitions_Title')",
+                  "Preflight_ERP_Source_Documents_Title": "@body('Preflight_ERP_Source_Documents_Title')",
+                  "Preflight_ERP_Intake_Log_Title": "@body('Preflight_ERP_Intake_Log_Title')",
+                  "Preflight_ERP_Source_Documents_IngestionMode": "@body('Preflight_ERP_Source_Documents_IngestionMode')",
+                  "Preflight_ERP_Intake_Log_IngestionMode": "@body('Preflight_ERP_Intake_Log_IngestionMode')"
+                }
+              },
+              "Fail_Repair_Pilot_Preflight": {
+                "runAfter": {
+                  "Repair_Pilot_Preflight_Diagnostics": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Compose",
+                "inputs": "@int('REPAIR_PILOT_PREFLIGHT_FAILED')"
+              }
+            }
+          }
+        },
+        "Filter_Repair_Pilot_Records": {
+          "runAfter": {
+            "Validate_Repair_Pilot_Preflight": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@body('Select_Discovery_Records')",
+            "where": "@and(equals(item()?['sourceScope'],'SI_PROJECTS_600000'),not(empty(item()?['projectNumber'])),not(empty(item()?['projectFolder'])),not(empty(item()?['sourceRecordKey'])),not(empty(item()?['sourceEventKey'])))"
+          }
+        },
+        "Filter_Repair_Pilot_Requisition_Records": {
+          "runAfter": {
+            "Filter_Repair_Pilot_Records": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@body('Filter_Repair_Pilot_Records')",
+            "where": "@not(empty(item()?['requisitionNumberCandidate']))"
+          }
+        },
+        "Take_Repair_Pilot_Records": {
+          "runAfter": {
+            "Validate_Backfill_Record_Coverage": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@body('Filter_Repair_Pilot_Records')"
+        },
+        "Repair_Pilot_Summary": {
+          "runAfter": {
+            "Backfill_Write_Mode": [
+              "Succeeded",
+              "Failed",
+              "TimedOut",
+              "Skipped"
+            ]
+          },
+          "type": "Compose",
+          "inputs": {
+            "mode": "CREATE_MISSING_ONLY",
+            "sourceScope": "SI_PROJECTS_600000",
+            "configuredLimit": 50,
+            "requisitionPreference": 0,
+            "preflightStatus": "@actions('Validate_Repair_Pilot_Preflight')?['status']",
+            "eligiblePilotRecordCount": "@length(coalesce(actions('Filter_Repair_Pilot_Records')?['outputs']?['body'],json('[]')))",
+            "selectedRecordCount": "@length(coalesce(actions('Take_Repair_Pilot_Records')?['outputs'],json('[]')))",
+            "loopStatus": "@actions('For_each_Repair_Pilot_Record')?['status']",
+            "counts": {
+              "PilotRecordsProcessed": "@variables('PilotRecordsProcessed')",
+              "PilotEventsAlreadyRecorded": "@variables('PilotEventsAlreadyRecorded')",
+              "PilotEventsAlreadyRecordedNotSuccess": "@variables('PilotEventsAlreadyRecordedNotSuccess')",
+              "PilotProjectsCreated": "@variables('PilotProjectsCreated')",
+              "PilotSourceDocumentsCreated": "@variables('PilotSourceDocumentsCreated')",
+              "PilotRequisitionsCreated": "@variables('PilotRequisitionsCreated')",
+              "PilotIntakeEventsCreated": "@variables('PilotIntakeEventsCreated')",
+              "PilotCollisionsResolved": "@variables('PilotCollisionsResolved')"
+            },
+            "existingRows": "NEVER_UPDATED",
+            "deletes": 0,
+            "validationOnly": false
+          }
+        },
+        "Discovery_Summary": {
+          "runAfter": {
+            "Repair_Pilot_Summary": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": {
+            "candidateFileCount": "@length(outputs('Merge_Source_Files'))",
+            "eligibleFileCount": "@length(body('Filter_Eligible_Source_Files'))",
+            "discoveryRecordCount": "@length(body('Select_Discovery_Records'))",
+            "discoveryMode": "REPAIR_PILOT",
+            "processingMode": "BULK_SELECT",
+            "writeActions": "CREATE_MISSING_ONLY",
+            "sourceReadStatuses": {
+              "Get_SI_Projects_Files": "@actions('Get_SI_Projects_Files').status"
+            }
+          }
+        },
+        "Enforce_Repair_Pilot_Outcome": {
+          "runAfter": {
+            "Discovery_Summary": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@and(equals(actions('Backfill_Write_Mode')?['status'],'Succeeded'),equals(actions('For_each_Repair_Pilot_Record')?['status'],'Succeeded'),equals(variables('PilotEventsAlreadyRecordedNotSuccess'),0))",
+          "actions": {
+            "Repair_Pilot_Outcome_Passed": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "REPAIR_PILOT_COMPLETED"
+            }
+          },
+          "else": {
+            "actions": {
+              "Fail_Repair_Pilot_Outcome": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('REPAIR_PILOT_HAD_FAILURES_OR_SELECTED_NO_RECORDS')"
+              }
+            }
+          }
+        },
+        "Backfill_Invalid_Raw_Items": {
+          "type": "Query",
+          "runAfter": {
+            "Get_SI_Projects_Files": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "from": "@body('Get_SI_Projects_Files')?['value']",
+            "where": "@or(not(isInt(string(item()?['ID']))),empty(item()?['Modified']))"
+          }
+        },
+        "Validate_Backfill_Raw_Items": {
+          "type": "If",
+          "runAfter": {
+            "Backfill_Invalid_Raw_Items": [
+              "Succeeded"
+            ]
+          },
+          "expression": "@and(equals(length(body('Backfill_Invalid_Raw_Items')),0),lessOrEquals(length(body('Get_SI_Projects_Files')?['value']),50))",
+          "actions": {
+            "BACKFILL_INVALID_SOURCE_PAGE_Passed": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "VERIFIED"
+            }
+          },
+          "else": {
+            "actions": {
+              "BACKFILL_INVALID_SOURCE_PAGE": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('BACKFILL_INVALID_SOURCE_PAGE')"
+              }
+            }
+          }
+        },
+        "Backfill_Page_IDs": {
+          "type": "Select",
+          "runAfter": {
+            "Validate_Backfill_Raw_Items": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "from": "@body('Get_SI_Projects_Files')?['value']",
+            "select": "@int(item()?['ID'])"
+          }
+        },
+        "Backfill_Out_Of_Range_IDs": {
+          "type": "Query",
+          "runAfter": {
+            "Backfill_Page_IDs": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "from": "@body('Backfill_Page_IDs')",
+            "where": "@lessOrEquals(item(),int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID']))"
+          }
+        },
+        "Validate_Backfill_Page_Order": {
+          "type": "If",
+          "runAfter": {
+            "Backfill_Out_Of_Range_IDs": [
+              "Succeeded"
+            ]
+          },
+          "expression": "@and(equals(length(body('Backfill_Out_Of_Range_IDs')),0),equals(body('Backfill_Page_IDs'),sort(body('Backfill_Page_IDs'))),equals(length(body('Backfill_Page_IDs')),length(union(body('Backfill_Page_IDs'),body('Backfill_Page_IDs')))))",
+          "actions": {
+            "BACKFILL_ID_FILTER_OR_ORDER_NOT_SUPPORTED_Passed": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "VERIFIED"
+            }
+          },
+          "else": {
+            "actions": {
+              "BACKFILL_ID_FILTER_OR_ORDER_NOT_SUPPORTED": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('BACKFILL_ID_FILTER_OR_ORDER_NOT_SUPPORTED')"
+              }
+            }
+          }
+        },
+        "Backfill_Skipped_Noise": {
+          "type": "Query",
+          "runAfter": {
+            "Filter_Eligible_Source_Files": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "from": "@outputs('Merge_Source_Files')",
+            "where": "@not(contains(body('Filter_Eligible_Source_Files'),item()))"
+          }
+        },
+        "Backfill_Unresolved_Records": {
+          "type": "Query",
+          "runAfter": {
+            "Filter_Repair_Pilot_Records": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "from": "@body('Select_Discovery_Records')",
+            "where": "@not(contains(body('Filter_Repair_Pilot_Records'),item()))"
+          }
+        },
+        "Validate_Backfill_Record_Coverage": {
+          "type": "If",
+          "runAfter": {
+            "Backfill_Unresolved_Records": [
+              "Succeeded"
+            ]
+          },
+          "expression": "@equals(length(body('Backfill_Unresolved_Records')),0)",
+          "actions": {
+            "BACKFILL_UNRESOLVED_IDENTITIES_Passed": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "VERIFIED"
+            }
+          },
+          "else": {
+            "actions": {
+              "BACKFILL_UNRESOLVED_IDENTITIES": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('BACKFILL_UNRESOLVED_IDENTITIES')"
+              }
+            }
+          }
+        },
+        "Backfill_Write_Mode": {
+          "type": "If",
+          "expression": "@equals(1,1)",
+          "runAfter": {
+            "Take_Repair_Pilot_Records": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "For_each_Repair_Pilot_Record": {
+              "runAfter": {},
+              "type": "Foreach",
+              "foreach": "@outputs('Take_Repair_Pilot_Records')",
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              },
+              "actions": {
+                "Check_Backfill_Run_Deadline": {
+                  "type": "If",
+                  "runAfter": {},
+                  "expression": "@less(ticks(utcNow()),ticks(addMinutes(last(split(outputs('Backfill_Lock_Token'),'|')),180)))",
+                  "actions": {
+                    "BACKFILL_RUN_DEADLINE_REACHED_Passed": {
+                      "runAfter": {},
+                      "type": "Compose",
+                      "inputs": "VERIFIED"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "BACKFILL_RUN_DEADLINE_REACHED": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('BACKFILL_RUN_DEADLINE_REACHED')"
+                      }
+                    }
+                  }
+                },
+                "Count_Pilot_Record_Processed": {
+                  "runAfter": {
+                    "Check_Backfill_Run_Deadline": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable",
+                  "inputs": {
+                    "name": "PilotRecordsProcessed",
+                    "value": 1
+                  }
+                },
+                "Find_Pilot_Intake_Event": {
+                  "runAfter": {
+                    "Count_Pilot_Record_Processed": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "GetItems"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "table": "1022edbb-b8e1-4b08-86f2-e974f97bed3c",
+                      "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['sourceEventKey']}'",
+                      "$top": 1
+                    },
+                    "authentication": "@parameters('')"
+                  }
+                },
+                "Gate_Pilot_Record_On_Intake_Event": {
+                  "runAfter": {
+                    "Find_Pilot_Intake_Event": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": "@equals(length(body('Find_Pilot_Intake_Event')?['value']),0)",
+                  "actions": {
+                    "Find_Pilot_Project": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+                          "$filter": "ProjectNumber eq '@{items('For_each_Repair_Pilot_Record')?['projectNumber']}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('')"
+                      }
+                    },
+                    "Create_Pilot_Project_If_Missing": {
+                      "runAfter": {
+                        "Find_Pilot_Project": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@equals(length(body('Find_Pilot_Project')?['value']),0)",
+                      "actions": {
+                        "Create_Pilot_Project": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "connectionName": "shared_sharepointonline",
+                              "operationId": "PostItem"
+                            },
+                            "parameters": {
+                              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                              "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+                              "item/Title": "@coalesce(items('For_each_Repair_Pilot_Record')?['projectName'],items('For_each_Repair_Pilot_Record')?['projectFolder'],items('For_each_Repair_Pilot_Record')?['projectNumber'])",
+                              "item/ProjectNumber": "@items('For_each_Repair_Pilot_Record')?['projectNumber']",
+                              "item/SourceSystem": "Systems Integration Projects",
+                              "item/LastSourceSync": "@utcNow()",
+                              "item/SourceProjectURL": "@concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(items('For_each_Repair_Pilot_Record')?['projectFolder']))"
+                            },
+                            "authentication": "@parameters('')"
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Project_Already_Exists": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": "NO_WRITE_EXISTING_PROJECT"
+                          }
+                        }
+                      }
+                    },
+                    "Find_Pilot_Project_Resolved": {
+                      "runAfter": {
+                        "Create_Pilot_Project_If_Missing": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+                          "$filter": "ProjectNumber eq '@{items('For_each_Repair_Pilot_Record')?['projectNumber']}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('')"
+                      }
+                    },
+                    "Pilot_Project_Create_Outcome": {
+                      "runAfter": {
+                        "Find_Pilot_Project_Resolved": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose",
+                      "inputs": "@if(greater(length(coalesce(body('Find_Pilot_Project')?['value'],json('[]'))),0),'EXISTING',if(equals(coalesce(actions('Create_Pilot_Project')?['status'],''),'Succeeded'),'CREATED',if(and(or(equals(coalesce(actions('Create_Pilot_Project')?['status'],''),'Failed'),equals(coalesce(actions('Create_Pilot_Project')?['status'],''),'TimedOut')),greater(length(coalesce(body('Find_Pilot_Project_Resolved')?['value'],json('[]'))),0)),'COLLISION_RESOLVED','UNRESOLVED')))"
+                    },
+                    "Validate_Pilot_Project_Resolved": {
+                      "runAfter": {
+                        "Pilot_Project_Create_Outcome": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@and(and(equals(length(body('Find_Pilot_Project_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Project_Resolved')?['value'])?['ProjectNumber'],''),items('For_each_Repair_Pilot_Record')?['projectNumber'])),not(equals(outputs('Pilot_Project_Create_Outcome'),'UNRESOLVED')))",
+                      "actions": {
+                        "Pilot_Project_Resolved": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@first(body('Find_Pilot_Project_Resolved')?['value'])?['ID']"
+                        },
+                        "Count_Pilot_Project_Created": {
+                          "runAfter": {
+                            "Pilot_Project_Resolved": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Project_Create_Outcome'),'CREATED')",
+                          "actions": {
+                            "Increment_Pilot_Project_Created": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotProjectsCreated",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        },
+                        "Count_Pilot_Project_Collision": {
+                          "runAfter": {
+                            "Count_Pilot_Project_Created": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Project_Create_Outcome'),'COLLISION_RESOLVED')",
+                          "actions": {
+                            "Increment_Pilot_Project_Collision": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotCollisionsResolved",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Project_Resolution_Diagnostics": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": {
+                              "entity": "Project",
+                              "outcome": "@outputs('Pilot_Project_Create_Outcome')",
+                              "resolvedCount": "@length(coalesce(body('Find_Pilot_Project_Resolved')?['value'],json('[]')))",
+                              "sourceRecordKey": "@items('For_each_Repair_Pilot_Record')?['sourceRecordKey']",
+                              "sourceEventKey": "@items('For_each_Repair_Pilot_Record')?['sourceEventKey']",
+                              "createStatus": "@actions('Create_Pilot_Project')?['status']"
+                            }
+                          },
+                          "Fail_Pilot_Project_Resolution": {
+                            "runAfter": {
+                              "Pilot_Project_Resolution_Diagnostics": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "Compose",
+                            "inputs": "@int('ERP_PROJECT_CREATE_OR_COLLISION_UNRESOLVED')"
+                          }
+                        }
+                      }
+                    },
+                    "Find_Pilot_Source_Document": {
+                      "runAfter": {
+                        "Validate_Pilot_Project_Resolved": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "table": "bdaa726f-bbe9-4f38-afba-3adfbc8968de",
+                          "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['sourceRecordKey']}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('')"
+                      }
+                    },
+                    "Create_Pilot_Source_Document_If_Missing": {
+                      "runAfter": {
+                        "Find_Pilot_Source_Document": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@equals(length(body('Find_Pilot_Source_Document')?['value']),0)",
+                      "actions": {
+                        "Create_Pilot_Source_Document": {
+                          "runAfter": {},
+                          "type": "Scope",
+                          "actions": {
+                            "Build_Create_Pilot_Source_Document_Body": {
+                              "runAfter": {},
+                              "type": "Compose",
+                              "inputs": {
+                                "listItemCreateInfo": {
+                                  "FolderPath": {
+                                    "DecodedUrl": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/Lists/ERP Source Documents"
+                                  },
+                                  "UnderlyingObjectType": 0
+                                },
+                                "formValues": [
+                                  {
+                                    "FieldName": "Title",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceRecordKey'])"
+                                  },
+                                  {
+                                    "FieldName": "SourceEventKey",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceEventKey'])"
+                                  },
+                                  {
+                                    "FieldName": "ProjectNumber",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['projectNumber'])"
+                                  },
+                                  {
+                                    "FieldName": "DocumentFamily",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['documentFamily'])"
+                                  },
+                                  {
+                                    "FieldName": "FunctionArea",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['functionalArea'])"
+                                  },
+                                  {
+                                    "FieldName": "ClassificationReason",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['classificationReason'])"
+                                  },
+                                  {
+                                    "FieldName": "SourceDocumentURL",
+                                    "FieldValue": "@string(if(lessOrEquals(length(coalesce(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'')),255),items('For_each_Repair_Pilot_Record')?['sourceRawLink'],if(and(startsWith(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/'),equals(length(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-',''))),32),empty(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),'0',''),'1',''),'2',''),'3',''),'4',''),'5',''),'6',''),'7',''),'8',''),'9',''),'a',''),'b',''),'c',''),'d',''),'e',''),'f',''))),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/_layouts/15/Doc.aspx?sourcedoc=%7B',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),0,8),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),8,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),12,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),16,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),20,12),'%7D&action=default'),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/Forms/DispForm.aspx?ID=',items('For_each_Repair_Pilot_Record')?['sourceItemId']))))"
+                                  },
+                                  {
+                                    "FieldName": "SourceProjectURL",
+                                    "FieldValue": "@string(concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(items('For_each_Repair_Pilot_Record')?['projectFolder'])))"
+                                  },
+                                  {
+                                    "FieldName": "SourceSystem",
+                                    "FieldValue": "Systems Integration Projects"
+                                  },
+                                  {
+                                    "FieldName": "IngestionMode",
+                                    "FieldValue": "RECONCILIATION"
+                                  },
+                                  {
+                                    "FieldName": "SourceItemID",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceItemId'])"
+                                  },
+                                  {
+                                    "FieldName": "SourceVersion",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceVersion'])"
+                                  },
+                                  {
+                                    "FieldName": "SourceModified",
+                                    "FieldValue": "@formatDateTime(convertTimeZone(items('For_each_Repair_Pilot_Record')?['sourceModified'],'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                                  },
+                                  {
+                                    "FieldName": "SourcePath",
+                                    "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourcePath'])"
+                                  },
+                                  {
+                                    "FieldName": "AttentionStatus",
+                                    "FieldValue": "NEW"
+                                  },
+                                  {
+                                    "FieldName": "ReviewState",
+                                    "FieldValue": "UNRESOLVED"
+                                  },
+                                  {
+                                    "FieldName": "LastSourceSync",
+                                    "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                                  }
+                                ],
+                                "bNewDocumentUpdate": false
+                              }
+                            },
+                            "Send_Create_Pilot_Source_Document_Request": {
+                              "runAfter": {
+                                "Build_Create_Pilot_Source_Document_Body": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                  "connectionName": "shared_sharepointonline",
+                                  "operationId": "HttpRequest"
+                                },
+                                "parameters": {
+                                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                                  "parameters/method": "POST",
+                                  "parameters/uri": "_api/web/lists(guid'bdaa726f-bbe9-4f38-afba-3adfbc8968de')/AddValidateUpdateItemUsingPath",
+                                  "parameters/headers": {
+                                    "Accept": "application/json;odata=nometadata",
+                                    "Content-Type": "application/json;odata=nometadata"
+                                  },
+                                  "parameters/body": "@string(coalesce(json(string(outputs('Build_Create_Pilot_Source_Document_Body')))?['inputs'],outputs('Build_Create_Pilot_Source_Document_Body')))"
+                                },
+                                "authentication": "@parameters('')"
+                              }
+                            },
+                            "Inspect_Create_Pilot_Source_Document_Field_Errors": {
+                              "runAfter": {
+                                "Send_Create_Pilot_Source_Document_Request": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Query",
+                              "inputs": {
+                                "from": "@coalesce(body('Send_Create_Pilot_Source_Document_Request')?['value'],json('[]'))",
+                                "where": "@or(equals(item()?['HasException'],true),not(empty(item()?['ErrorMessage'])))"
+                              }
+                            },
+                            "Validate_Create_Pilot_Source_Document_Response": {
+                              "runAfter": {
+                                "Inspect_Create_Pilot_Source_Document_Field_Errors": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "If",
+                              "expression": "@equals(length(body('Inspect_Create_Pilot_Source_Document_Field_Errors')),0)",
+                              "actions": {
+                                "Create_Pilot_Source_Document_Field_Validation_Passed": {
+                                  "runAfter": {},
+                                  "type": "Compose",
+                                  "inputs": "SHAREPOINT_FIELD_VALIDATION_PASSED"
+                                }
+                              },
+                              "else": {
+                                "actions": {
+                                  "Create_Pilot_Source_Document_Field_Validation_Failed": {
+                                    "runAfter": {},
+                                    "type": "Compose",
+                                    "inputs": "@int('SHAREPOINT_FIELD_VALIDATION_FAILED')"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Source_Document_Already_Exists": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": "NO_WRITE_EXISTING_SOURCE_DOCUMENT"
+                          }
+                        }
+                      }
+                    },
+                    "Find_Pilot_Source_Document_Resolved": {
+                      "runAfter": {
+                        "Create_Pilot_Source_Document_If_Missing": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "table": "bdaa726f-bbe9-4f38-afba-3adfbc8968de",
+                          "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['sourceRecordKey']}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('')"
+                      }
+                    },
+                    "Pilot_Source_Document_Create_Outcome": {
+                      "runAfter": {
+                        "Find_Pilot_Source_Document_Resolved": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose",
+                      "inputs": "@if(greater(length(coalesce(body('Find_Pilot_Source_Document')?['value'],json('[]'))),0),'EXISTING',if(and(equals(coalesce(actions('Send_Create_Pilot_Source_Document_Request')?['status'],''),'Succeeded'),contains(createArray(200,201),coalesce(actions('Send_Create_Pilot_Source_Document_Request')?['outputs']?['statusCode'],0)),equals(length(coalesce(actions('Inspect_Create_Pilot_Source_Document_Field_Errors')?['outputs']?['body'],json('[]'))),0)),'CREATED',if(or(and(or(equals(coalesce(actions('Send_Create_Pilot_Source_Document_Request')?['status'],''),'Failed'),equals(coalesce(actions('Send_Create_Pilot_Source_Document_Request')?['status'],''),'TimedOut')),equals(length(coalesce(actions('Inspect_Create_Pilot_Source_Document_Field_Errors')?['outputs']?['body'],json('[]'))),0)),and(equals(length(coalesce(actions('Inspect_Create_Pilot_Source_Document_Field_Errors')?['outputs']?['body'],json('[]'))),1),equals(toLower(string(coalesce(first(coalesce(actions('Inspect_Create_Pilot_Source_Document_Field_Errors')?['outputs']?['body'],json('[]')))?['FieldName'],''))),'title'))),'COLLISION_RESOLVED','UNRESOLVED')))"
+                    },
+                    "Validate_Pilot_Source_Document_Resolved": {
+                      "runAfter": {
+                        "Pilot_Source_Document_Create_Outcome": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@and(and(equals(length(body('Find_Pilot_Source_Document_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Source_Document_Resolved')?['value'])?['Title'],''),items('For_each_Repair_Pilot_Record')?['sourceRecordKey'])),not(equals(outputs('Pilot_Source_Document_Create_Outcome'),'UNRESOLVED')))",
+                      "actions": {
+                        "Pilot_Source_Document_Resolved": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@first(body('Find_Pilot_Source_Document_Resolved')?['value'])?['ID']"
+                        },
+                        "Count_Pilot_Source_Document_Created": {
+                          "runAfter": {
+                            "Pilot_Source_Document_Resolved": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Source_Document_Create_Outcome'),'CREATED')",
+                          "actions": {
+                            "Increment_Pilot_Source_Document_Created": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotSourceDocumentsCreated",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        },
+                        "Count_Pilot_Source_Document_Collision": {
+                          "runAfter": {
+                            "Count_Pilot_Source_Document_Created": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Source_Document_Create_Outcome'),'COLLISION_RESOLVED')",
+                          "actions": {
+                            "Increment_Pilot_Source_Document_Collision": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotCollisionsResolved",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Source_Document_Resolution_Diagnostics": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": {
+                              "entity": "Source_Document",
+                              "outcome": "@outputs('Pilot_Source_Document_Create_Outcome')",
+                              "resolvedCount": "@length(coalesce(body('Find_Pilot_Source_Document_Resolved')?['value'],json('[]')))",
+                              "sourceRecordKey": "@items('For_each_Repair_Pilot_Record')?['sourceRecordKey']",
+                              "sourceEventKey": "@items('For_each_Repair_Pilot_Record')?['sourceEventKey']",
+                              "createStatus": "@actions('Send_Create_Pilot_Source_Document_Request')?['status']",
+                              "createStatusCode": "@actions('Send_Create_Pilot_Source_Document_Request')?['outputs']?['statusCode']",
+                              "fieldErrors": "@coalesce(actions('Inspect_Create_Pilot_Source_Document_Field_Errors')?['outputs']?['body'],json('[]'))"
+                            }
+                          },
+                          "Fail_Pilot_Source_Document_Resolution": {
+                            "runAfter": {
+                              "Pilot_Source_Document_Resolution_Diagnostics": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "Compose",
+                            "inputs": "@int('ERP_SOURCE_DOCUMENT_CREATE_OR_COLLISION_UNRESOLVED')"
+                          }
+                        }
+                      }
+                    },
+                    "Maintain_Pilot_Requisition_If_Unambiguous": {
+                      "runAfter": {
+                        "Validate_Pilot_Source_Document_Resolved": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@not(empty(items('For_each_Repair_Pilot_Record')?['requisitionNumberCandidate']))",
+                      "actions": {
+                        "Find_Pilot_Requisition": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "connectionName": "shared_sharepointonline",
+                              "operationId": "GetItems"
+                            },
+                            "parameters": {
+                              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                              "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                              "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['requisitionNumberCandidate']}'",
+                              "$top": 1
+                            },
+                            "authentication": "@parameters('')"
+                          }
+                        },
+                        "Create_Pilot_Requisition_If_Missing": {
+                          "runAfter": {
+                            "Find_Pilot_Requisition": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(length(body('Find_Pilot_Requisition')?['value']),0)",
+                          "actions": {
+                            "Create_Pilot_Requisition": {
+                              "runAfter": {},
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                  "connectionName": "shared_sharepointonline",
+                                  "operationId": "PostItem"
+                                },
+                                "parameters": {
+                                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                                  "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                                  "item/Title": "@items('For_each_Repair_Pilot_Record')?['requisitionNumberCandidate']",
+                                  "item/Project/Id": "@first(body('Find_Pilot_Project_Resolved')?['value'])?['ID']",
+                                  "item/Sourcesystem": "Systems Integration Projects",
+                                  "item/SourceDocumentURL": "@if(lessOrEquals(length(coalesce(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'')),255),items('For_each_Repair_Pilot_Record')?['sourceRawLink'],if(and(startsWith(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/'),equals(length(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-',''))),32),empty(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),'0',''),'1',''),'2',''),'3',''),'4',''),'5',''),'6',''),'7',''),'8',''),'9',''),'a',''),'b',''),'c',''),'d',''),'e',''),'f',''))),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/_layouts/15/Doc.aspx?sourcedoc=%7B',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),0,8),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),8,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),12,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),16,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),20,12),'%7D&action=default'),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/Forms/DispForm.aspx?ID=',items('For_each_Repair_Pilot_Record')?['sourceItemId'])))",
+                                  "item/LastSourceSync": "@utcNow()"
+                                },
+                                "authentication": "@parameters('')"
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Pilot_Requisition_Already_Exists": {
+                                "runAfter": {},
+                                "type": "Compose",
+                                "inputs": "NO_WRITE_EXISTING_REQUISITION"
+                              }
+                            }
+                          }
+                        },
+                        "Find_Pilot_Requisition_Resolved": {
+                          "runAfter": {
+                            "Create_Pilot_Requisition_If_Missing": [
+                              "Succeeded",
+                              "Failed",
+                              "TimedOut"
+                            ]
+                          },
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "connectionName": "shared_sharepointonline",
+                              "operationId": "GetItems"
+                            },
+                            "parameters": {
+                              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                              "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                              "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['requisitionNumberCandidate']}'",
+                              "$top": 1
+                            },
+                            "authentication": "@parameters('')"
+                          }
+                        },
+                        "Pilot_Requisition_Create_Outcome": {
+                          "runAfter": {
+                            "Find_Pilot_Requisition_Resolved": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Compose",
+                          "inputs": "@if(greater(length(coalesce(body('Find_Pilot_Requisition')?['value'],json('[]'))),0),'EXISTING',if(equals(coalesce(actions('Create_Pilot_Requisition')?['status'],''),'Succeeded'),'CREATED',if(and(or(equals(coalesce(actions('Create_Pilot_Requisition')?['status'],''),'Failed'),equals(coalesce(actions('Create_Pilot_Requisition')?['status'],''),'TimedOut')),greater(length(coalesce(body('Find_Pilot_Requisition_Resolved')?['value'],json('[]'))),0)),'COLLISION_RESOLVED','UNRESOLVED')))"
+                        },
+                        "Validate_Pilot_Requisition_Resolved": {
+                          "runAfter": {
+                            "Pilot_Requisition_Create_Outcome": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@and(and(equals(length(body('Find_Pilot_Requisition_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Requisition_Resolved')?['value'])?['Title'],''),items('For_each_Repair_Pilot_Record')?['requisitionNumberCandidate'])),not(equals(outputs('Pilot_Requisition_Create_Outcome'),'UNRESOLVED')))",
+                          "actions": {
+                            "Pilot_Requisition_Resolved": {
+                              "runAfter": {},
+                              "type": "Compose",
+                              "inputs": "@first(body('Find_Pilot_Requisition_Resolved')?['value'])?['ID']"
+                            },
+                            "Count_Pilot_Requisition_Created": {
+                              "runAfter": {
+                                "Pilot_Requisition_Resolved": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "If",
+                              "expression": "@equals(outputs('Pilot_Requisition_Create_Outcome'),'CREATED')",
+                              "actions": {
+                                "Increment_Pilot_Requisition_Created": {
+                                  "runAfter": {},
+                                  "type": "IncrementVariable",
+                                  "inputs": {
+                                    "name": "PilotRequisitionsCreated",
+                                    "value": 1
+                                  }
+                                }
+                              },
+                              "else": {
+                                "actions": {}
+                              }
+                            },
+                            "Count_Pilot_Requisition_Collision": {
+                              "runAfter": {
+                                "Count_Pilot_Requisition_Created": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "If",
+                              "expression": "@equals(outputs('Pilot_Requisition_Create_Outcome'),'COLLISION_RESOLVED')",
+                              "actions": {
+                                "Increment_Pilot_Requisition_Collision": {
+                                  "runAfter": {},
+                                  "type": "IncrementVariable",
+                                  "inputs": {
+                                    "name": "PilotCollisionsResolved",
+                                    "value": 1
+                                  }
+                                }
+                              },
+                              "else": {
+                                "actions": {}
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Pilot_Requisition_Resolution_Diagnostics": {
+                                "runAfter": {},
+                                "type": "Compose",
+                                "inputs": {
+                                  "entity": "Requisition",
+                                  "outcome": "@outputs('Pilot_Requisition_Create_Outcome')",
+                                  "resolvedCount": "@length(coalesce(body('Find_Pilot_Requisition_Resolved')?['value'],json('[]')))",
+                                  "sourceRecordKey": "@items('For_each_Repair_Pilot_Record')?['sourceRecordKey']",
+                                  "sourceEventKey": "@items('For_each_Repair_Pilot_Record')?['sourceEventKey']",
+                                  "createStatus": "@actions('Create_Pilot_Requisition')?['status']"
+                                }
+                              },
+                              "Fail_Pilot_Requisition_Resolution": {
+                                "runAfter": {
+                                  "Pilot_Requisition_Resolution_Diagnostics": [
+                                    "Succeeded"
+                                  ]
+                                },
+                                "type": "Compose",
+                                "inputs": "@int('ERP_REQUISITION_CREATE_OR_COLLISION_UNRESOLVED')"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Requisition_Not_Unambiguous": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": "NO_WRITE_NO_UNAMBIGUOUS_REQUISITION"
+                          }
+                        }
+                      }
+                    },
+                    "Create_Pilot_Intake_Event": {
+                      "runAfter": {
+                        "Maintain_Pilot_Requisition_If_Unambiguous": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Scope",
+                      "actions": {
+                        "Build_Create_Pilot_Intake_Event_Body": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": {
+                            "listItemCreateInfo": {
+                              "FolderPath": {
+                                "DecodedUrl": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/Lists/ERP Intake Log"
+                              },
+                              "UnderlyingObjectType": 0
+                            },
+                            "formValues": [
+                              {
+                                "FieldName": "Title",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceEventKey'])"
+                              },
+                              {
+                                "FieldName": "SourceRecordKey",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceRecordKey'])"
+                              },
+                              {
+                                "FieldName": "IngestionMode",
+                                "FieldValue": "RECONCILIATION"
+                              },
+                              {
+                                "FieldName": "FirstSeen",
+                                "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                              },
+                              {
+                                "FieldName": "LastSeen",
+                                "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                              },
+                              {
+                                "FieldName": "ProcessStatus",
+                                "FieldValue": "SUCCESS"
+                              },
+                              {
+                                "FieldName": "RetryStatus",
+                                "FieldValue": "NONE"
+                              },
+                              {
+                                "FieldName": "RetryCount",
+                                "FieldValue": "0"
+                              },
+                              {
+                                "FieldName": "ReplayDetected",
+                                "FieldValue": "0"
+                              },
+                              {
+                                "FieldName": "ReplayCount",
+                                "FieldValue": "0"
+                              },
+                              {
+                                "FieldName": "SourceSystem",
+                                "FieldValue": "Systems Integration Projects"
+                              },
+                              {
+                                "FieldName": "SourceItemID",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourceItemId'])"
+                              },
+                              {
+                                "FieldName": "FileName",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['fileName'])"
+                              },
+                              {
+                                "FieldName": "SourceDocumentURL",
+                                "FieldValue": "@string(if(lessOrEquals(length(coalesce(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'')),255),items('For_each_Repair_Pilot_Record')?['sourceRawLink'],if(and(startsWith(items('For_each_Repair_Pilot_Record')?['sourceRawLink'],'https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/'),equals(length(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-',''))),32),empty(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),'0',''),'1',''),'2',''),'3',''),'4',''),'5',''),'6',''),'7',''),'8',''),'9',''),'a',''),'b',''),'c',''),'d',''),'e',''),'f',''))),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/_layouts/15/Doc.aspx?sourcedoc=%7B',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),0,8),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),8,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),12,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),16,4),'-',substring(toLower(replace(replace(replace(coalesce(items('For_each_Repair_Pilot_Record')?['sourceUniqueId'],''),'{',''),'}',''),'-','')),20,12),'%7D&action=default'),concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/Forms/DispForm.aspx?ID=',items('For_each_Repair_Pilot_Record')?['sourceItemId']))))"
+                              },
+                              {
+                                "FieldName": "SourceProjectURL",
+                                "FieldValue": "@string(concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(items('For_each_Repair_Pilot_Record')?['projectFolder'])))"
+                              },
+                              {
+                                "FieldName": "ProjectNumer",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['projectNumber'])"
+                              },
+                              {
+                                "FieldName": "DocumentFamily",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['documentFamily'])"
+                              },
+                              {
+                                "FieldName": "FunctionalArea",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['functionalArea'])"
+                              },
+                              {
+                                "FieldName": "SourcePath",
+                                "FieldValue": "@string(items('For_each_Repair_Pilot_Record')?['sourcePath'])"
+                              },
+                              {
+                                "FieldName": "LastSourceSync",
+                                "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                              }
+                            ],
+                            "bNewDocumentUpdate": false
+                          }
+                        },
+                        "Send_Create_Pilot_Intake_Event_Request": {
+                          "runAfter": {
+                            "Build_Create_Pilot_Intake_Event_Body": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "connectionName": "shared_sharepointonline",
+                              "operationId": "HttpRequest"
+                            },
+                            "parameters": {
+                              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                              "parameters/method": "POST",
+                              "parameters/uri": "_api/web/lists(guid'1022edbb-b8e1-4b08-86f2-e974f97bed3c')/AddValidateUpdateItemUsingPath",
+                              "parameters/headers": {
+                                "Accept": "application/json;odata=nometadata",
+                                "Content-Type": "application/json;odata=nometadata"
+                              },
+                              "parameters/body": "@string(coalesce(json(string(outputs('Build_Create_Pilot_Intake_Event_Body')))?['inputs'],outputs('Build_Create_Pilot_Intake_Event_Body')))"
+                            },
+                            "authentication": "@parameters('')"
+                          }
+                        },
+                        "Inspect_Create_Pilot_Intake_Event_Field_Errors": {
+                          "runAfter": {
+                            "Send_Create_Pilot_Intake_Event_Request": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Query",
+                          "inputs": {
+                            "from": "@coalesce(body('Send_Create_Pilot_Intake_Event_Request')?['value'],json('[]'))",
+                            "where": "@or(equals(item()?['HasException'],true),not(empty(item()?['ErrorMessage'])))"
+                          }
+                        },
+                        "Validate_Create_Pilot_Intake_Event_Response": {
+                          "runAfter": {
+                            "Inspect_Create_Pilot_Intake_Event_Field_Errors": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(length(body('Inspect_Create_Pilot_Intake_Event_Field_Errors')),0)",
+                          "actions": {
+                            "Create_Pilot_Intake_Event_Field_Validation_Passed": {
+                              "runAfter": {},
+                              "type": "Compose",
+                              "inputs": "SHAREPOINT_FIELD_VALIDATION_PASSED"
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Create_Pilot_Intake_Event_Field_Validation_Failed": {
+                                "runAfter": {},
+                                "type": "Compose",
+                                "inputs": "@int('SHAREPOINT_FIELD_VALIDATION_FAILED')"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Find_Pilot_Intake_Event_Resolved": {
+                      "runAfter": {
+                        "Create_Pilot_Intake_Event": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                          "table": "1022edbb-b8e1-4b08-86f2-e974f97bed3c",
+                          "$filter": "Title eq '@{items('For_each_Repair_Pilot_Record')?['sourceEventKey']}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('')"
+                      }
+                    },
+                    "Pilot_Intake_Event_Create_Outcome": {
+                      "runAfter": {
+                        "Find_Pilot_Intake_Event_Resolved": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose",
+                      "inputs": "@if(and(equals(coalesce(actions('Send_Create_Pilot_Intake_Event_Request')?['status'],''),'Succeeded'),contains(createArray(200,201),coalesce(actions('Send_Create_Pilot_Intake_Event_Request')?['outputs']?['statusCode'],0)),equals(length(coalesce(actions('Inspect_Create_Pilot_Intake_Event_Field_Errors')?['outputs']?['body'],json('[]'))),0)),'CREATED',if(or(and(or(equals(coalesce(actions('Send_Create_Pilot_Intake_Event_Request')?['status'],''),'Failed'),equals(coalesce(actions('Send_Create_Pilot_Intake_Event_Request')?['status'],''),'TimedOut')),equals(length(coalesce(actions('Inspect_Create_Pilot_Intake_Event_Field_Errors')?['outputs']?['body'],json('[]'))),0)),and(equals(length(coalesce(actions('Inspect_Create_Pilot_Intake_Event_Field_Errors')?['outputs']?['body'],json('[]'))),1),equals(toLower(string(coalesce(first(coalesce(actions('Inspect_Create_Pilot_Intake_Event_Field_Errors')?['outputs']?['body'],json('[]')))?['FieldName'],''))),'title'))),'COLLISION_RESOLVED','UNRESOLVED'))"
+                    },
+                    "Validate_Pilot_Intake_Event_Resolved": {
+                      "runAfter": {
+                        "Pilot_Intake_Event_Create_Outcome": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@and(and(equals(length(body('Find_Pilot_Intake_Event_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['Title'],''),items('For_each_Repair_Pilot_Record')?['sourceEventKey']),equals(coalesce(first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['SourceRecordKey'],''),items('For_each_Repair_Pilot_Record')?['sourceRecordKey']),not(empty(first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['ProcessStatus']))),not(equals(outputs('Pilot_Intake_Event_Create_Outcome'),'UNRESOLVED')))",
+                      "actions": {
+                        "Pilot_Intake_Event_Resolved": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['ID']"
+                        },
+                        "Count_Pilot_Intake_Event_Created": {
+                          "runAfter": {
+                            "Pilot_Intake_Event_Resolved": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Intake_Event_Create_Outcome'),'CREATED')",
+                          "actions": {
+                            "Increment_Pilot_Intake_Event_Created": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotIntakeEventsCreated",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        },
+                        "Count_Pilot_Intake_Event_Collision": {
+                          "runAfter": {
+                            "Count_Pilot_Intake_Event_Created": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If",
+                          "expression": "@equals(outputs('Pilot_Intake_Event_Create_Outcome'),'COLLISION_RESOLVED')",
+                          "actions": {
+                            "Increment_Pilot_Intake_Event_Collision": {
+                              "runAfter": {},
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "PilotCollisionsResolved",
+                                "value": 1
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Pilot_Intake_Event_Resolution_Diagnostics": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": {
+                              "entity": "Intake_Event",
+                              "outcome": "@outputs('Pilot_Intake_Event_Create_Outcome')",
+                              "resolvedCount": "@length(coalesce(body('Find_Pilot_Intake_Event_Resolved')?['value'],json('[]')))",
+                              "sourceRecordKey": "@items('For_each_Repair_Pilot_Record')?['sourceRecordKey']",
+                              "sourceEventKey": "@items('For_each_Repair_Pilot_Record')?['sourceEventKey']",
+                              "createStatus": "@actions('Send_Create_Pilot_Intake_Event_Request')?['status']",
+                              "createStatusCode": "@actions('Send_Create_Pilot_Intake_Event_Request')?['outputs']?['statusCode']",
+                              "fieldErrors": "@coalesce(actions('Inspect_Create_Pilot_Intake_Event_Field_Errors')?['outputs']?['body'],json('[]'))"
+                            }
+                          },
+                          "Fail_Pilot_Intake_Event_Resolution": {
+                            "runAfter": {
+                              "Pilot_Intake_Event_Resolution_Diagnostics": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "Compose",
+                            "inputs": "@int('ERP_INTAKE_EVENT_CREATE_OR_COLLISION_UNRESOLVED')"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Pilot_Event_Already_Recorded": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": {
+                          "outcome": "EVENT_ALREADY_RECORDED",
+                          "intakeEventId": "@first(body('Find_Pilot_Intake_Event')?['value'])?['ID']",
+                          "processStatus": "@first(body('Find_Pilot_Intake_Event')?['value'])?['ProcessStatus']",
+                          "sourceEventKey": "@items('For_each_Repair_Pilot_Record')?['sourceEventKey']"
+                        }
+                      },
+                      "Count_Pilot_Event_Already_Recorded": {
+                        "runAfter": {
+                          "Pilot_Event_Already_Recorded": [
+                            "Succeeded"
+                          ]
+                        },
+                        "type": "IncrementVariable",
+                        "inputs": {
+                          "name": "PilotEventsAlreadyRecorded",
+                          "value": 1
+                        }
+                      },
+                      "Count_Pilot_Event_Recorded_Not_Success": {
+                        "runAfter": {
+                          "Count_Pilot_Event_Already_Recorded": [
+                            "Succeeded"
+                          ]
+                        },
+                        "type": "If",
+                        "expression": "@not(contains(toUpper(string(coalesce(first(body('Find_Pilot_Intake_Event')?['value'])?['ProcessStatus'],''))),'SUCCESS'))",
+                        "actions": {
+                          "Increment_Pilot_Event_Recorded_Not_Success": {
+                            "runAfter": {},
+                            "type": "IncrementVariable",
+                            "inputs": {
+                              "name": "PilotEventsAlreadyRecordedNotSuccess",
+                              "value": 1
+                            }
+                          }
+                        },
+                        "else": {
+                          "actions": {}
+                        }
+                      },
+                      "Validate_Backfill_Existing_Event": {
+                        "type": "If",
+                        "runAfter": {
+                          "Count_Pilot_Event_Recorded_Not_Success": [
+                            "Succeeded"
+                          ]
+                        },
+                        "expression": "@and(equals(first(body('Find_Pilot_Intake_Event')?['value'])?['ProcessStatus'],'SUCCESS'),equals(first(body('Find_Pilot_Intake_Event')?['value'])?['SourceRecordKey'],items('For_each_Repair_Pilot_Record')?['sourceRecordKey']))",
+                        "actions": {
+                          "BACKFILL_EXISTING_EVENT_NOT_SUCCESS_Passed": {
+                            "runAfter": {},
+                            "type": "Compose",
+                            "inputs": "VERIFIED"
+                          }
+                        },
+                        "else": {
+                          "actions": {
+                            "BACKFILL_EXISTING_EVENT_NOT_SUCCESS": {
+                              "runAfter": {},
+                              "type": "Compose",
+                              "inputs": "@int('BACKFILL_EXISTING_EVENT_NOT_SUCCESS')"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Backfill_Validation_Only": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "NO_BUSINESS_WRITES_OR_CURSOR_ADVANCE"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Read_Backfill_Release": {
+      "runAfter": {
+        "Backfill_Work": [
+          "Succeeded",
+          "Failed",
+          "TimedOut"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items(@{first(body('Find_Backfill_Checkpoint')?['value'])?['Id']})",
+          "parameters/headers": {
+            "Accept": "application/json;odata=verbose"
+          }
+        },
+        "authentication": "@parameters('')"
+      }
+    },
+    "Validate_Backfill_Release_Owner": {
+      "type": "If",
+      "runAfter": {
+        "Read_Backfill_Release": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@and(equals(body('Read_Backfill_Release')?['d']?['RunOwner'],outputs('Backfill_Lock_Token')),equals(body('Read_Backfill_Release')?['d']?['LastItemID'],body('Read_Backfill_Checkpoint')?['d']?['LastItemID']))",
+      "actions": {
+        "CONTROL_OWNER_OR_CURSOR_CHANGED_Passed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "VERIFIED"
+        }
+      },
+      "else": {
+        "actions": {
+          "CONTROL_OWNER_OR_CURSOR_CHANGED": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('CONTROL_OWNER_OR_CURSOR_CHANGED')"
+          }
+        }
+      }
+    },
+    "Backfill_Next_Cursor": {
+      "runAfter": {
+        "Validate_Backfill_Release_Owner": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(and(equals(actions('Backfill_Work')?['status'],'Succeeded'),equals(1,1)),if(empty(body('Get_SI_Projects_Files')?['value']),int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID']),int(last(body('Get_SI_Projects_Files')?['value'])?['ID'])),int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID']))"
+    },
+    "Commit_Backfill_Checkpoint": {
+      "runAfter": {
+        "Backfill_Next_Cursor": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "POST",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP Reconciliation Control')/items(@{first(body('Find_Backfill_Checkpoint')?['value'])?['Id']})",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata",
+            "X-HTTP-Method": "MERGE",
+            "IF-MATCH": "@body('Read_Backfill_Release')?['d']?['__metadata']?['etag']"
+          },
+          "parameters/body": "@string(setProperty(setProperty(json('{}'),'LastItemID',outputs('Backfill_Next_Cursor')),'RunOwner',''))"
+        },
+        "authentication": "@parameters('')",
+        "retryPolicy": {
+          "type": "none"
+        }
+      }
+    },
+    "Backfill_Summary": {
+      "runAfter": {
+        "Commit_Backfill_Checkpoint": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": {
+        "sourceScope": "SI_PROJECTS_600000",
+        "validationOnly": false,
+        "pageSize": 50,
+        "previousCursor": "@int(body('Read_Backfill_Checkpoint')?['d']?['LastItemID'])",
+        "lockToken": "@outputs('Backfill_Lock_Token')",
+        "expiredLockTakenOver": "@not(empty(coalesce(body('Read_Backfill_Checkpoint')?['d']?['RunOwner'],'')))",
+        "previousLockOwner": "@coalesce(body('Read_Backfill_Checkpoint')?['d']?['RunOwner'],'')",
+        "lockExpiryHours": 12,
+        "runDeadlineMinutes": 180,
+        "committedCursor": "@outputs('Backfill_Next_Cursor')",
+        "workStatus": "@actions('Backfill_Work')?['status']",
+        "rawPageCount": "@length(coalesce(body('Get_SI_Projects_Files')?['value'],json('[]')))",
+        "atEndOfLibraryAtRead": "@and(equals(actions('Backfill_Work')?['status'],'Succeeded'),empty(body('Get_SI_Projects_Files')?['value']))",
+        "skippedNoise": "@coalesce(body('Backfill_Skipped_Noise'),json('[]'))",
+        "unresolvedRecords": "@coalesce(body('Backfill_Unresolved_Records'),json('[]'))",
+        "businessCounts": {
+          "PilotRecordsProcessed": "@variables('PilotRecordsProcessed')",
+          "PilotEventsAlreadyRecorded": "@variables('PilotEventsAlreadyRecorded')",
+          "PilotEventsAlreadyRecordedNotSuccess": "@variables('PilotEventsAlreadyRecordedNotSuccess')",
+          "PilotProjectsCreated": "@variables('PilotProjectsCreated')",
+          "PilotSourceDocumentsCreated": "@variables('PilotSourceDocumentsCreated')",
+          "PilotRequisitionsCreated": "@variables('PilotRequisitionsCreated')",
+          "PilotIntakeEventsCreated": "@variables('PilotIntakeEventsCreated')",
+          "PilotCollisionsResolved": "@variables('PilotCollisionsResolved')"
+        },
+        "businessRowsUpdated": 0,
+        "deletes": 0
+      }
+    },
+    "Enforce_Backfill_Result": {
+      "type": "If",
+      "runAfter": {
+        "Backfill_Summary": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@equals(actions('Backfill_Work')?['status'],'Succeeded')",
+      "actions": {
+        "Backfill_Page_Completed": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "PAGE_COMPLETED_AND_LOCK_RELEASED"
+        }
+      },
+      "else": {
+        "actions": {
+          "Fail_Backfill_Page": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "BACKFILL_PAGE_FAILED",
+                "message": "Cursor unchanged. Review Backfill_Work and diagnostics; retry after fixing the cause."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

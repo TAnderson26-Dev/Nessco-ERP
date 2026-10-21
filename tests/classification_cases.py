@@ -1,0 +1,48 @@
+"""Shared filename/path classification cases for Live Intake and Reconciliation."""
+
+CLASSIFICATION_CASES = [
+    ("GM060-E09_03_IFA.pdf", "/Documentation/_Transmittals/Out/", "TRANSMITTAL_SUPPORT"),
+    ("BECHTEL-TRN-055247.pdf", "/Documentation/_Transmittals/In/", "TRANSMITTAL"),
+    ("Transmittal 623001 003.doc", "/Documentation/_Transmittals/Out/", "TRANSMITTAL"),
+    ("GM060-E09_03.dwg", "/Documentation/_Transmittals/Out/", "DRAWING"),
+    ("GM060_ReviewComments.xlsx", "/Documentation/_Transmittals/In/", "REVIEW_COMMENTS"),
+    ("Shell Sparta Supplier Document Register.xlsx", "/Documentation/", "DOCUMENT_REGISTER"),
+    ("PR 625003-001 Cables Quote.xlsx", "/Procurement/PR Requests all systems/", "PURCHASE_REQUISITION"),
+    ("Copy of PR 625003-101 EPIRB.xlsx", "/Procurement/", "PURCHASE_REQUISITION"),
+    ("625003 RFQ Cables.xlsx", "/Procurement/", "RFQ"),
+    ("Quote 49045.pdf", "/Procurement/Open/PO405002280/", "QUOTATION"),
+    ("NESSCO_QT-2002465041_PR 625003-074.pdf", "/Procurement/Open/PO405002246/", "QUOTATION"),
+    ("PO405002280.pdf", "/Procurement/Open/", "PURCHASE_ORDER"),
+    ("Invoice 201155550.pdf", "/Commercial/Invoicing/", "INVOICE"),
+    ("Invoice 405000397.pdf", "/Commercial/Invoicing/405000397 Invoice 1 for Bond/", "INVOICE"),
+    ("625004 AFP Invoice #1 Rev 01 - 10202025.xlsx", "/Commercial/Invoicing/405000397 Invoice 1 for Bond/", "INVOICE"),
+    ("Combined Receipts.pdf", "/Commercial/Invoicing/", "EXPENSE_SUPPORT"),
+    ("20. Hilton Hotel.pdf", "/Commercial/Invoicing/405000xxx Sparta TLQ Expenses (Fraser Clarke)/", "EXPENSE_SUPPORT"),
+    ("Credit Request Form.xlsx", "/Commercial/Invoicing/", "CREDIT_NOTE"),
+    ("Packing List.pdf", "/Implementation/Shipping/", "SHIPPING"),
+    ("Goods Received.pdf", "/Procurement/Goods Received/", "RECEIVING"),
+    ("proof of delivery.pdf", "/Procurement/Open/PO405002147/", "RECEIVING"),
+    ("4101106312 - Rev 2.pdf", "/Commercial/Contract/", "CONTRACT"),
+    ("622003 AFE.xlsx", "/Commercial/AFE/", "AFE"),
+    ("Radio Cabinet Workpack.docx", "/Workpacks/Radio Cabinet/", "WORKPACK"),
+    ("SPA-4018-001.dwg", "/Documentation/_CAD/", "DRAWING"),
+    ("FAT Test Procedure.docx", "/Implementation/", "TEST_FAT_SAT"),
+    ("SATCOM Equipment.xlsx", "/Procurement/", "OTHER"),
+    ("Hotel Antenna Datasheet.pdf", "/Engineering/", "DATASHEET"),
+    ("mystery.pdf", "/Procurement/Open/PO405002147/", "OTHER"),
+    ("cabinet.xlsx", "/Workpacks/", "OTHER"),
+    ("photo.png", "/Implementation/Photos/", "PHOTO_IMAGE"),
+]
+
+# (filename, folder PR context, expected candidate) for project 625003.
+REQUISITION_CASES = [
+    ("PR 625003-101 EPIRB.xlsx", "", "PR 625003-101"),
+    ("Copy of PR 625003-099 Greg.xlsx", "", "PR 625003-099"),
+    ("PR 625003-001.xlsx", "", "PR 625003-001"),
+    ("PR 101 EPIRB.xlsx", "", "PR 625003-101"),
+    ("PR 625004-101 EPIRB.xlsx", "", ""),
+    ("PR 625003-abc.xlsx", "", ""),
+    ("PR 625003-16 & 17 - GDT.xlsx", "", ""),
+    ("PR 625003-16 and 17 - GDT.xlsx", "", ""),
+    ("unknown.xlsx", "625003-16 & 17 - gdt", ""),
+]

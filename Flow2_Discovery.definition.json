@@ -1,0 +1,1247 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "Recurrence": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "Week",
+        "interval": 1
+      }
+    }
+  },
+  "actions": {
+    "Get_SI_Projects_Files": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "runtimeConfiguration": {
+        "paginationPolicy": {
+          "minimumItemCount": 5000
+        }
+      },
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "GetFileItems"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+          "table": "600000 Projects",
+          "$filter": "FSObjType eq 0"
+        }
+      }
+    },
+    "Normalize_Get_SI_Projects_Files": {
+      "runAfter": {
+        "Get_SI_Projects_Files": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(equals(actions('Get_SI_Projects_Files').status,'Succeeded'),coalesce(body('Get_SI_Projects_Files')?['value'],json('[]')),json('[]'))"
+    },
+    "Tag_Get_SI_Projects_Files": {
+      "runAfter": {
+        "Normalize_Get_SI_Projects_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@outputs('Normalize_Get_SI_Projects_Files')",
+        "select": {
+          "sourceScope": "SI_PROJECTS|600000_PROJECTS|",
+          "sourceScopeToken": "SI_PROJECTS_600000",
+          "sourceRoot": "600000 Projects",
+          "sourceSite": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+          "sourceItemId": "@string(coalesce(item()?['ID'],item()?['ItemId'],''))",
+          "fileName": "@coalesce(item()?['{FilenameWithExtension}'],item()?['Name'],'')",
+          "sourcePath": "@coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')",
+          "sourceCreated": "@coalesce(item()?['Created'],'')",
+          "sourceModified": "@coalesce(item()?['Modified'],item()?['Last_x0020_Modified'],'')",
+          "sourceVersion": "@coalesce(item()?['{VersionNumber}'],item()?['OData__UIVersionString'],'')",
+          "sourceUniqueId": "@coalesce(item()?['{UniqueId}'],item()?['UniqueId'],'')",
+          "sourceRawLink": "@coalesce(item()?['{Link}'],item()?['Link to item'],'')",
+          "isFolder": "@equals(coalesce(item()?['{IsFolder}'],if(equals(string(coalesce(item()?['FSObjType'],0)),'1'),true,false)),true)",
+          "isApprovedPath": true
+        }
+      }
+    },
+    "Get_SIA_Bids_SIA_Files": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "runtimeConfiguration": {
+        "paginationPolicy": {
+          "minimumItemCount": 5000
+        }
+      },
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "GetFileItems"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/SIABids",
+          "table": "SIA Projects",
+          "$filter": "FSObjType eq 0"
+        }
+      }
+    },
+    "Normalize_Get_SIA_Bids_SIA_Files": {
+      "runAfter": {
+        "Get_SIA_Bids_SIA_Files": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(equals(actions('Get_SIA_Bids_SIA_Files').status,'Succeeded'),coalesce(body('Get_SIA_Bids_SIA_Files')?['value'],json('[]')),json('[]'))"
+    },
+    "Tag_Get_SIA_Bids_SIA_Files": {
+      "runAfter": {
+        "Normalize_Get_SIA_Bids_SIA_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@outputs('Normalize_Get_SIA_Bids_SIA_Files')",
+        "select": {
+          "sourceScope": "SIA_BIDS|SIA_PROJECTS|",
+          "sourceScopeToken": "SIA_BIDS_SIA_PROJECTS",
+          "sourceRoot": "SIA Projects/SI&A",
+          "sourceSite": "https://nesscogroup.sharepoint.com/sites/SIABids",
+          "sourceItemId": "@string(coalesce(item()?['ID'],item()?['ItemId'],''))",
+          "fileName": "@coalesce(item()?['{FilenameWithExtension}'],item()?['Name'],'')",
+          "sourcePath": "@coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')",
+          "sourceCreated": "@coalesce(item()?['Created'],'')",
+          "sourceModified": "@coalesce(item()?['Modified'],item()?['Last_x0020_Modified'],'')",
+          "sourceVersion": "@coalesce(item()?['{VersionNumber}'],item()?['OData__UIVersionString'],'')",
+          "sourceUniqueId": "@coalesce(item()?['{UniqueId}'],item()?['UniqueId'],'')",
+          "sourceRawLink": "@coalesce(item()?['{Link}'],item()?['Link to item'],'')",
+          "isFolder": "@equals(coalesce(item()?['{IsFolder}'],if(equals(string(coalesce(item()?['FSObjType'],0)),'1'),true,false)),true)",
+          "isApprovedPath": "@or(contains(concat('/',toLower(coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')),'/'),'/si&a/'),contains(concat('/',toLower(coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')),'/'),'/si%26a/'))"
+        }
+      }
+    },
+    "Get_SIA_Bids_AMS_Files": {
+      "runAfter": {},
+      "type": "OpenApiConnection",
+      "runtimeConfiguration": {
+        "paginationPolicy": {
+          "minimumItemCount": 5000
+        }
+      },
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "GetFileItems"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/SIABids",
+          "table": "AMS",
+          "$filter": "FSObjType eq 0"
+        }
+      }
+    },
+    "Normalize_Get_SIA_Bids_AMS_Files": {
+      "runAfter": {
+        "Get_SIA_Bids_AMS_Files": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(equals(actions('Get_SIA_Bids_AMS_Files').status,'Succeeded'),coalesce(body('Get_SIA_Bids_AMS_Files')?['value'],json('[]')),json('[]'))"
+    },
+    "Tag_Get_SIA_Bids_AMS_Files": {
+      "runAfter": {
+        "Normalize_Get_SIA_Bids_AMS_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@outputs('Normalize_Get_SIA_Bids_AMS_Files')",
+        "select": {
+          "sourceScope": "SIA_BIDS|AMS|",
+          "sourceScopeToken": "SIA_BIDS_AMS",
+          "sourceRoot": "After Market Sales/US-AMS",
+          "sourceSite": "https://nesscogroup.sharepoint.com/sites/SIABids",
+          "sourceItemId": "@string(coalesce(item()?['ID'],item()?['ItemId'],''))",
+          "fileName": "@coalesce(item()?['{FilenameWithExtension}'],item()?['Name'],'')",
+          "sourcePath": "@coalesce(item()?['{Path}'],item()?['Path'],item()?['FileRef'],'')",
+          "sourceCreated": "@coalesce(item()?['Created'],'')",
+          "sourceModified": "@coalesce(item()?['Modified'],item()?['Last_x0020_Modified'],'')",
+          "sourceVersion": "@coalesce(item()?['{VersionNumber}'],item()?['OData__UIVersionString'],'')",
+          "sourceUniqueId": "@coalesce(item()?['{UniqueId}'],item()?['UniqueId'],'')",
+          "sourceRawLink": "@coalesce(item()?['{Link}'],item()?['Link to item'],'')",
+          "isFolder": "@equals(coalesce(item()?['{IsFolder}'],if(equals(string(coalesce(item()?['FSObjType'],0)),'1'),true,false)),true)",
+          "isApprovedPath": true
+        }
+      }
+    },
+    "Merge_Source_Files": {
+      "runAfter": {
+        "Tag_Get_SI_Projects_Files": [
+          "Succeeded"
+        ],
+        "Tag_Get_SIA_Bids_SIA_Files": [
+          "Succeeded"
+        ],
+        "Tag_Get_SIA_Bids_AMS_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@union(body('Tag_Get_SI_Projects_Files'),body('Tag_Get_SIA_Bids_SIA_Files'),body('Tag_Get_SIA_Bids_AMS_Files'))"
+    },
+    "Filter_Eligible_Source_Files": {
+      "runAfter": {
+        "Merge_Source_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@outputs('Merge_Source_Files')",
+        "where": "@and(equals(coalesce(item()?['isApprovedPath'],false),true),equals(coalesce(item()?['isFolder'],false),false),not(empty(item()?['sourceItemId'])),not(empty(item()?['sourceModified'])),not(startsWith(toLower(item()?['fileName']),'~$')),not(startsWith(toLower(item()?['fileName']),'._')),not(endsWith(toLower(item()?['fileName']),'.tmp')),not(endsWith(toLower(item()?['fileName']),'.temp')),not(equals(toLower(item()?['fileName']),'thumbs.db')),not(equals(toLower(item()?['fileName']),'desktop.ini')),not(equals(toLower(item()?['fileName']),'.ds_store')))"
+      }
+    },
+    "Select_Discovery_Base": {
+      "runAfter": {
+        "Filter_Eligible_Source_Files": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Filter_Eligible_Source_Files')",
+        "select": {
+          "sourceScope": "@item()?['sourceScope']",
+          "sourceScopeToken": "@item()?['sourceScopeToken']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "fileNameLower": "@toLower(item()?['fileName'])",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourcePathLower": "@toLower(item()?['sourcePath'])",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceRawLink']",
+          "fileExtension": "@if(contains(toLower(item()?['fileName']),'.'),last(split(toLower(item()?['fileName']),'.')),'')",
+          "fileNameTokens": "@concat(' ',replace(replace(replace(replace(replace(toLower(item()?['fileName']),'-',' '),'_',' '),'.',' '),'(',' '),')',' '),' ')",
+          "sourceRecordKey": "@if(empty(item()?['sourceItemId']),'',concat(item()?['sourceScope'],string(item()?['sourceItemId'])))",
+          "sourceEventKey": "@if(empty(item()?['sourceItemId']),'',concat(item()?['sourceScope'],string(item()?['sourceItemId']),'|v=',if(empty(item()?['sourceVersion']),'NA',item()?['sourceVersion']),'|m=',string(item()?['sourceModified'])))"
+        }
+      }
+    },
+    "Select_Discovery_Project_Context": {
+      "runAfter": {
+        "Select_Discovery_Base": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Select_Discovery_Base')",
+        "select": {
+          "sourceScope": "@item()?['sourceScope']",
+          "sourceScopeToken": "@item()?['sourceScopeToken']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "fileNameLower": "@item()?['fileNameLower']",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourcePathLower": "@item()?['sourcePathLower']",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+          "fileExtension": "@item()?['fileExtension']",
+          "fileNameTokens": "@item()?['fileNameTokens']",
+          "sourceRecordKey": "@item()?['sourceRecordKey']",
+          "sourceEventKey": "@item()?['sourceEventKey']",
+          "projectFolderCandidate": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(contains(item()?['sourcePathLower'],'600000 projects/'),first(split(last(split(item()?['sourcePathLower'],'600000 projects/')),'/')),if(startsWith(item()?['sourcePathLower'],'/'),if(greater(length(split(item()?['sourcePathLower'],'/')),1),first(skip(split(item()?['sourcePathLower'],'/'),1)),''),first(split(item()?['sourcePathLower'],'/')))),if(contains(item()?['sourcePathLower'],'after market sales/us-ams/'),first(skip(split(last(split(item()?['sourcePathLower'],'after market sales/us-ams/')),'/'),1)),if(contains(item()?['sourcePathLower'],'si&a/'),first(skip(split(last(split(item()?['sourcePathLower'],'si&a/')),'/'),1)),'')))",
+          "projectFolderSourceName": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(contains(item()?['sourcePath'],'600000 Projects/'),first(split(last(split(item()?['sourcePath'],'600000 Projects/')),'/')),if(startsWith(item()?['sourcePath'],'/'),if(greater(length(split(item()?['sourcePath'],'/')),1),first(skip(split(item()?['sourcePath'],'/'),1)),''),first(split(item()?['sourcePath'],'/')))),if(contains(item()?['sourcePath'],'SIA Projects/After Market Sales/US-AMS/'),first(skip(split(last(split(item()?['sourcePath'],'SIA Projects/After Market Sales/US-AMS/')),'/'),1)),if(contains(item()?['sourcePath'],'SIA Projects/SI&A/'),first(skip(split(last(split(item()?['sourcePath'],'SIA Projects/SI&A/')),'/'),1)),if(contains(item()?['sourcePathLower'],'after market sales/us-ams/'),first(skip(split(last(split(item()?['sourcePath'],'After Market Sales/US-AMS/')),'/'),1)),item()?['sourcePath']))))"
+        }
+      }
+    },
+    "Select_Discovery_Project_Identity": {
+      "runAfter": {
+        "Select_Discovery_Project_Context": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Select_Discovery_Project_Context')",
+        "select": {
+          "sourceScope": "@item()?['sourceScope']",
+          "sourceScopeToken": "@item()?['sourceScopeToken']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "fileNameLower": "@item()?['fileNameLower']",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourcePathLower": "@item()?['sourcePathLower']",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+          "fileExtension": "@item()?['fileExtension']",
+          "fileNameTokens": "@item()?['fileNameTokens']",
+          "sourceRecordKey": "@item()?['sourceRecordKey']",
+          "sourceEventKey": "@item()?['sourceEventKey']",
+          "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+          "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+          "projectDisplayNameCandidate": "@if(empty(item()?['projectFolderSourceName']),'',if(and(or(equals(item()?['sourceScopeToken'],'SIA_BIDS_SIA_PROJECTS'),equals(item()?['sourceScopeToken'],'SIA_BIDS_AMS')),startsWith(toUpper(item()?['projectFolderSourceName']),'US-AMS')),trim(substring(item()?['projectFolderSourceName'],length(first(split(item()?['projectFolderSourceName'],' '))))),if(contains(item()?['projectFolderSourceName'],' - '),trim(last(split(item()?['projectFolderSourceName'],' - '))),item()?['projectFolderSourceName'])))",
+          "projectNumberFromFolder": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(greaterOrEquals(length(item()?['projectFolderCandidate']),6),substring(item()?['projectFolderCandidate'],0,6),''),if(startsWith(toUpper(item()?['projectFolderSourceName']),'US-AMS'),first(split(item()?['projectFolderSourceName'],' ')),if(contains(item()?['projectFolderSourceName'],' - '),trim(first(split(item()?['projectFolderSourceName'],' - '))),'')))",
+          "projectNumberFromFile": "@if(greaterOrEquals(length(item()?['fileNameLower']),6),substring(item()?['fileNameLower'],0,6),'')"
+        }
+      }
+    },
+    "Select_Discovery_Derived_Context": {
+      "runAfter": {
+        "Select_Discovery_Project_Identity": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Select_Discovery_Project_Identity')",
+        "select": {
+          "sourceScope": "@item()?['sourceScope']",
+          "sourceScopeToken": "@item()?['sourceScopeToken']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "fileNameLower": "@item()?['fileNameLower']",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourcePathLower": "@item()?['sourcePathLower']",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+          "fileExtension": "@item()?['fileExtension']",
+          "fileNameTokens": "@item()?['fileNameTokens']",
+          "sourceRecordKey": "@item()?['sourceRecordKey']",
+          "sourceEventKey": "@item()?['sourceEventKey']",
+          "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+          "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+          "projectDisplayNameCandidate": "@item()?['projectDisplayNameCandidate']",
+          "projectNumberFromFolder": "@item()?['projectNumberFromFolder']",
+          "projectNumberFromFile": "@item()?['projectNumberFromFile']",
+          "derivedProjectNumber": "@if(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),if(and(equals(length(item()?['projectNumberFromFolder']),6),isInt(item()?['projectNumberFromFolder'])),item()?['projectNumberFromFolder'],if(and(equals(length(item()?['projectNumberFromFile']),6),isInt(item()?['projectNumberFromFile'])),item()?['projectNumberFromFile'],'')),item()?['projectNumberFromFolder'])",
+          "procurementState": "@if(contains(item()?['sourcePathLower'],'/procurement/open/'),'OPEN',if(contains(item()?['sourcePathLower'],'/procurement/closed/'),'CLOSED',if(contains(item()?['sourcePathLower'],'/procurement/'),'PROCUREMENT_OTHER','NOT_PROCUREMENT')))",
+          "transactionFolderCandidate": "@if(contains(item()?['sourcePathLower'],'/procurement/open/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/open/')),'/')),if(contains(item()?['sourcePathLower'],'/procurement/closed/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/closed/')),'/')),if(contains(item()?['sourcePathLower'],'/procurement/'),first(split(last(split(item()?['sourcePathLower'],'/procurement/')),'/')),'')))",
+          "requisitionNumberRawFromFile": "@if(contains(item()?['fileNameLower'],'pr '),trim(first(split(last(split(item()?['fileNameLower'],'pr ')),' '))),'')",
+          "fileType": "@if(or(equals(item()?['fileExtension'],'xlsx'),equals(item()?['fileExtension'],'xlsm'),equals(item()?['fileExtension'],'xls')),'EXCEL',if(equals(item()?['fileExtension'],'pdf'),'PDF',if(or(equals(item()?['fileExtension'],'docx'),equals(item()?['fileExtension'],'doc')),'WORD',if(or(equals(item()?['fileExtension'],'pptx'),equals(item()?['fileExtension'],'ppt')),'POWERPOINT',if(or(equals(item()?['fileExtension'],'csv'),equals(item()?['fileExtension'],'txt'),equals(item()?['fileExtension'],'xml'),equals(item()?['fileExtension'],'json')),'DATA',if(or(equals(item()?['fileExtension'],'jpg'),equals(item()?['fileExtension'],'jpeg'),equals(item()?['fileExtension'],'png'),equals(item()?['fileExtension'],'tif'),equals(item()?['fileExtension'],'tiff')),'IMAGE',if(or(equals(item()?['fileExtension'],'zip'),equals(item()?['fileExtension'],'rar'),equals(item()?['fileExtension'],'7z')),'ARCHIVE','OTHER')))))))",
+          "functionalArea": "@if(contains(item()?['sourcePathLower'],'/procurement/'),'PROCUREMENT',if(or(contains(item()?['sourcePathLower'],'/commercial/'),contains(item()?['sourcePathLower'],'/bids/'),contains(item()?['sourcePathLower'],'/bid/')),'COMMERCIAL',if(or(contains(item()?['sourcePathLower'],'/documentation/'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'DOCUMENT_CONTROL',if(or(contains(item()?['sourcePathLower'],'/engineering/'),contains(item()?['sourcePathLower'],'/design/')),'ENGINEERING',if(contains(item()?['sourcePathLower'],'/implementation/'),'IMPLEMENTATION',if(or(contains(item()?['sourcePathLower'],'/project management/'),contains(item()?['sourcePathLower'],'/project controls/')),'PROJECT_MANAGEMENT',if(contains(item()?['sourcePathLower'],'/photos/'),'PHOTOS','PROJECT_GENERAL')))))))"
+        }
+      }
+    },
+    "Select_Discovery_Classification": {
+      "runAfter": {
+        "Select_Discovery_Derived_Context": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Select_Discovery_Derived_Context')",
+        "select": {
+          "sourceScope": "@item()?['sourceScope']",
+          "sourceScopeToken": "@item()?['sourceScopeToken']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "fileNameLower": "@item()?['fileNameLower']",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourcePathLower": "@item()?['sourcePathLower']",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+          "fileExtension": "@item()?['fileExtension']",
+          "fileNameTokens": "@item()?['fileNameTokens']",
+          "sourceRecordKey": "@item()?['sourceRecordKey']",
+          "sourceEventKey": "@item()?['sourceEventKey']",
+          "projectFolderCandidate": "@item()?['projectFolderCandidate']",
+          "projectFolderSourceName": "@item()?['projectFolderSourceName']",
+          "projectDisplayNameCandidate": "@item()?['projectDisplayNameCandidate']",
+          "projectNumberFromFolder": "@item()?['projectNumberFromFolder']",
+          "projectNumberFromFile": "@item()?['projectNumberFromFile']",
+          "derivedProjectNumber": "@item()?['derivedProjectNumber']",
+          "procurementState": "@item()?['procurementState']",
+          "transactionFolderCandidate": "@item()?['transactionFolderCandidate']",
+          "requisitionNumberRawFromFile": "@item()?['requisitionNumberRawFromFile']",
+          "fileType": "@item()?['fileType']",
+          "functionalArea": "@item()?['functionalArea']",
+          "transactionPOCandidate": "@if(or(startsWith(item()?['transactionFolderCandidate'],'po '),startsWith(item()?['transactionFolderCandidate'],'po4')),first(split(item()?['transactionFolderCandidate'],' ')),'')",
+          "transactionPRContextPresent": "@or(startsWith(item()?['transactionFolderCandidate'],'pr '),contains(item()?['transactionFolderCandidate'],' pr '),contains(item()?['transactionFolderCandidate'],'- pr '),contains(item()?['transactionFolderCandidate'],'-pr '))",
+          "transactionPRCandidate": "@if(or(startsWith(item()?['transactionFolderCandidate'],'pr '),contains(item()?['transactionFolderCandidate'],' pr '),contains(item()?['transactionFolderCandidate'],'- pr '),contains(item()?['transactionFolderCandidate'],'-pr ')),if(contains(item()?['transactionFolderCandidate'],'pr '),trim(first(split(last(split(item()?['transactionFolderCandidate'],'pr ')),' - '))),item()?['transactionFolderCandidate']),'')",
+          "documentFamily": "@if(or(contains(item()?['fileNameLower'],'purchase order'),contains(item()?['fileNameLower'],'po request'),contains(item()?['fileNameLower'],' - po - '),contains(item()?['fileNameLower'],'-po-'),startsWith(item()?['fileNameLower'],'po4'),startsWith(item()?['fileNameLower'],'po ')),'PURCHASE_ORDER',if(or(contains(item()?['fileNameLower'],'purchase requisition'),contains(item()?['fileNameLower'],'prq'),contains(item()?['fileNameLower'],'pr form'),contains(item()?['fileNameLower'],' - pr - '),contains(item()?['fileNameLower'],'-pr-'),contains(item()?['fileNameLower'],' pr for '),contains(item()?['fileNameLower'],'new pr form'),startsWith(item()?['fileNameLower'],'pr ')),'PURCHASE_REQUISITION',if(or(contains(item()?['fileNameLower'],'quotation'),contains(item()?['fileNameLower'],'quote'),contains(item()?['fileNameLower'],'rfq'),contains(item()?['fileNameLower'],' qt0'),contains(item()?['fileNameLower'],' qt2'),startsWith(item()?['fileNameLower'],'qt0'),startsWith(item()?['fileNameLower'],'qt2'),startsWith(item()?['fileNameLower'],'q-')),'QUOTE_RFQ',if(or(contains(item()?['fileNameLower'],'bill of material'),contains(item()?['fileNameLower'],'material take off'),contains(item()?['fileNameLower'],'material take-off'),contains(item()?['fileNameTokens'],' bom '),contains(item()?['fileNameTokens'],' mto '),contains(item()?['sourcePathLower'],'/boms/')),'BOM_MTO',if(or(contains(item()?['fileNameLower'],'technical bid evaluation'),contains(item()?['fileNameTokens'],' tbe ')),'TBE',if(or(contains(item()?['fileNameLower'],'transmittal'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'TRANSMITTAL',if(or(contains(item()?['fileNameLower'],'clarification'),contains(item()?['fileNameLower'],'exceptions'),contains(item()?['fileNameLower'],'pre&post bid'),contains(item()?['fileNameLower'],'prepost bid'),contains(item()?['fileNameTokens'],' rfi '),contains(item()?['fileNameTokens'],' tq ')),'CLARIFICATION_RFI_TQ',if(or(contains(item()?['fileNameLower'],'commercial bid form'),contains(item()?['fileNameLower'],'proposal approval'),contains(item()?['fileNameLower'],'proposal'),contains(item()?['fileNameLower'],'tender'),contains(item()?['fileNameLower'],' bid ')),'BID_PROPOSAL',if(or(contains(item()?['fileNameLower'],'comparison'),contains(item()?['fileNameLower'],'comparrison'),contains(item()?['fileNameLower'],'evaluation')),'COMPARISON_EVALUATION',if(or(contains(item()?['fileNameLower'],'procurement status'),contains(item()?['fileNameLower'],'vendor progress'),contains(item()?['fileNameLower'],'expediting')),'PROCUREMENT_STATUS_PROGRESS',if(or(contains(item()?['fileNameLower'],'work order'),contains(item()?['fileNameTokens'],' wo ')),'WORK_ORDER',if(or(contains(item()?['fileNameLower'],'service report'),contains(item()?['fileNameLower'],'field service report'),contains(item()?['fileNameTokens'],' fsr ')),'SERVICE_REPORT',if(or(contains(item()?['fileNameLower'],'service request'),contains(item()?['fileNameLower'],'callout'),contains(item()?['fileNameLower'],'call out'),contains(item()?['fileNameLower'],'site support'),contains(item()?['fileNameLower'],'onsite support')),'SERVICE_REQUEST_CALLOUT',if(or(contains(item()?['fileNameLower'],'factory acceptance test'),contains(item()?['fileNameLower'],'site acceptance test'),contains(item()?['fileNameLower'],'test procedure'),contains(item()?['fileNameLower'],'test protocol'),contains(item()?['fileNameTokens'],' fat '),contains(item()?['fileNameTokens'],' sat '),contains(item()?['sourcePathLower'],'/fat procedures/')),'TEST_FAT_SAT',if(or(contains(item()?['fileNameLower'],'datasheet'),contains(item()?['fileNameLower'],'data sheet'),contains(item()?['sourcePathLower'],'/equipment datasheets/')),'DATASHEET',if(or(contains(item()?['fileNameLower'],'manual'),contains(item()?['fileNameTokens'],' iom '),contains(item()?['sourcePathLower'],'/ioms/')),'MANUAL_IOM',if(or(contains(item()?['fileNameLower'],'submittal'),contains(item()?['fileNameTokens'],' sdrl '),contains(item()?['fileNameTokens'],' sddr ')),'SDRL_SDDR_SUBMITTAL',if(or(contains(item()?['fileNameLower'],'drawing'),contains(item()?['fileNameLower'],'layout'),contains(item()?['fileNameTokens'],' dwg ')),'DRAWING',if(or(contains(item()?['fileNameLower'],'change order'),contains(item()?['fileNameLower'],'change request'),contains(item()?['fileNameLower'],'variation')),'CHANGE_ORDER',if(or(contains(item()?['fileNameLower'],'packing slip'),contains(item()?['fileNameLower'],'delivery note'),contains(item()?['fileNameLower'],'bill of lading'),contains(item()?['fileNameLower'],'receiving'),contains(item()?['fileNameLower'],'shipment'),contains(item()?['fileNameLower'],'shipping')),'LOGISTICS_RECEIVING',if(contains(item()?['fileNameLower'],'invoice'),'INVOICE',if(or(contains(item()?['fileNameLower'],'schedule'),contains(item()?['fileNameLower'],'manpower')),'SCHEDULE_MANPOWER',if(or(contains(item()?['fileNameLower'],'certificate'),contains(item()?['fileNameLower'],'certification'),contains(item()?['fileNameLower'],'compliance')),'CERTIFICATE_COMPLIANCE',if(and(equals(item()?['fileType'],'IMAGE'),contains(item()?['sourcePathLower'],'/photos/')),'PHOTO_IMAGE','OTHER'))))))))))))))))))))))))",
+          "classificationReason": "@if(or(contains(item()?['fileNameLower'],'purchase order'),contains(item()?['fileNameLower'],'po request'),contains(item()?['fileNameLower'],' - po - '),contains(item()?['fileNameLower'],'-po-'),startsWith(item()?['fileNameLower'],'po4'),startsWith(item()?['fileNameLower'],'po ')),'Matched purchase-order naming pattern',if(or(contains(item()?['fileNameLower'],'purchase requisition'),contains(item()?['fileNameLower'],'prq'),contains(item()?['fileNameLower'],'pr form'),contains(item()?['fileNameLower'],' - pr - '),contains(item()?['fileNameLower'],'-pr-'),contains(item()?['fileNameLower'],' pr for '),contains(item()?['fileNameLower'],'new pr form'),startsWith(item()?['fileNameLower'],'pr ')),'Matched purchase-requisition naming pattern',if(or(contains(item()?['fileNameLower'],'quotation'),contains(item()?['fileNameLower'],'quote'),contains(item()?['fileNameLower'],'rfq'),contains(item()?['fileNameLower'],' qt0'),contains(item()?['fileNameLower'],' qt2'),startsWith(item()?['fileNameLower'],'qt0'),startsWith(item()?['fileNameLower'],'qt2'),startsWith(item()?['fileNameLower'],'q-')),'Matched quote/RFQ naming pattern',if(or(contains(item()?['fileNameLower'],'bill of material'),contains(item()?['fileNameLower'],'material take off'),contains(item()?['fileNameLower'],'material take-off'),contains(item()?['fileNameTokens'],' bom '),contains(item()?['fileNameTokens'],' mto '),contains(item()?['sourcePathLower'],'/boms/')),'Matched BOM/MTO/material-take-off context',if(or(contains(item()?['fileNameLower'],'technical bid evaluation'),contains(item()?['fileNameTokens'],' tbe ')),'Matched technical bid evaluation',if(or(contains(item()?['fileNameLower'],'transmittal'),contains(item()?['sourcePathLower'],'/transmittals/'),contains(item()?['sourcePathLower'],'/transmittal/')),'Matched transmittal filename/folder',if(or(contains(item()?['fileNameLower'],'clarification'),contains(item()?['fileNameLower'],'exceptions'),contains(item()?['fileNameLower'],'pre&post bid'),contains(item()?['fileNameLower'],'prepost bid'),contains(item()?['fileNameTokens'],' rfi '),contains(item()?['fileNameTokens'],' tq ')),'Matched clarification/RFI/TQ/exception record',if(or(contains(item()?['fileNameLower'],'commercial bid form'),contains(item()?['fileNameLower'],'proposal approval'),contains(item()?['fileNameLower'],'proposal'),contains(item()?['fileNameLower'],'tender'),contains(item()?['fileNameLower'],' bid ')),'Matched bid/proposal/commercial submission',if(or(contains(item()?['fileNameLower'],'comparison'),contains(item()?['fileNameLower'],'comparrison'),contains(item()?['fileNameLower'],'evaluation')),'Matched comparison/evaluation record',if(or(contains(item()?['fileNameLower'],'procurement status'),contains(item()?['fileNameLower'],'vendor progress'),contains(item()?['fileNameLower'],'expediting')),'Matched procurement-status/vendor-progress record',if(or(contains(item()?['fileNameLower'],'work order'),contains(item()?['fileNameTokens'],' wo ')),'Matched work-order naming pattern',if(or(contains(item()?['fileNameLower'],'service report'),contains(item()?['fileNameLower'],'field service report'),contains(item()?['fileNameTokens'],' fsr ')),'Matched service-report record',if(or(contains(item()?['fileNameLower'],'service request'),contains(item()?['fileNameLower'],'callout'),contains(item()?['fileNameLower'],'call out'),contains(item()?['fileNameLower'],'site support'),contains(item()?['fileNameLower'],'onsite support')),'Matched service request/callout/site-support record',if(or(contains(item()?['fileNameLower'],'factory acceptance test'),contains(item()?['fileNameLower'],'site acceptance test'),contains(item()?['fileNameLower'],'test procedure'),contains(item()?['fileNameLower'],'test protocol'),contains(item()?['fileNameTokens'],' fat '),contains(item()?['fileNameTokens'],' sat '),contains(item()?['sourcePathLower'],'/fat procedures/')),'Matched FAT/SAT/test record using bounded tokens',if(or(contains(item()?['fileNameLower'],'datasheet'),contains(item()?['fileNameLower'],'data sheet'),contains(item()?['sourcePathLower'],'/equipment datasheets/')),'Matched equipment datasheet',if(or(contains(item()?['fileNameLower'],'manual'),contains(item()?['fileNameTokens'],' iom '),contains(item()?['sourcePathLower'],'/ioms/')),'Matched manual/IOM record',if(or(contains(item()?['fileNameLower'],'submittal'),contains(item()?['fileNameTokens'],' sdrl '),contains(item()?['fileNameTokens'],' sddr ')),'Matched SDRL/SDDR/submittal record',if(or(contains(item()?['fileNameLower'],'drawing'),contains(item()?['fileNameLower'],'layout'),contains(item()?['fileNameTokens'],' dwg ')),'Matched drawing/layout record',if(or(contains(item()?['fileNameLower'],'change order'),contains(item()?['fileNameLower'],'change request'),contains(item()?['fileNameLower'],'variation')),'Matched change/variation record',if(or(contains(item()?['fileNameLower'],'packing slip'),contains(item()?['fileNameLower'],'delivery note'),contains(item()?['fileNameLower'],'bill of lading'),contains(item()?['fileNameLower'],'receiving'),contains(item()?['fileNameLower'],'shipment'),contains(item()?['fileNameLower'],'shipping')),'Matched logistics/receiving record',if(contains(item()?['fileNameLower'],'invoice'),'Matched invoice record',if(or(contains(item()?['fileNameLower'],'schedule'),contains(item()?['fileNameLower'],'manpower')),'Matched schedule/manpower record',if(or(contains(item()?['fileNameLower'],'certificate'),contains(item()?['fileNameLower'],'certification'),contains(item()?['fileNameLower'],'compliance')),'Matched certificate/compliance record',if(and(equals(item()?['fileType'],'IMAGE'),contains(item()?['sourcePathLower'],'/photos/')),'Image located in project Photos context','No verified classifier rule matched'))))))))))))))))))))))))"
+        }
+      }
+    },
+    "Select_Discovery_Records": {
+      "runAfter": {
+        "Select_Discovery_Classification": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Select_Discovery_Classification')",
+        "select": {
+          "sourceScope": "@item()?['sourceScopeToken']",
+          "sourceRecordKey": "@item()?['sourceRecordKey']",
+          "sourceEventKey": "@item()?['sourceEventKey']",
+          "sourceItemId": "@item()?['sourceItemId']",
+          "fileName": "@item()?['fileName']",
+          "sourcePath": "@item()?['sourcePath']",
+          "sourceModified": "@item()?['sourceModified']",
+          "sourceVersion": "@item()?['sourceVersion']",
+          "sourceUniqueId": "@item()?['sourceUniqueId']",
+          "sourceRawLink": "@item()?['sourceRawLink']",
+          "sourceDocumentUrl": "@item()?['sourceDocumentUrl']",
+          "projectFolder": "@item()?['projectFolderSourceName']",
+          "projectNumber": "@item()?['derivedProjectNumber']",
+          "projectName": "@item()?['projectDisplayNameCandidate']",
+          "procurementState": "@item()?['procurementState']",
+          "transactionFolder": "@item()?['transactionFolderCandidate']",
+          "poCandidate": "@item()?['transactionPOCandidate']",
+          "prContextPresent": "@item()?['transactionPRContextPresent']",
+          "prCandidate": "@item()?['transactionPRCandidate']",
+          "requisitionNumberCandidate": "@if(and(startsWith(item()?['requisitionNumberRawFromFile'],item()?['derivedProjectNumber']),contains(item()?['requisitionNumberRawFromFile'],'-'),not(contains(item()?['requisitionNumberRawFromFile'],'&'))),concat('PR ',item()?['requisitionNumberRawFromFile']),if(and(not(empty(item()?['requisitionNumberRawFromFile'])),isInt(item()?['requisitionNumberRawFromFile'])),concat('PR ',item()?['derivedProjectNumber'],'-',item()?['requisitionNumberRawFromFile']),if(and(startsWith(item()?['transactionPRCandidate'],item()?['derivedProjectNumber']),contains(item()?['transactionPRCandidate'],'-'),not(contains(item()?['transactionPRCandidate'],'&'))),concat('PR ',item()?['transactionPRCandidate']),'')))",
+          "fileType": "@item()?['fileType']",
+          "functionalArea": "@item()?['functionalArea']",
+          "documentFamily": "@item()?['documentFamily']",
+          "classificationReason": "@item()?['classificationReason']"
+        }
+      }
+    },
+    "Filter_Repair_Pilot_Records": {
+      "runAfter": {
+        "Select_Discovery_Records": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Select_Discovery_Records')",
+        "where": "@and(equals(item()?['sourceScopeToken'],'SI_PROJECTS_600000'),not(empty(item()?['projectNumber'])),not(empty(item()?['projectFolder'])),not(empty(item()?['sourceRecordKey'])),not(empty(item()?['sourceEventKey'])))"
+      }
+    },
+    "Take_Repair_Pilot_Records": {
+      "runAfter": {
+        "Filter_Repair_Pilot_Records": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@take(body('Filter_Repair_Pilot_Records'),25)"
+    },
+    "For_each_Repair_Pilot_Record": {
+      "runAfter": {
+        "Take_Repair_Pilot_Records": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@outputs('Take_Repair_Pilot_Records')",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      },
+      "actions": {
+        "Find_Pilot_Intake_Event": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "1022edbb-b8e1-4b08-86f2-e974f97bed3c",
+              "$filter": "Title eq '@{['sourceEventKey']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Find_Pilot_Project": {
+          "runAfter": {
+            "Find_Pilot_Intake_Event": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+              "$filter": "ProjectNumber eq '@{['projectNumber']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Create_Pilot_Project_If_Missing": {
+          "runAfter": {
+            "Find_Pilot_Project": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@equals(length(body('Find_Pilot_Project')?['value']),0)",
+          "actions": {
+            "Create_Pilot_Project": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "PostItem"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+                  "item/Title": "@coalesce(['projectName'],['projectFolder'],['projectNumber'])",
+                  "item/ProjectNumber": "@['projectNumber']",
+                  "item/SourceSystem": "Systems Integration Projects",
+                  "item/LastSourceSync": "@utcNow()",
+                  "item/SourceProjectURL": "@concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(['projectFolder']))"
+                },
+                "authentication": "@parameters('')"
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Pilot_Project_Already_Exists": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "NO_WRITE_EXISTING_PROJECT"
+              }
+            }
+          }
+        },
+        "Find_Pilot_Project_Resolved": {
+          "runAfter": {
+            "Create_Pilot_Project_If_Missing": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+              "$filter": "ProjectNumber eq '@{['projectNumber']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Validate_Pilot_Project_Resolved": {
+          "runAfter": {
+            "Find_Pilot_Project_Resolved": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@and(equals(length(body('Find_Pilot_Project_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Project_Resolved')?['value'])?['ProjectNumber'],''),['projectNumber']))",
+          "actions": {
+            "Pilot_Project_Resolved": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "@first(body('Find_Pilot_Project_Resolved')?['value'])?['ID']"
+            }
+          },
+          "else": {
+            "actions": {
+              "Fail_Pilot_Project_Resolution": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('ERP_PROJECT_CREATE_OR_COLLISION_UNRESOLVED')"
+              }
+            }
+          }
+        },
+        "Find_Pilot_Source_Document": {
+          "runAfter": {
+            "Validate_Pilot_Project_Resolved": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "bdaa726f-bbe9-4f38-afba-3adfbc8968de",
+              "$filter": "Title eq '@{['sourceRecordKey']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Create_Pilot_Source_Document_If_Missing": {
+          "runAfter": {
+            "Find_Pilot_Source_Document": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@equals(length(body('Find_Pilot_Source_Document')?['value']),0)",
+          "actions": {
+            "Create_Pilot_Source_Document": {
+              "runAfter": {},
+              "type": "Scope",
+              "actions": {
+                "Build_Create_Pilot_Source_Document_Body": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": {
+                    "listItemCreateInfo": {
+                      "FolderPath": {
+                        "DecodedUrl": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/Lists/ERP Source Documents"
+                      },
+                      "UnderlyingObjectType": 0
+                    },
+                    "formValues": [
+                      {
+                        "FieldName": "Title",
+                        "FieldValue": "@string(['sourceRecordKey'])"
+                      },
+                      {
+                        "FieldName": "SourceEventKey",
+                        "FieldValue": "@string(['sourceEventKey'])"
+                      },
+                      {
+                        "FieldName": "ProjectNumber",
+                        "FieldValue": "@string(['projectNumber'])"
+                      },
+                      {
+                        "FieldName": "DocumentFamily",
+                        "FieldValue": "@string(['documentFamily'])"
+                      },
+                      {
+                        "FieldName": "FunctionArea",
+                        "FieldValue": "@string(['functionalArea'])"
+                      },
+                      {
+                        "FieldName": "ClassificationReason",
+                        "FieldValue": "@string(['classificationReason'])"
+                      },
+                      {
+                        "FieldName": "SourceDocumentURL",
+                        "FieldValue": "@string(['sourceDocumentUrl'])"
+                      },
+                      {
+                        "FieldName": "SourceProjectURL",
+                        "FieldValue": "@string(concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(['projectFolder'])))"
+                      },
+                      {
+                        "FieldName": "SourceSystem",
+                        "FieldValue": "Systems Integration Projects"
+                      },
+                      {
+                        "FieldName": "IngestionMode",
+                        "FieldValue": "RECONCILIATION"
+                      },
+                      {
+                        "FieldName": "SourceItemID",
+                        "FieldValue": "@string(['sourceItemId'])"
+                      },
+                      {
+                        "FieldName": "SourceVersion",
+                        "FieldValue": "@string(['sourceVersion'])"
+                      },
+                      {
+                        "FieldName": "SourceModified",
+                        "FieldValue": "@formatDateTime(convertTimeZone(['sourceModified'],'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                      },
+                      {
+                        "FieldName": "SourcePath",
+                        "FieldValue": "@string(['sourcePath'])"
+                      },
+                      {
+                        "FieldName": "AttentionStatus",
+                        "FieldValue": "NEW"
+                      },
+                      {
+                        "FieldName": "ReviewState",
+                        "FieldValue": "UNRESOLVED"
+                      },
+                      {
+                        "FieldName": "LastSourceSync",
+                        "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                      }
+                    ],
+                    "bNewDocumentUpdate": false
+                  }
+                },
+                "Send_Create_Pilot_Source_Document_Request": {
+                  "runAfter": {
+                    "Build_Create_Pilot_Source_Document_Body": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists(guid'bdaa726f-bbe9-4f38-afba-3adfbc8968de')/AddValidateUpdateItemUsingPath",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@string(coalesce(json(string(outputs('Build_Create_Pilot_Source_Document_Body')))?['inputs'],outputs('Build_Create_Pilot_Source_Document_Body')))"
+                    },
+                    "authentication": "@parameters('')"
+                  }
+                },
+                "Inspect_Create_Pilot_Source_Document_Field_Errors": {
+                  "runAfter": {
+                    "Send_Create_Pilot_Source_Document_Request": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@coalesce(body('Send_Create_Pilot_Source_Document_Request')?['value'],json('[]'))",
+                    "where": "@or(equals(item()?['HasException'],true),not(empty(item()?['ErrorMessage'])))"
+                  }
+                },
+                "Validate_Create_Pilot_Source_Document_Response": {
+                  "runAfter": {
+                    "Inspect_Create_Pilot_Source_Document_Field_Errors": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": "@equals(length(body('Inspect_Create_Pilot_Source_Document_Field_Errors')),0)",
+                  "actions": {
+                    "Create_Pilot_Source_Document_Field_Validation_Passed": {
+                      "runAfter": {},
+                      "type": "Compose",
+                      "inputs": "SHAREPOINT_FIELD_VALIDATION_PASSED"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Create_Pilot_Source_Document_Field_Validation_Failed": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('SHAREPOINT_FIELD_VALIDATION_FAILED')"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Pilot_Source_Document_Already_Exists": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "NO_WRITE_EXISTING_SOURCE_DOCUMENT"
+              }
+            }
+          }
+        },
+        "Find_Pilot_Source_Document_Resolved": {
+          "runAfter": {
+            "Create_Pilot_Source_Document_If_Missing": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "bdaa726f-bbe9-4f38-afba-3adfbc8968de",
+              "$filter": "Title eq '@{['sourceRecordKey']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Validate_Pilot_Source_Document_Resolved": {
+          "runAfter": {
+            "Find_Pilot_Source_Document_Resolved": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@and(equals(length(body('Find_Pilot_Source_Document_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Source_Document_Resolved')?['value'])?['Title'],''),['sourceRecordKey']))",
+          "actions": {
+            "Pilot_Source_Document_Resolved": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "@first(body('Find_Pilot_Source_Document_Resolved')?['value'])?['ID']"
+            }
+          },
+          "else": {
+            "actions": {
+              "Fail_Pilot_Source_Document_Resolution": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('ERP_SOURCE_DOCUMENT_CREATE_OR_COLLISION_UNRESOLVED')"
+              }
+            }
+          }
+        },
+        "Maintain_Pilot_Requisition_If_Unambiguous": {
+          "runAfter": {
+            "Validate_Pilot_Source_Document_Resolved": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@not(empty(['requisitionNumberCandidate']))",
+          "actions": {
+            "Find_Pilot_Requisition": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                  "$filter": "Title eq '@{['requisitionNumberCandidate']}'",
+                  "$top": 1
+                },
+                "authentication": "@parameters('')"
+              }
+            },
+            "Create_Pilot_Requisition_If_Missing": {
+              "runAfter": {
+                "Find_Pilot_Requisition": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(length(body('Find_Pilot_Requisition')?['value']),0)",
+              "actions": {
+                "Create_Pilot_Requisition": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "PostItem"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                      "item/Title": "@['requisitionNumberCandidate']",
+                      "item/Project/Id": "@first(body('Find_Pilot_Project_Resolved')?['value'])?['ID']",
+                      "item/Sourcesystem": "Systems Integration Projects",
+                      "item/SourceDocumentURL": "@['sourceDocumentUrl']",
+                      "item/LastSourceSync": "@utcNow()"
+                    },
+                    "authentication": "@parameters('')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Pilot_Requisition_Already_Exists": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "NO_WRITE_EXISTING_REQUISITION"
+                  }
+                }
+              }
+            },
+            "Find_Pilot_Requisition_Resolved": {
+              "runAfter": {
+                "Create_Pilot_Requisition_If_Missing": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "table": "40736b0b-e410-4578-af1e-a17c9606b196",
+                  "$filter": "Title eq '@{['requisitionNumberCandidate']}'",
+                  "$top": 1
+                },
+                "authentication": "@parameters('')"
+              }
+            },
+            "Validate_Pilot_Requisition_Resolved": {
+              "runAfter": {
+                "Find_Pilot_Requisition_Resolved": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@and(equals(length(body('Find_Pilot_Requisition_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Requisition_Resolved')?['value'])?['Title'],''),['requisitionNumberCandidate']))",
+              "actions": {
+                "Pilot_Requisition_Resolved": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": "@first(body('Find_Pilot_Requisition_Resolved')?['value'])?['ID']"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Fail_Pilot_Requisition_Resolution": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('ERP_REQUISITION_CREATE_OR_COLLISION_UNRESOLVED')"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Pilot_Requisition_Not_Unambiguous": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "NO_WRITE_NO_UNAMBIGUOUS_REQUISITION"
+              }
+            }
+          }
+        },
+        "Create_Pilot_Intake_Event_If_Missing": {
+          "runAfter": {
+            "Maintain_Pilot_Requisition_If_Unambiguous": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@equals(length(body('Find_Pilot_Intake_Event')?['value']),0)",
+          "actions": {
+            "Create_Pilot_Intake_Event": {
+              "runAfter": {},
+              "type": "Scope",
+              "actions": {
+                "Build_Create_Pilot_Intake_Event_Body": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": {
+                    "listItemCreateInfo": {
+                      "FolderPath": {
+                        "DecodedUrl": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/Lists/ERP Intake Log"
+                      },
+                      "UnderlyingObjectType": 0
+                    },
+                    "formValues": [
+                      {
+                        "FieldName": "Title",
+                        "FieldValue": "@string(['sourceEventKey'])"
+                      },
+                      {
+                        "FieldName": "SourceRecordKey",
+                        "FieldValue": "@string(['sourceRecordKey'])"
+                      },
+                      {
+                        "FieldName": "IngestionMode",
+                        "FieldValue": "RECONCILIATION"
+                      },
+                      {
+                        "FieldName": "FirstSeen",
+                        "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                      },
+                      {
+                        "FieldName": "LastSeen",
+                        "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                      },
+                      {
+                        "FieldName": "ProcessStatus",
+                        "FieldValue": "SUCCESS"
+                      },
+                      {
+                        "FieldName": "RetryStatus",
+                        "FieldValue": "NONE"
+                      },
+                      {
+                        "FieldName": "RetryCount",
+                        "FieldValue": "0"
+                      },
+                      {
+                        "FieldName": "ReplayDetected",
+                        "FieldValue": "0"
+                      },
+                      {
+                        "FieldName": "ReplayCount",
+                        "FieldValue": "0"
+                      },
+                      {
+                        "FieldName": "SourceSystem",
+                        "FieldValue": "Systems Integration Projects"
+                      },
+                      {
+                        "FieldName": "SourceItemID",
+                        "FieldValue": "@string(['sourceItemId'])"
+                      },
+                      {
+                        "FieldName": "FileName",
+                        "FieldValue": "@string(['fileName'])"
+                      },
+                      {
+                        "FieldName": "SourceDocumentURL",
+                        "FieldValue": "@string(['sourceDocumentUrl'])"
+                      },
+                      {
+                        "FieldName": "SourceProjectURL",
+                        "FieldValue": "@string(concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/',uriComponent(['projectFolder'])))"
+                      },
+                      {
+                        "FieldName": "ProjectNumer",
+                        "FieldValue": "@string(['projectNumber'])"
+                      },
+                      {
+                        "FieldName": "DocumentFamily",
+                        "FieldValue": "@string(['documentFamily'])"
+                      },
+                      {
+                        "FieldName": "FunctionalArea",
+                        "FieldValue": "@string(['functionalArea'])"
+                      },
+                      {
+                        "FieldName": "SourcePath",
+                        "FieldValue": "@string(['sourcePath'])"
+                      },
+                      {
+                        "FieldName": "LastSourceSync",
+                        "FieldValue": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                      }
+                    ],
+                    "bNewDocumentUpdate": false
+                  }
+                },
+                "Send_Create_Pilot_Intake_Event_Request": {
+                  "runAfter": {
+                    "Build_Create_Pilot_Intake_Event_Body": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists(guid'1022edbb-b8e1-4b08-86f2-e974f97bed3c')/AddValidateUpdateItemUsingPath",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@string(coalesce(json(string(outputs('Build_Create_Pilot_Intake_Event_Body')))?['inputs'],outputs('Build_Create_Pilot_Intake_Event_Body')))"
+                    },
+                    "authentication": "@parameters('')"
+                  }
+                },
+                "Inspect_Create_Pilot_Intake_Event_Field_Errors": {
+                  "runAfter": {
+                    "Send_Create_Pilot_Intake_Event_Request": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@coalesce(body('Send_Create_Pilot_Intake_Event_Request')?['value'],json('[]'))",
+                    "where": "@or(equals(item()?['HasException'],true),not(empty(item()?['ErrorMessage'])))"
+                  }
+                },
+                "Validate_Create_Pilot_Intake_Event_Response": {
+                  "runAfter": {
+                    "Inspect_Create_Pilot_Intake_Event_Field_Errors": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": "@equals(length(body('Inspect_Create_Pilot_Intake_Event_Field_Errors')),0)",
+                  "actions": {
+                    "Create_Pilot_Intake_Event_Field_Validation_Passed": {
+                      "runAfter": {},
+                      "type": "Compose",
+                      "inputs": "SHAREPOINT_FIELD_VALIDATION_PASSED"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Create_Pilot_Intake_Event_Field_Validation_Failed": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('SHAREPOINT_FIELD_VALIDATION_FAILED')"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Pilot_Intake_Event_Already_Exists": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "NO_WRITE_EXISTING_INTAKE_EVENT"
+              }
+            }
+          }
+        },
+        "Find_Pilot_Intake_Event_Resolved": {
+          "runAfter": {
+            "Create_Pilot_Intake_Event_If_Missing": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "table": "1022edbb-b8e1-4b08-86f2-e974f97bed3c",
+              "$filter": "Title eq '@{['sourceEventKey']}'",
+              "$top": 1
+            },
+            "authentication": "@parameters('')"
+          }
+        },
+        "Validate_Pilot_Intake_Event_Resolved": {
+          "runAfter": {
+            "Find_Pilot_Intake_Event_Resolved": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@and(equals(length(body('Find_Pilot_Intake_Event_Resolved')?['value']),1),equals(coalesce(first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['Title'],''),['sourceEventKey']))",
+          "actions": {
+            "Pilot_Intake_Event_Resolved": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "@first(body('Find_Pilot_Intake_Event_Resolved')?['value'])?['ID']"
+            }
+          },
+          "else": {
+            "actions": {
+              "Fail_Pilot_Intake_Event_Resolution": {
+                "runAfter": {},
+                "type": "Compose",
+                "inputs": "@int('ERP_INTAKE_EVENT_CREATE_OR_COLLISION_UNRESOLVED')"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Repair_Pilot_Summary": {
+      "runAfter": {
+        "For_each_Repair_Pilot_Record": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": {
+        "mode": "CREATE_MISSING_ONLY",
+        "sourceScope": "SI_PROJECTS_600000",
+        "configuredLimit": 25,
+        "selectedRecordCount": "@length(outputs('Take_Repair_Pilot_Records'))",
+        "existingRows": "NEVER_UPDATED",
+        "deletes": 0
+      }
+    },
+    "Discovery_Summary": {
+      "runAfter": {
+        "Repair_Pilot_Summary": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": {
+        "candidateFileCount": "@length(outputs('Merge_Source_Files'))",
+        "eligibleFileCount": "@length(body('Filter_Eligible_Source_Files'))",
+        "discoveryRecordCount": "@length(body('Select_Discovery_Records'))",
+        "discoveryMode": "REPAIR_PILOT",
+        "processingMode": "BULK_SELECT",
+        "writeActions": "CREATE_MISSING_ONLY",
+        "sourceReadStatuses": {
+          "Get_SI_Projects_Files": "@actions('Get_SI_Projects_Files').status",
+          "Get_SIA_Bids_SIA_Files": "@actions('Get_SIA_Bids_SIA_Files').status",
+          "Get_SIA_Bids_AMS_Files": "@actions('Get_SIA_Bids_AMS_Files').status"
+        }
+      }
+    }
+  }
+}

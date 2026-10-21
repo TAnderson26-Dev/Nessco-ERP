@@ -87,10 +87,28 @@ class Expression:
             values = [visit(arg) for arg in args]
             if name in ("body", "outputs", "actions", "variables"):
                 return context.get(name, {}).get(values[0])
+            if name == "triggerOutputs":
+                return context["triggerOutputs"]
             if name == "workflow":
                 return {"run": {"name": "this-run"}}
-            if name == "items":
+            if name in ("items", "item"):
                 return context["item"]
+            if name == "toLower":
+                return values[0].lower()
+            if name == "toUpper":
+                return values[0].upper()
+            if name == "replace":
+                return values[0].replace(values[1], values[2])
+            if name == "startsWith":
+                return values[0].startswith(values[1])
+            if name == "endsWith":
+                return values[0].endswith(values[1])
+            if name == "substring":
+                return values[0][values[1]:values[1] + values[2]] if len(values) == 3 else values[0][values[1]:]
+            if name == "trim":
+                return values[0].strip()
+            if name == "greater":
+                return values[0] > values[1]
             if name == "string":
                 if isinstance(values[0], (dict, list)):
                     return json.dumps(values[0], separators=(",", ":"))
@@ -160,6 +178,8 @@ def parse_time(text):
 
 
 NOW = "2026-10-17T07:30:00.0000000Z"
+SI_SITE = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects"
+GUID_TEXT = "480c21a4-d039-4936-8b28-51e08af5a7bc"
 TOKEN = "this-run|2026-10-17T07:00:00.0000000Z"
 
 
@@ -196,7 +216,7 @@ class BackfillTests(unittest.TestCase):
                 (directory / "Flow2_RepairPilot.definition.json").read_text(encoding="utf-8-sig")
             )
             cls.definitions[mode] = definition
-            with zipfile.ZipFile(directory / "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip") as package:
+            with zipfile.ZipFile(directory / "ERP_Reconciliation_SI_Projects_v0.3.2_REPAIR_PILOT.zip") as package:
                 name = next(n for n in package.namelist() if n.endswith("/definition.json"))
                 packaged = json.loads(package.read(name).decode("utf-8-sig"))
                 workflow = packaged.get("properties", {}).get("definition", packaged.get("definition", packaged))
@@ -438,6 +458,69 @@ class BackfillTests(unittest.TestCase):
         event["ProcessStatus"] = "SUCCESS"
         event["SourceRecordKey"] = "wrong-key"
         self.assertFalse(self.evaluate("Validate_Backfill_Existing_Event"))
+
+    def discover(self, file_name, folder, unique=GUID_TEXT, raw=None):
+        record = {
+            "sourceScope": "SI_PROJECTS|600000_PROJECTS|", "sourceScopeToken": "SI_PROJECTS_600000",
+            "sourceItemId": "50873", "fileName": file_name,
+            "sourcePath": "600000 Projects/625003 - BP Kaskida" + folder,
+            "sourceModified": NOW, "sourceVersion": "1.0", "sourceUniqueId": unique,
+            "sourceRawLink": raw if raw is not None else SI_SITE + "/a.pdf",
+        }
+        for name in ("Select_Discovery_Base", "Select_Discovery_Project_Context",
+                     "Select_Discovery_Project_Identity", "Select_Discovery_Derived_Context",
+                     "Select_Discovery_Classification", "Select_Discovery_Records"):
+            context = {**self.context, "item": record}
+            record = {key: Expression(value).evaluate(context) if isinstance(value, str) and value.startswith("@")
+                      else value for key, value in self.actions[name]["inputs"]["select"].items()}
+        return record
+
+    def test_classification_matches_live_intake_cases(self):
+        from tests.classification_cases import CLASSIFICATION_CASES
+        for file_name, folder, family in CLASSIFICATION_CASES:
+            with self.subTest(file_name=file_name):
+                record = self.discover(file_name, folder)
+                self.assertEqual(record["documentFamily"], family)
+                self.assertTrue(record["classificationReason"])
+                if family != "OTHER":
+                    self.assertNotEqual(record["classificationReason"], "No verified classifier rule matched")
+
+    def test_requisition_candidates_match_live_intake(self):
+        from tests.classification_cases import REQUISITION_CASES
+        for file_name, folder_pr, expected in REQUISITION_CASES:
+            with self.subTest(file_name=file_name):
+                folder = "/Procurement/" + ("PR " + folder_pr + "/" if folder_pr else "")
+                self.assertEqual(self.discover(file_name, folder)["requisitionNumberCandidate"], expected)
+
+    def resolve_pilot_link(self, unique=GUID_TEXT, raw=None, metadata=None):
+        self.context["item"] = {"sourceItemId": "50873", "sourceUniqueId": unique,
+                                 "sourceRawLink": raw if raw is not None else SI_SITE + "/a.pdf"}
+        outputs = self.context.setdefault("outputs", {})
+        outputs["Pilot_Source_GUID_Candidate"] = self.evaluate("Pilot_Source_GUID_Candidate", "inputs")
+        lookup = self.evaluate("Resolve_Pilot_Source_File_Identity")
+        self.context.setdefault("body", {})["Read_Pilot_Source_File_Identity"] = (
+            {"UniqueId": metadata} if lookup else None)
+        outputs["Pilot_Source_File_GUID"] = self.evaluate("Pilot_Source_File_GUID", "inputs")
+        return lookup, self.evaluate("Pilot_Source_Document_URL", "inputs")
+
+    def test_source_links_open_file_not_properties(self):
+        expected = SI_SITE + "/_layouts/15/Doc.aspx?sourcedoc=%7B" + GUID_TEXT + "%7D&action=default"
+        self.assertEqual(self.resolve_pilot_link(), (False, expected))
+        self.assertEqual(self.resolve_pilot_link(unique="", raw=SI_SITE + "/a.docx?d=w" + GUID_TEXT.replace("-", "")),
+                         (False, expected))
+        for raw in (SI_SITE + "/600000%20Projects/Forms/DispForm.aspx?ID=50873",
+                    "https://other.invalid/a?d=w" + "a" * 32):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.resolve_pilot_link(unique="", raw=raw, metadata="{" + GUID_TEXT.upper() + "}"),
+                                 (True, expected))
+        for bad in ("", "z" * 32, "00000000-0000-0000-0000-000000000000"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.resolve_pilot_link(unique="", raw="", metadata=bad)
+        read = self.actions["Read_Pilot_Source_File_Identity"]["inputs"]["parameters"]
+        self.assertEqual((read["dataset"], read["parameters/method"]), (SI_SITE, "GET"))
+        self.assertIn("items(@{items('For_each_Repair_Pilot_Record')?['sourceItemId']})/File?$select=UniqueId",
+                      read["parameters/uri"])
+        self.assertNotIn("DispForm", json.dumps(self.definition))
 
 
 if __name__ == "__main__":

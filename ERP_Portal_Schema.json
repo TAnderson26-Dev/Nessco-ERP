@@ -1,0 +1,4527 @@
+{
+  "schemaVersion": "NESSCO-ERP-PORTAL-1",
+  "version": "1.0.2",
+  "site": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+  "identity": "Title is a required unique key. SourceSystem|ExternalKey must be namespaced; agree revision/collision rules before enabling an importer.",
+  "governance": "Candidate destination contracts, not authoritative external mappings. ValidationState and RecordStatus require approved source-specific vocabularies.",
+  "privateLists": [
+    "ERP Employee Directory",
+    "ERP Employee Expenses",
+    "ERP Financial Transactions",
+    "ERP Time Off"
+  ],
+  "lists": [
+    {
+      "title": "ERP Portal Control",
+      "fields": [
+        {
+          "name": "SnapshotKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SnapshotKey\" StaticName=\"SnapshotKey\" DisplayName=\"SnapshotKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PreviousSnapshot",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PreviousSnapshot\" StaticName=\"PreviousSnapshot\" DisplayName=\"PreviousSnapshot\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AsOf",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"AsOf\" StaticName=\"AsOf\" DisplayName=\"AsOf\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "PortalVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PortalVersion\" StaticName=\"PortalVersion\" DisplayName=\"PortalVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "WelcomePageBefore",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"WelcomePageBefore\" StaticName=\"WelcomePageBefore\" DisplayName=\"WelcomePageBefore\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RunOwner",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RunOwner\" StaticName=\"RunOwner\" DisplayName=\"RunOwner\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "StartedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"StartedAt\" StaticName=\"StartedAt\" DisplayName=\"StartedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Portal Metrics",
+      "fields": [
+        {
+          "name": "SnapshotKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SnapshotKey\" StaticName=\"SnapshotKey\" DisplayName=\"SnapshotKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "MetricGroup",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"MetricGroup\" StaticName=\"MetricGroup\" DisplayName=\"MetricGroup\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "MetricLabel",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"MetricLabel\" StaticName=\"MetricLabel\" DisplayName=\"MetricLabel\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "MetricValue",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"MetricValue\" StaticName=\"MetricValue\" DisplayName=\"MetricValue\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "DisplayValue",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DisplayValue\" StaticName=\"DisplayValue\" DisplayName=\"DisplayValue\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Denominator",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Denominator\" StaticName=\"Denominator\" DisplayName=\"Denominator\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Coverage",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Coverage\" StaticName=\"Coverage\" DisplayName=\"Coverage\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "Status",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Status\" StaticName=\"Status\" DisplayName=\"Status\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AsOf",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"AsOf\" StaticName=\"AsOf\" DisplayName=\"AsOf\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Portal Modules",
+      "fields": [
+        {
+          "name": "ModuleKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ModuleKey\" StaticName=\"ModuleKey\" DisplayName=\"ModuleKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Workspace",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Workspace\" StaticName=\"Workspace\" DisplayName=\"Workspace\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ConnectionState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ConnectionState\" StaticName=\"ConnectionState\" DisplayName=\"ConnectionState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Destination",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Destination\" StaticName=\"Destination\" DisplayName=\"Destination\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DestinationUrl",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DestinationUrl\" StaticName=\"DestinationUrl\" DisplayName=\"DestinationUrl\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ContractVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ContractVersion\" StaticName=\"ContractVersion\" DisplayName=\"ContractVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ReadinessGate",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ReadinessGate\" StaticName=\"ReadinessGate\" DisplayName=\"ReadinessGate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Portal Maintenance",
+      "fields": [
+        {
+          "name": "SnapshotKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SnapshotKey\" StaticName=\"SnapshotKey\" DisplayName=\"SnapshotKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ProposedAction",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProposedAction\" StaticName=\"ProposedAction\" DisplayName=\"ProposedAction\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Reason",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Reason\" StaticName=\"Reason\" DisplayName=\"Reason\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "Decision",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Decision\" StaticName=\"Decision\" DisplayName=\"Decision\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExecutionState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExecutionState\" StaticName=\"ExecutionState\" DisplayName=\"ExecutionState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RequestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"RequestedAt\" StaticName=\"RequestedAt\" DisplayName=\"RequestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Portal Audit",
+      "fields": [
+        {
+          "name": "Operation",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Operation\" StaticName=\"Operation\" DisplayName=\"Operation\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RunKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RunKey\" StaticName=\"RunKey\" DisplayName=\"RunKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Outcome",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Outcome\" StaticName=\"Outcome\" DisplayName=\"Outcome\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Detail",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Detail\" StaticName=\"Detail\" DisplayName=\"Detail\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "OccurredAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"OccurredAt\" StaticName=\"OccurredAt\" DisplayName=\"OccurredAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Bids",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "BidNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"BidNumber\" StaticName=\"BidNumber\" DisplayName=\"BidNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "CustomerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"CustomerReference\" StaticName=\"CustomerReference\" DisplayName=\"CustomerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "BidType",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"BidType\" StaticName=\"BidType\" DisplayName=\"BidType\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DueAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"DueAt\" StaticName=\"DueAt\" DisplayName=\"DueAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "Amount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Amount\" StaticName=\"Amount\" DisplayName=\"Amount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Currency",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Currency\" StaticName=\"Currency\" DisplayName=\"Currency\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Invoices",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "InvoiceNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"InvoiceNumber\" StaticName=\"InvoiceNumber\" DisplayName=\"InvoiceNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PoNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoNumber\" StaticName=\"PoNumber\" DisplayName=\"PoNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PartyReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PartyReference\" StaticName=\"PartyReference\" DisplayName=\"PartyReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "InvoiceDirection",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"InvoiceDirection\" StaticName=\"InvoiceDirection\" DisplayName=\"InvoiceDirection\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "InvoiceDate",
+          "kind": "date",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"InvoiceDate\" StaticName=\"InvoiceDate\" DisplayName=\"InvoiceDate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "DueDate",
+          "kind": "date",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"DueDate\" StaticName=\"DueDate\" DisplayName=\"DueDate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "NetAmount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"NetAmount\" StaticName=\"NetAmount\" DisplayName=\"NetAmount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "TaxAmount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"TaxAmount\" StaticName=\"TaxAmount\" DisplayName=\"TaxAmount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "GrossAmount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"GrossAmount\" StaticName=\"GrossAmount\" DisplayName=\"GrossAmount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Currency",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Currency\" StaticName=\"Currency\" DisplayName=\"Currency\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PaymentState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PaymentState\" StaticName=\"PaymentState\" DisplayName=\"PaymentState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Work Orders",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "WorkOrderNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"WorkOrderNumber\" StaticName=\"WorkOrderNumber\" DisplayName=\"WorkOrderNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EquipmentReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"EquipmentReference\" StaticName=\"EquipmentReference\" DisplayName=\"EquipmentReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AssignedTeam",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"AssignedTeam\" StaticName=\"AssignedTeam\" DisplayName=\"AssignedTeam\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PlannedStart",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"PlannedStart\" StaticName=\"PlannedStart\" DisplayName=\"PlannedStart\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "PlannedEnd",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"PlannedEnd\" StaticName=\"PlannedEnd\" DisplayName=\"PlannedEnd\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ActualStart",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ActualStart\" StaticName=\"ActualStart\" DisplayName=\"ActualStart\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ActualEnd",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ActualEnd\" StaticName=\"ActualEnd\" DisplayName=\"ActualEnd\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ExitEvidence",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ExitEvidence\" StaticName=\"ExitEvidence\" DisplayName=\"ExitEvidence\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Shipments",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ShipmentNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ShipmentNumber\" StaticName=\"ShipmentNumber\" DisplayName=\"ShipmentNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PoNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoNumber\" StaticName=\"PoNumber\" DisplayName=\"PoNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Carrier",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Carrier\" StaticName=\"Carrier\" DisplayName=\"Carrier\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "TrackingNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TrackingNumber\" StaticName=\"TrackingNumber\" DisplayName=\"TrackingNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OriginReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OriginReference\" StaticName=\"OriginReference\" DisplayName=\"OriginReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DestinationReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DestinationReference\" StaticName=\"DestinationReference\" DisplayName=\"DestinationReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExpectedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ExpectedAt\" StaticName=\"ExpectedAt\" DisplayName=\"ExpectedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "DispatchedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"DispatchedAt\" StaticName=\"DispatchedAt\" DisplayName=\"DispatchedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "DeliveredAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"DeliveredAt\" StaticName=\"DeliveredAt\" DisplayName=\"DeliveredAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Receipts",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ReceiptNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ReceiptNumber\" StaticName=\"ReceiptNumber\" DisplayName=\"ReceiptNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PoNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoNumber\" StaticName=\"PoNumber\" DisplayName=\"PoNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PoLineKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PoLineKey\" StaticName=\"PoLineKey\" DisplayName=\"PoLineKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ShipmentKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ShipmentKey\" StaticName=\"ShipmentKey\" DisplayName=\"ShipmentKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PartNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PartNumber\" StaticName=\"PartNumber\" DisplayName=\"PartNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Quantity",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Quantity\" StaticName=\"Quantity\" DisplayName=\"Quantity\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "UoM",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"UoM\" StaticName=\"UoM\" DisplayName=\"UoM\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExpectedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ExpectedAt\" StaticName=\"ExpectedAt\" DisplayName=\"ExpectedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ReceivedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ReceivedAt\" StaticName=\"ReceivedAt\" DisplayName=\"ReceivedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ConditionNotes",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ConditionNotes\" StaticName=\"ConditionNotes\" DisplayName=\"ConditionNotes\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Engineering",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DocumentNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DocumentNumber\" StaticName=\"DocumentNumber\" DisplayName=\"DocumentNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Revision",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Revision\" StaticName=\"Revision\" DisplayName=\"Revision\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Discipline",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Discipline\" StaticName=\"Discipline\" DisplayName=\"Discipline\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DocumentType",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DocumentType\" StaticName=\"DocumentType\" DisplayName=\"DocumentType\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ReviewDueAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ReviewDueAt\" StaticName=\"ReviewDueAt\" DisplayName=\"ReviewDueAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Commercial",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ReferenceNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ReferenceNumber\" StaticName=\"ReferenceNumber\" DisplayName=\"ReferenceNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordType",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordType\" StaticName=\"RecordType\" DisplayName=\"RecordType\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "CounterpartyReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"CounterpartyReference\" StaticName=\"CounterpartyReference\" DisplayName=\"CounterpartyReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EffectiveDate",
+          "kind": "date",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"EffectiveDate\" StaticName=\"EffectiveDate\" DisplayName=\"EffectiveDate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "Amount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Amount\" StaticName=\"Amount\" DisplayName=\"Amount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Currency",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Currency\" StaticName=\"Currency\" DisplayName=\"Currency\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Document Register",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DocumentNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DocumentNumber\" StaticName=\"DocumentNumber\" DisplayName=\"DocumentNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Revision",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Revision\" StaticName=\"Revision\" DisplayName=\"Revision\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DocumentFamily",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DocumentFamily\" StaticName=\"DocumentFamily\" DisplayName=\"DocumentFamily\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "FunctionArea",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"FunctionArea\" StaticName=\"FunctionArea\" DisplayName=\"FunctionArea\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceDocumentKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceDocumentKey\" StaticName=\"SourceDocumentKey\" DisplayName=\"SourceDocumentKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ReviewDueAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ReviewDueAt\" StaticName=\"ReviewDueAt\" DisplayName=\"ReviewDueAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Project Tasks",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "TaskNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TaskNumber\" StaticName=\"TaskNumber\" DisplayName=\"TaskNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Stage",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Stage\" StaticName=\"Stage\" DisplayName=\"Stage\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PredecessorKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"PredecessorKey\" StaticName=\"PredecessorKey\" DisplayName=\"PredecessorKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "PlannedStart",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"PlannedStart\" StaticName=\"PlannedStart\" DisplayName=\"PlannedStart\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "PlannedEnd",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"PlannedEnd\" StaticName=\"PlannedEnd\" DisplayName=\"PlannedEnd\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ActualStart",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ActualStart\" StaticName=\"ActualStart\" DisplayName=\"ActualStart\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ActualEnd",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ActualEnd\" StaticName=\"ActualEnd\" DisplayName=\"ActualEnd\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "PercentComplete",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"PercentComplete\" StaticName=\"PercentComplete\" DisplayName=\"PercentComplete\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "ExitCriteria",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ExitCriteria\" StaticName=\"ExitCriteria\" DisplayName=\"ExitCriteria\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "ExitEvidence",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"ExitEvidence\" StaticName=\"ExitEvidence\" DisplayName=\"ExitEvidence\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Project Risks",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RiskNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RiskNumber\" StaticName=\"RiskNumber\" DisplayName=\"RiskNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Category",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Category\" StaticName=\"Category\" DisplayName=\"Category\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Likelihood",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Likelihood\" StaticName=\"Likelihood\" DisplayName=\"Likelihood\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Impact",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Impact\" StaticName=\"Impact\" DisplayName=\"Impact\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Mitigation",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Mitigation\" StaticName=\"Mitigation\" DisplayName=\"Mitigation\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "ReviewAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ReviewAt\" StaticName=\"ReviewAt\" DisplayName=\"ReviewAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Calendar",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EventType",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"EventType\" StaticName=\"EventType\" DisplayName=\"EventType\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "StartsAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"StartsAt\" StaticName=\"StartsAt\" DisplayName=\"StartsAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "EndsAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"EndsAt\" StaticName=\"EndsAt\" DisplayName=\"EndsAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "TimeZoneId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TimeZoneId\" StaticName=\"TimeZoneId\" DisplayName=\"TimeZoneId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LocationReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LocationReference\" StaticName=\"LocationReference\" DisplayName=\"LocationReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RelatedRecordKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RelatedRecordKey\" StaticName=\"RelatedRecordKey\" DisplayName=\"RelatedRecordKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DateConfidence",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DateConfidence\" StaticName=\"DateConfidence\" DisplayName=\"DateConfidence\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Financial Transactions",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "TransactionNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TransactionNumber\" StaticName=\"TransactionNumber\" DisplayName=\"TransactionNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "TransactionType",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TransactionType\" StaticName=\"TransactionType\" DisplayName=\"TransactionType\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AccountingDate",
+          "kind": "date",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"AccountingDate\" StaticName=\"AccountingDate\" DisplayName=\"AccountingDate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "AccountCode",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"AccountCode\" StaticName=\"AccountCode\" DisplayName=\"AccountCode\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Amount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Amount\" StaticName=\"Amount\" DisplayName=\"Amount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Currency",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Currency\" StaticName=\"Currency\" DisplayName=\"Currency\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AuthorityReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"AuthorityReference\" StaticName=\"AuthorityReference\" DisplayName=\"AuthorityReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": true,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Employee Directory",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EmployeeReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"EmployeeReference\" StaticName=\"EmployeeReference\" DisplayName=\"EmployeeReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "DisplayName",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"DisplayName\" StaticName=\"DisplayName\" DisplayName=\"DisplayName\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RoleTitle",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RoleTitle\" StaticName=\"RoleTitle\" DisplayName=\"RoleTitle\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Department",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Department\" StaticName=\"Department\" DisplayName=\"Department\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ManagerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ManagerReference\" StaticName=\"ManagerReference\" DisplayName=\"ManagerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": true,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Employee Expenses",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExpenseNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExpenseNumber\" StaticName=\"ExpenseNumber\" DisplayName=\"ExpenseNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EmployeeReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"EmployeeReference\" StaticName=\"EmployeeReference\" DisplayName=\"EmployeeReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExpenseDate",
+          "kind": "date",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateOnly\" Name=\"ExpenseDate\" StaticName=\"ExpenseDate\" DisplayName=\"ExpenseDate\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "Category",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Category\" StaticName=\"Category\" DisplayName=\"Category\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Amount",
+          "kind": "number4",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Number\" Decimals=\"4\" Name=\"Amount\" StaticName=\"Amount\" DisplayName=\"Amount\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Number"
+        },
+        {
+          "name": "Currency",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Currency\" StaticName=\"Currency\" DisplayName=\"Currency\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": true,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Time Off",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "EmployeeReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"EmployeeReference\" StaticName=\"EmployeeReference\" DisplayName=\"EmployeeReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "StartsAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"StartsAt\" StaticName=\"StartsAt\" DisplayName=\"StartsAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "EndsAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"EndsAt\" StaticName=\"EndsAt\" DisplayName=\"EndsAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ApprovalState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ApprovalState\" StaticName=\"ApprovalState\" DisplayName=\"ApprovalState\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        }
+      ],
+      "private": true,
+      "schemaVersion": "1.0.2"
+    },
+    {
+      "title": "ERP Service Tickets",
+      "fields": [
+        {
+          "name": "ProjectNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ProjectNumber\" StaticName=\"ProjectNumber\" DisplayName=\"ProjectNumber\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "ExternalKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ExternalKey\" StaticName=\"ExternalKey\" DisplayName=\"ExternalKey\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceSystem",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceSystem\" StaticName=\"SourceSystem\" DisplayName=\"SourceSystem\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceUniqueId",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceUniqueId\" StaticName=\"SourceUniqueId\" DisplayName=\"SourceUniqueId\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceVersion",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceVersion\" StaticName=\"SourceVersion\" DisplayName=\"SourceVersion\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourceRowKey",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"SourceRowKey\" StaticName=\"SourceRowKey\" DisplayName=\"SourceRowKey\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "SourcePath",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"SourcePath\" StaticName=\"SourcePath\" DisplayName=\"SourcePath\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        },
+        {
+          "name": "SourceModified",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"SourceModified\" StaticName=\"SourceModified\" DisplayName=\"SourceModified\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "LastIngestedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"LastIngestedAt\" StaticName=\"LastIngestedAt\" DisplayName=\"LastIngestedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "RowHash",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RowHash\" StaticName=\"RowHash\" DisplayName=\"RowHash\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "LastWrittenRun",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"LastWrittenRun\" StaticName=\"LastWrittenRun\" DisplayName=\"LastWrittenRun\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "IsActive",
+          "kind": "bool",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Boolean\" Name=\"IsActive\" StaticName=\"IsActive\" DisplayName=\"IsActive\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Boolean"
+        },
+        {
+          "name": "ValidationState",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"ValidationState\" StaticName=\"ValidationState\" DisplayName=\"ValidationState\" Indexed=\"TRUE\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "RecordStatus",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"RecordStatus\" StaticName=\"RecordStatus\" DisplayName=\"RecordStatus\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OwnerReference",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"OwnerReference\" StaticName=\"OwnerReference\" DisplayName=\"OwnerReference\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "TicketNumber",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"TicketNumber\" StaticName=\"TicketNumber\" DisplayName=\"TicketNumber\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Region",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Region\" StaticName=\"Region\" DisplayName=\"Region\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "Priority",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"Priority\" StaticName=\"Priority\" DisplayName=\"Priority\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "AssignedTeam",
+          "kind": "text",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Text\" MaxLength=\"255\" Name=\"AssignedTeam\" StaticName=\"AssignedTeam\" DisplayName=\"AssignedTeam\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Text"
+        },
+        {
+          "name": "OpenedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"OpenedAt\" StaticName=\"OpenedAt\" DisplayName=\"OpenedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "DueAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"DueAt\" StaticName=\"DueAt\" DisplayName=\"DueAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "ClosedAt",
+          "kind": "datetime",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"DateTime\" Format=\"DateTime\" Name=\"ClosedAt\" StaticName=\"ClosedAt\" DisplayName=\"ClosedAt\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "DateTime"
+        },
+        {
+          "name": "Resolution",
+          "kind": "note",
+          "body": {
+            "parameters": {
+              "SchemaXml": "<Field Type=\"Note\" NumLines=\"4\" RichText=\"FALSE\" UnlimitedLengthInDocumentLibrary=\"FALSE\" Name=\"Resolution\" StaticName=\"Resolution\" DisplayName=\"Resolution\" />",
+              "Options": 24
+            }
+          },
+          "expectedType": "Note"
+        }
+      ],
+      "private": false,
+      "schemaVersion": "1.0.2"
+    }
+  ],
+  "protectedExistingLists": {
+    "ERP Projects": [
+      "6f191c2a-5eef-43cd-af0f-c099bfae468f",
+      "ERP Projects"
+    ],
+    "ERP PO Lines": [
+      "ee7b211a-dfc8-425f-8279-37a442d7625d",
+      "ERP PO Lines"
+    ],
+    "ERP Requisitions": [
+      "40736b0b-e410-4578-af1e-a17c9606b196",
+      "ERP Requisitions"
+    ],
+    "ERP Material Demand Lines": [
+      "eb4a57d3-28d2-488c-afe1-e7e56396577b",
+      "ERP Material Demands Lines"
+    ],
+    "ERP Source Documents": [
+      "bdaa726f-bbe9-4f38-afba-3adfbc8968de",
+      "ERP Source Documents"
+    ],
+    "ERP Import Exceptions": [
+      "753c52cb-00bd-43f6-9a41-4020d9349278",
+      "ERP Import Exceptions"
+    ],
+    "ERP Import Runs": [
+      "8e6f9e52-9953-4090-9170-9187308139f7",
+      "ERP Import Runs"
+    ],
+    "ERP PDF Queue": [
+      "1329447c-e4a5-4404-9b36-49b846b953a0",
+      "ERP PDF Queue"
+    ],
+    "ERP PDF Reviews": [
+      "f4307127-bb96-4bd4-ab8d-267745c27f82",
+      "ERP PDF Reviews"
+    ],
+    "ERP PDF Review Lines": [
+      "361cc9e7-4881-4000-bfe3-1d4aaadef414",
+      "ERP PDF Review Lines"
+    ]
+  }
+}

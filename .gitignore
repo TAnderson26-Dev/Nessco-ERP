@@ -1,2 +1,23 @@
 # Real business files used for parser development; keep out of git.
 samples/
+# Private live exports and generated packages with environment connection references.
+ERPProcurement_*.zip
+ERPProcurementexport_*.zip
+ERP_Procurement_PDF_v*.zip
+ERP_PDF_Results_v*.zip
+Flow_PDF_Procurement.definition.json
+ERP_Site_Inventory_v*.zip
+ERP_Portal_*_v*.zip
+# Uploaded inventories and job exports contain private business records.
+ERP-Inventory-*.zip
+PO Automation export.zip
+# Local editor state and Python bytecode are not review deliverables.
+.vscode/
+__pycache__/
+*.py[cod]
+# Root uploads/build archives can contain business data and connection metadata.
+/*.zip
+/*.xlsx
+/*.pdf
+/AppRegistrationList.csv
+/Notes for changes & additions.txt

@@ -10,7 +10,8 @@ READ_OPERATIONS = {"GetItems", "GetItem", "GetFileItems", "GetFileItem", "GetFil
                    "ListFolder", "ListRootFolder", "GetTables", "GetTable"}
 ERP_SITE_ID = "d1f286d1-90a5-4906-9760-756acc4eb537"
 DEFINITIONS = ["Flow2_RepairPilot.definition.json", "Flow2_Discovery.definition.json",
-               "Flow3_ProcurementImport.definition.json"]
+               "Flow3_ProcurementImport.definition.json",
+               "Flow_PDF_Procurement.definition.json", "Flow_PDF_Results.definition.json"]
 MUTATING_FILE_OPERATIONS = {"DeleteFile", "MoveFile", "MoveFileAsync", "CopyFile",
                             "UpdateFile", "PatchFileItem", "CreateFile", "DeleteItem"}
 
@@ -124,8 +125,24 @@ class SourceProtectionTests(unittest.TestCase):
                     with self.subTest(definition=file_name, action=name):
                         self.assertEqual(site.rstrip("/"), ERP_SITE,
                                          f"{operation} writes outside Houston Operations ERP")
-                self.assertNotIn(operation, MUTATING_FILE_OPERATIONS,
-                                 f"{file_name}:{name} uses a file-mutating operation")
+                if file_name == "Flow_PDF_Procurement.definition.json" and operation in {
+                        "CreateFile", "UpdateFile"}:
+                    self.assertEqual(site.rstrip("/"), ERP_SITE)
+                    self.assertEqual(parameters["body"],
+                                     "@base64ToBinary(body('PDF_Read_Source_Content')?['$content'])")
+                    if operation == "CreateFile":
+                        self.assertEqual(name, "PDF_Create_Input")
+                        self.assertEqual(parameters["name"], "input.pdf")
+                        self.assertEqual(parameters["folderPath"],
+                            "@replace(concat('/sites/HoustonOperationsERP/ERP Staging/"
+                            "PO Automation/Jobs/',outputs('PDF_Job_Id')),"
+                            "'/sites/HoustonOperationsERP','')")
+                    else:
+                        self.assertEqual(name, "PDF_Update_Input")
+                        self.assertEqual(parameters["id"], "@body('PDF_Read_Input_Metadata')?['Id']")
+                else:
+                    self.assertNotIn(operation, MUTATING_FILE_OPERATIONS,
+                                     f"{file_name}:{name} uses a file-mutating operation")
         self.assertGreater(checked, 0, "no SharePoint actions were checked")
 
 

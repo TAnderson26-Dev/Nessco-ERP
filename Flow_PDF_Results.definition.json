@@ -1,0 +1,723 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$authentication": {
+      "defaultValue": {},
+      "type": "SecureObject"
+    },
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+  "triggers": {
+    "Recurrence": {
+      "type": "Recurrence",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "runs": 1
+        }
+      },
+      "recurrence": {
+        "frequency": "Minute",
+        "interval": 60
+      }
+    }
+  },
+  "actions": {
+    "Initialize_Worker_Failures": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "WorkerFailures",
+            "value": [],
+            "type": "array"
+          }
+        ]
+      },
+      "runAfter": {}
+    },
+    "List_Queued_Jobs": {
+      "runAfter": {
+        "Initialize_Worker_Failures": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Queue')/items?$filter=JobState eq 'Queued'&$orderby=Id asc&$top=3",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('$authentication')"
+      }
+    },
+    "Import_Jobs": {
+      "runAfter": {
+        "List_Queued_Jobs": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@body('List_Queued_Jobs')?['value']",
+      "actions": {
+        "Find_Result_File": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "GET",
+              "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{items('Import_Jobs')?['JobFolder']}')/Files?$select=Name,Length&$filter=Name eq 'result.json'",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              }
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Result_Available": {
+          "runAfter": {
+            "Find_Result_File": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": "@not(empty(body('Find_Result_File')?['value']))",
+          "actions": {
+            "Check_Result_Size": {
+              "runAfter": {},
+              "type": "If",
+              "expression": "@lessOrEquals(int(first(body('Find_Result_File')?['value'])?['Length']),1048576)",
+              "actions": {},
+              "else": {
+                "actions": {
+                  "Result_Too_Large": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('ERP PDF STOP: Result exceeds 1 MB limit.')"
+                  }
+                }
+              }
+            },
+            "Read_Result": {
+              "runAfter": {
+                "Check_Result_Size": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetFileContentByPath"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                  "path": "@replace(concat(items('Import_Jobs')?['JobFolder'],'/result.json'),'/sites/HoustonOperationsERP','')",
+                  "inferContentType": false
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Parse_Result": {
+              "type": "ParseJson",
+              "runAfter": {
+                "Read_Result": [
+                  "Succeeded"
+                ]
+              },
+              "inputs": {
+                "content": "@json(base64ToString(body('Read_Result')?['$content']))",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schemaVersion",
+                    "jobId",
+                    "outcome",
+                    "message"
+                  ],
+                  "properties": {
+                    "schemaVersion": {
+                      "type": "string",
+                      "enum": [
+                        "ERP-PO-AUTOMATION-1"
+                      ]
+                    },
+                    "jobId": {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "NEEDS_REVIEW",
+                        "WORKER_FAILED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "projectNumber": {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "sourcePath": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "sourceModified": {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "minLength": 64,
+                      "maxLength": 64
+                    },
+                    "route": {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "metadataJson": {
+                      "type": "string",
+                      "maxLength": 50000
+                    },
+                    "publishable": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "evidenceJson",
+                          "description",
+                          "itemNumber",
+                          "partNumber",
+                          "qty",
+                          "unitPrice",
+                          "lineTotal",
+                          "uom"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "maxLength": 255
+                          },
+                          "evidenceJson": {
+                            "type": "string",
+                            "maxLength": 50000
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 50000
+                          },
+                          "itemNumber": {
+                            "type": "string",
+                            "maxLength": 255
+                          },
+                          "partNumber": {
+                            "type": "string",
+                            "maxLength": 255
+                          },
+                          "qty": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255
+                          },
+                          "unitPrice": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255
+                          },
+                          "lineTotal": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255
+                          },
+                          "uom": {
+                            "type": "string",
+                            "maxLength": 255
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "outcome": {
+                          "enum": [
+                            "WORKER_FAILED"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "outcome": {
+                          "enum": [
+                            "NEEDS_REVIEW"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "publishable",
+                        "projectNumber",
+                        "sourcePath",
+                        "sourceModified",
+                        "sha256",
+                        "metadataJson",
+                        "route",
+                        "lines"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "Check_Job_Identity": {
+              "runAfter": {
+                "Parse_Result": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(body('Parse_Result')?['jobId'],items('Import_Jobs')?['Title'])",
+              "actions": {},
+              "else": {
+                "actions": {
+                  "Job_Identity_Error": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('ERP PDF STOP: Result job identity mismatch.')"
+                  }
+                }
+              }
+            },
+            "Worker_Failed": {
+              "runAfter": {
+                "Check_Job_Identity": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(body('Parse_Result')?['outcome'],'WORKER_FAILED')",
+              "actions": {
+                "Record_Worker_Failure": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Queue')/items(@{items('Import_Jobs')?['Id']})",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "IF-MATCH": "*",
+                        "X-HTTP-Method": "MERGE"
+                      },
+                      "parameters/body": {
+                        "JobState": "WorkerFailed",
+                        "ResultMessage": "@body('Parse_Result')?['message']"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Append_Worker_Failure": {
+                  "type": "AppendToArrayVariable",
+                  "inputs": {
+                    "name": "WorkerFailures",
+                    "value": "@items('Import_Jobs')?['Title']"
+                  },
+                  "runAfter": {
+                    "Record_Worker_Failure": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Check_Result_Binding": {
+                    "runAfter": {},
+                    "type": "If",
+                    "expression": "@and(equals(body('Parse_Result')?['publishable'],false),equals(body('Parse_Result')?['projectNumber'],items('Import_Jobs')?['ProjectNumber']),equals(body('Parse_Result')?['sourcePath'],items('Import_Jobs')?['SourcePath']),equals(body('Parse_Result')?['sourceModified'],items('Import_Jobs')?['SourceModified']),equals(length(body('Parse_Result')?['sha256']),64),equals(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(body('Parse_Result')?['sha256'],'0',''),'1',''),'2',''),'3',''),'4',''),'5',''),'6',''),'7',''),'8',''),'9',''),'a',''),'b',''),'c',''),'d',''),'e',''),'f',''),''),lessOrEquals(length(body('Parse_Result')?['metadataJson']),50000),lessOrEquals(length(body('Parse_Result')?['lines']),200))",
+                    "actions": {},
+                    "else": {
+                      "actions": {
+                        "Result_Binding_Error": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@int('ERP PDF STOP: Result does not match the queued source version.')"
+                        }
+                      }
+                    }
+                  },
+                  "Select_Result_Line_Keys": {
+                    "runAfter": {
+                      "Check_Result_Binding": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "Select",
+                    "inputs": {
+                      "from": "@body('Parse_Result')?['lines']",
+                      "select": "@item()?['key']"
+                    }
+                  },
+                  "Check_Unique_Line_Keys": {
+                    "runAfter": {
+                      "Select_Result_Line_Keys": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "If",
+                    "expression": "@equals(length(body('Select_Result_Line_Keys')),length(union(body('Select_Result_Line_Keys'),body('Select_Result_Line_Keys'))))",
+                    "actions": {},
+                    "else": {
+                      "actions": {
+                        "Duplicate_Line_Key": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@int('ERP PDF STOP: Result contains duplicate line identities.')"
+                        }
+                      }
+                    }
+                  },
+                  "Find_Review": {
+                    "runAfter": {
+                      "Check_Unique_Line_Keys": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "OpenApiConnection",
+                    "inputs": {
+                      "host": {
+                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                        "connectionName": "shared_sharepointonline",
+                        "operationId": "HttpRequest"
+                      },
+                      "parameters": {
+                        "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                        "parameters/method": "GET",
+                        "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Reviews')/items?$select=Id,Title&$filter=Title eq '@{items('Import_Jobs')?['Title']}'&$top=2",
+                        "parameters/headers": {
+                          "Accept": "application/json;odata=nometadata",
+                          "Content-Type": "application/json;odata=nometadata"
+                        }
+                      },
+                      "authentication": "@parameters('$authentication')"
+                    }
+                  },
+                  "Create_Review_If_Missing": {
+                    "runAfter": {
+                      "Find_Review": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "If",
+                    "expression": "@empty(body('Find_Review')?['value'])",
+                    "actions": {
+                      "Create_Review": {
+                        "runAfter": {},
+                        "type": "OpenApiConnection",
+                        "inputs": {
+                          "host": {
+                            "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                            "connectionName": "shared_sharepointonline",
+                            "operationId": "HttpRequest"
+                          },
+                          "parameters": {
+                            "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                            "parameters/method": "POST",
+                            "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Reviews')/items",
+                            "parameters/headers": {
+                              "Accept": "application/json;odata=nometadata",
+                              "Content-Type": "application/json;odata=nometadata"
+                            },
+                            "parameters/body": {
+                              "Title": "@items('Import_Jobs')?['Title']",
+                              "JobKey": "@items('Import_Jobs')?['Title']",
+                              "ProjectNumber": "@items('Import_Jobs')?['ProjectNumber']",
+                              "SourceName": "@items('Import_Jobs')?['SourceName']",
+                              "SourcePath": "@items('Import_Jobs')?['SourcePath']",
+                              "SourceModified": "@items('Import_Jobs')?['SourceModified']",
+                              "_x0053_ha256": "@body('Parse_Result')?['sha256']",
+                              "Route": "@body('Parse_Result')?['route']",
+                              "ReviewState": "NEEDS_REVIEW",
+                              "EvidenceJson": "@body('Parse_Result')?['metadataJson']"
+                            }
+                          },
+                          "authentication": "@parameters('$authentication')"
+                        }
+                      }
+                    },
+                    "else": {
+                      "actions": {}
+                    }
+                  },
+                  "Read_Existing_Lines": {
+                    "runAfter": {
+                      "Create_Review_If_Missing": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "OpenApiConnection",
+                    "inputs": {
+                      "host": {
+                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                        "connectionName": "shared_sharepointonline",
+                        "operationId": "HttpRequest"
+                      },
+                      "parameters": {
+                        "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                        "parameters/method": "GET",
+                        "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Review Lines')/items?$select=Title&$filter=JobKey eq '@{items('Import_Jobs')?['Title']}'&$top=201",
+                        "parameters/headers": {
+                          "Accept": "application/json;odata=nometadata",
+                          "Content-Type": "application/json;odata=nometadata"
+                        }
+                      },
+                      "authentication": "@parameters('$authentication')"
+                    }
+                  },
+                  "Check_Line_Page": {
+                    "runAfter": {
+                      "Read_Existing_Lines": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "If",
+                    "expression": "@and(lessOrEquals(length(body('Read_Existing_Lines')?['value']),200),empty(body('Read_Existing_Lines')?['odata.nextLink']),empty(body('Read_Existing_Lines')?['@odata.nextLink']))",
+                    "actions": {},
+                    "else": {
+                      "actions": {
+                        "Line_Page_Error": {
+                          "runAfter": {},
+                          "type": "Compose",
+                          "inputs": "@int('ERP PDF STOP: Unexpected review-line pagination; refusing incomplete comparison.')"
+                        }
+                      }
+                    }
+                  },
+                  "Existing_Line_Keys": {
+                    "runAfter": {
+                      "Check_Line_Page": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "Select",
+                    "inputs": {
+                      "from": "@body('Read_Existing_Lines')?['value']",
+                      "select": "@item()?['Title']"
+                    }
+                  },
+                  "Import_Lines": {
+                    "runAfter": {
+                      "Existing_Line_Keys": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "Foreach",
+                    "foreach": "@body('Parse_Result')?['lines']",
+                    "actions": {
+                      "Check_Line_Key": {
+                        "runAfter": {},
+                        "type": "If",
+                        "expression": "@startsWith(items('Import_Lines')?['key'],concat(items('Import_Jobs')?['Title'],'|p='))",
+                        "actions": {},
+                        "else": {
+                          "actions": {
+                            "Line_Identity_Error": {
+                              "runAfter": {},
+                              "type": "Compose",
+                              "inputs": "@int('ERP PDF STOP: Line identity does not match the queued PDF.')"
+                            }
+                          }
+                        }
+                      },
+                      "Line_Missing": {
+                        "runAfter": {
+                          "Check_Line_Key": [
+                            "Succeeded"
+                          ]
+                        },
+                        "type": "If",
+                        "expression": "@not(contains(body('Existing_Line_Keys'),items('Import_Lines')?['key']))",
+                        "actions": {
+                          "Create_Review_Line": {
+                            "runAfter": {},
+                            "type": "OpenApiConnection",
+                            "inputs": {
+                              "host": {
+                                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                "connectionName": "shared_sharepointonline",
+                                "operationId": "HttpRequest"
+                              },
+                              "parameters": {
+                                "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                                "parameters/method": "POST",
+                                "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Review Lines')/items",
+                                "parameters/headers": {
+                                  "Accept": "application/json;odata=nometadata",
+                                  "Content-Type": "application/json;odata=nometadata"
+                                },
+                                "parameters/body": {
+                                  "Title": "@items('Import_Lines')?['key']",
+                                  "JobKey": "@items('Import_Jobs')?['Title']",
+                                  "ProjectNumber": "@items('Import_Jobs')?['ProjectNumber']",
+                                  "ReviewState": "NEEDS_REVIEW",
+                                  "ItemNumber": "@items('Import_Lines')?['itemNumber']",
+                                  "ItemDescription": "@items('Import_Lines')?['description']",
+                                  "PartNumber": "@items('Import_Lines')?['partNumber']",
+                                  "Qty": "@items('Import_Lines')?['qty']",
+                                  "UnitPrice": "@items('Import_Lines')?['unitPrice']",
+                                  "LineTotal": "@items('Import_Lines')?['lineTotal']",
+                                  "UoM": "@items('Import_Lines')?['uom']",
+                                  "EvidenceJson": "@items('Import_Lines')?['evidenceJson']"
+                                }
+                              },
+                              "authentication": "@parameters('$authentication')"
+                            }
+                          }
+                        },
+                        "else": {
+                          "actions": {}
+                        }
+                      }
+                    },
+                    "runtimeConfiguration": {
+                      "concurrency": {
+                        "repetitions": 1
+                      }
+                    }
+                  },
+                  "Mark_Imported": {
+                    "runAfter": {
+                      "Import_Lines": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "OpenApiConnection",
+                    "inputs": {
+                      "host": {
+                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                        "connectionName": "shared_sharepointonline",
+                        "operationId": "HttpRequest"
+                      },
+                      "parameters": {
+                        "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                        "parameters/method": "POST",
+                        "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Queue')/items(@{items('Import_Jobs')?['Id']})",
+                        "parameters/headers": {
+                          "Accept": "application/json;odata=nometadata",
+                          "Content-Type": "application/json;odata=nometadata",
+                          "IF-MATCH": "*",
+                          "X-HTTP-Method": "MERGE"
+                        },
+                        "parameters/body": {
+                          "JobState": "Imported",
+                          "ResultMessage": "Review evidence imported. Not financial approval."
+                        }
+                      },
+                      "authentication": "@parameters('$authentication')"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Check_Worker_Heartbeat": {
+                "runAfter": {},
+                "type": "If",
+                "expression": "@less(ticks(items('Import_Jobs')?['Modified']),ticks(addHours(utcNow(),-24)))",
+                "actions": {
+                  "Worker_Overdue": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('ERP PDF STOP: Queued PDF has no result after 24 hours. Check workstation/OneDrive.')"
+                  }
+                },
+                "else": {
+                  "actions": {}
+                }
+              }
+            }
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Surface_Worker_Failures": {
+      "runAfter": {
+        "Import_Jobs": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@not(empty(variables('WorkerFailures')))",
+      "actions": {
+        "Fail_Worker_Run": {
+          "type": "Terminate",
+          "runAfter": {},
+          "inputs": {
+            "runStatus": "Failed",
+            "runError": {
+              "code": "WORKER_FAILED",
+              "message": "@concat('See ERP PDF Queue WorkerFailed jobs: ',join(variables('WorkerFailures'),', '))"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    }
+  }
+}

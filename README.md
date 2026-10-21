@@ -50,7 +50,1198 @@ The user's access to HOU ERP does not imply access to HOU OPS, employee data,
 financial systems, or regional mailboxes. Confirm permissions for every
 proposed source and destination before implementation.
 
+## Current operational snapshot - October 21, 2026
+
+This snapshot, the October 21 resume instructions and latest work-log entries
+take precedence over historical handoffs and build/deployment instructions.
+Prepared builds, successful imports and accepted live behavior are different milestones.
+Reviewed against the available conversation/checkpoint history and repository
+on October 21. Counts below are dated observations, not a new live-site query.
+Later October 20 facelift observations recorded in this README are retained;
+the accessible main-chat transcript does not include that separate conversation,
+so its final restoration/import outcome must not be inferred.
+
+| Component | Latest prepared build | Confirmed state / next gate |
+|---|---|---|
+| Live Intake | v1.0.8 | Live run passed; saved link opened the actual source file. Existing successful historical events are not repaired automatically. |
+| Reconciliation | R15 v0.3.2 | A controlled live run advanced checkpoint 989 -> 1039 and released its owner. This is not broad-use acceptance. **Keep OFF** pending lock-overlap hardening and measured shared request use. |
+| Procurement tracker branch | Existing live configured tracker importer, preserved by PDF merge | Successful Kaskida tracker run confirmed: 654 lines, 109 POs, zero errors; no row changes on that replay. Not evidence of all-project tracker discovery. |
+| Procurement PDF branch | v1.0.6 current build; live acceptance pending | October 20 export proves all 51 staged PDFs have incorrect byte counts and binary-to-text corruption. v1.0.6 uses binary CreateFile/UpdateFile and checks stored length before publishing the manifest. Existing damaged jobs still need controlled recovery; successful cloud runs did not prove valid PDFs. |
+| PDF Results | v1.0.6 package; installed v1.0.3 can remain | October 20 screenshots confirm hourly successful runs, but zero reviews/lines. Worker logs show repeated input-size failures. No successful live evidence import yet. |
+| Workstation PDF worker | Installed by v1.0.0 installer; no reinstall needed for current cloud fixes | October 20 task/log evidence confirms scheduled execution and rejection of staged PDFs with manifest-size mismatches. Successful extraction of a cloud-staged job and Results import remain unverified. |
+| Reporting | v1.2.0 | Successful manual live run and weekly folders confirmed. Same-week replacement and remaining acceptance cases still need observation. |
+| Broader procurement inventory | Standalone repository v1.3.0 | Built/tested locally; supplied live exports were older tracker-only flows. Do not claim v1.3 inventory is deployed or replace the merged live flow with it. |
+| ERP site inventory | v1.0.0 manual collector | October 20 live run succeeded; returned export verified with COMPLETE.json, 201 JSON files, 33 catalog lists/libraries and 402 reported connector requests without retries. No cleanup or portal deployment performed. |
+| ERP portal | v1.0.2 Deploy / Refresh / Maintenance | October 20 Deploy success is recorded after clearing the inactive v1.0.0 lock. Do not import another copy or rerun setup just to refresh charts. Successful Refresh and visual/access acceptance remain unconfirmed. |
+| ERP site facelift / restore | v1.1.3 standard-connector packages; rebuilt Restore ZIP | October 20 v1.1.2 apply partially wrote/published Overview and Document Control, then failed URL-encoding readback. v1.1.3 addresses that case; Restore was rebuilt after a tenant Parse JSON import rejection. Successful restore, subsequent apply and final homepage state are not confirmed. |
+
+**Still not implemented:** PDF-to-ERP PO Lines validated-auto reconciliation,
+PR workbook line import into Material Demand, seven-area internal sorters,
+historical ERP-record link/category repair, and the proposed calendars,
+finance/production integrations and regional ticket flows. The approved
+automation policy is validated/unambiguous writes with conflicts held for
+review, not indiscriminate financial posting.
+
 ## Target architecture
+
+### October 21 ingestion priority and approved expansion
+
+Ingestion work takes priority over presentation recovery. The user selected:
+
+- **Live coverage:** all numbered project document libraries on
+  Systems Integration Projects, including Dubai; exclude non-project and
+  hidden/system libraries. This is not all SharePoint sites or every library.
+- **Invoice registration:** register indexed invoice documents in ERP Invoices
+  with source identity/link and explicit unverified/document-index status.
+  Leave unverified amounts, payment and approval fields blank. A classified
+  source document is not a validated accounting transaction.
+
+These are approved requirements, **not yet implemented or deployed**. Obtain
+a fresh saved Live Intake export before changing its package so live edits,
+trigger configuration and connections are preserved. The Portal builder is
+not that export.
+
+October 21 screenshots show 1,297 Intake Log events, 1,251 Source Documents,
+zero Invoices, five Requisitions, five Material Demand Lines, 654 PO Lines,
+113 PDF Queue jobs, zero PDF Reviews/Review Lines and zero Portal Metrics.
+These are screenshot observations, not a new transactional inventory; list
+Modified timestamps or growing queue counts do not establish successful
+business-data processing.
+
+The implementation gap is confirmed in the current builder: Live Intake
+classifies/indexes files and conditionally maintains requisition headers; it
+does not write ERP Invoices, Material Demand Lines or PO Lines. PO Lines has
+a separate configured tracker importer. PR-line ingestion and validated-auto
+PDF-to-PO Lines reconciliation remain unfinished. An INVOICE Intake Log event
+therefore does not currently create an Invoice-list record.
+
+Do not expand coverage merely by changing the trigger's library dropdown:
+the current connector trigger selects one library, while source-record keys,
+file-GUID fallback lookup and project URLs/parsing also assume 600000 Projects.
+An expansion must preserve existing 600000 identities, namespace other library
+item IDs, preserve project suffixes and bind every read/link to its actual
+library. Select and validate a supported multi-library trigger/collector
+approach before deployment; no site-wide trigger is claimed implemented.
+Existing indexed invoice documents need a controlled, idempotent register
+backfill independent of protected successful Intake events. Repeated events/
+versions must not become duplicate invoice registrations or guessed totals.
+
+### October 21 resume here: presentation recovery before another deployment
+
+The presentation steps below remain required before another facelift apply,
+but are deferred while the ingestion priority above is addressed.
+
+1. Inspect the latest **ERP Site Facelift** and **ERP Site Facelift Restore**
+   run histories and the site's actual homepage. The last recorded apply was
+   partial, not a completed redesign or automatic rollback. Keep every portal/
+   facelift run inactive while reviewing recovery; keep Reconciliation OFF.
+2. Preserve the original `SiteAssets/ERP-Facelift-<run ID>` folder and all its
+   journals. For that partial v1.1.2 apply, use the **rebuilt v1.1.3 Restore**
+   package and the original full server-relative backup-folder path. Update
+   the existing Restore flow if present; create it only if absent. Confirm
+   inactivity before running recovery. Do not blindly delete its retained lock:
+   Restore validates ownership and can use the failed deployment's lock.
+3. After confirmed restoration, run v1.1.3 facelift **Preflight only = Yes**,
+   inspect its report, then apply with **Preflight only = No** in a quiet
+   maintenance window. Do not redeploy over an unresolved partial apply.
+4. After completed apply/readback, run **ERP Portal Refresh** and verify the
+   homepage, logo, desktop/mobile pages, source counts and intended users'
+   access. Refresh updates metrics, not the underlying procurement records.
+5. Leave Maintenance manual. Any Refresh recurrence is a separate, measured
+   budget decision; no 1-10 minute schedule has been enabled by these packages.
+
+The attached/downloadable `ERP Portal.ps1` is the v1.0.2 **package builder**,
+not the v1.1.3 facelift/restore or the PDF worker installer. It does not deploy
+to SharePoint by itself, and rerunning it is not the next recovery step.
+
+### Houston ERP portal v1.0.2
+
+#### Site-wide native facelift (separate owner deployment)
+
+**Connector replacement v1.1.3: use the existing authorized SharePoint connection.**
+Do not rerun the superseded v1.0.0, v1.1.0 or v1.1.1 deployment packages. The replacement
+consists of two manual Power Automate packages:
+
+- [ERP Site Facelift v1.1.3](./ERP_Site_Facelift_v1.1.3.zip): deployment with a
+  **read-only preflight by default**.
+- [ERP Site Facelift Restore v1.1.3](./ERP_Site_Facelift_Restore_v1.1.3.zip):
+  separate, owner-confirmed presentation recovery.
+
+Neither package requires a new Toolkit/PnP sign-in. The connection account must
+still have the SharePoint permissions for the requested operations; preflight
+cannot prove write permissions. Never weaken tenant consent or authentication.
+
+The deployment applies the actual logo, compact strong header, horizontal
+navigation, six grouped workspace links, and native multi-section canvases on
+the **26 portal-owned pages**. It styles ordinary portal views, operational-list
+default views, and relevant visible document-library default views, preserving
+existing custom formatters. Homepage activation happens after presentation
+readback. Non-portal page bodies are deliberately preserved, not redesigned;
+modern pages inherit the shared chrome. Hidden/system libraries and ERP Staging
+are excluded. Business records, documents, list schemas, view queries/columns,
+defaults, original links, existing permissions and operational flows are not
+changed. The new backup folder alone receives unique caller-only permissions.
+
+**Theme boundary:** automatic palette replacement is intentionally removed.
+The connector route has no verified complete previous-palette capture, so it
+does not apply a theme it cannot restore. For navy branding, use the site's
+authorized **Settings > Change the look > Theme** options separately; record
+the previous selection first. If no suitable theme is available, an owner/admin
+must supply one. Strong page sections use the selected site's native theme.
+This is not a pixel-identical installation of the standalone HTML preview.
+
+**Import and first run:**
+
+1. Confirm all Deploy/Refresh/Maintenance/facelift runs are inactive. Keep
+   pages, views and navigation quiet throughout deployment or restoration.
+   If the old facelift stopped at `Read_Logo_Asset`, its failure preceded any
+   presentation write but may have retained `PortalRunLock`. Inspect that run
+   and its `RunOwner`; remove only its matching inactive lock. Do not remove
+   another run's lock or use a timeout as evidence of inactivity.
+2. Verify the real JPG opens in Site Assets. The single run input defaults to
+   `/sites/HoustonOperationsERP/SiteAssets/Nessco-Logo.jpg`.
+   PNG/JPG files do not need renaming; supply a different server-relative
+   SiteAssets path in that input if needed. The same setting drives the
+   existence check, header write and readback. Image decoding is a browser check.
+3. Import deployment v1.1.3 as **Update** to the existing **ERP Site Facelift**
+   only, or **Create as new** if it was never imported (disable the old copy).
+   Import **ERP Site Facelift Restore** as **Create as new** only if absent;
+   otherwise **Update** that existing Restore flow. Map both to the
+   existing ERP SharePoint connection. **Never update ERP Portal Deploy,
+   Refresh, Maintenance, Intake, Reconciliation, or another working flow.**
+4. Run deployment with **Preflight only (no changes) = Yes**. It reads logo,
+   publishing rules, workspace ownership/state/ETags, view bindings, lock key,
+   and unpaged list/navigation metadata. A passing `Preflight_Report` means
+   **no POST, lock, backup, or presentation write occurred**. Check the imported
+   conditions in the designer; v1.1.2 uses structured Boolean comparisons,
+   not the old raw-expression conditions.
+   **Missing Description markers no longer require editing all 26 pages.**
+   An unmarked page must exactly match the original generated ERP title,
+   complete canvas, layout and actual list/view bindings. Only equivalent
+   SharePoint punctuation-entity encodings and trailing semicolons in the two
+   generated header colors are normalized. Changed content, extra controls,
+   wrong bindings or a name alone cannot qualify. Existing marked pages still
+   use the marker contract. Neither preflight nor apply adds/repairs Description;
+   the ownership evidence and original Description are saved in the backup.
+   Failed state/ownership checks expose page-specific `Workspace_State_Details`
+   or `Workspace_Ownership_Details` actions in their false branch.
+5. After preflight passes, run again with **Preflight only = No**. It repeats
+   preflight, acquires the unique run lock, creates
+   `SiteAssets/ERP-Facelift-<run ID>`, restricts access, writes
+   `presentation-before.json`, and parses/read-verifies that backup before any
+   presentation changes. Pages are rechecked under the lock. Each page update
+   requires its current ETag, including connector response-header ETags; missing
+   ETags stop during read-only preflight. No wildcard page updates are used.
+6. The flow verifies migrated canvases, retained formatters, exact navigation
+   titles/URLs, header and homepage. Keep `created-menu.json`,
+   `activation-ready.json`, and `activation-observed.json` with the original
+   backup. The first activation journal is saved **before** switching home;
+   the second records verified activation before audit/lock release.
+   **v1.1.2 hardening:** publish readback uses the same narrow equivalent-HTML
+   normalization as legacy recognition, checks all written page fields plus
+   unchanged Description, and verifies published/no-checkout state. Restore
+   uses equivalent checks, rather than failing on harmless HTML re-encoding.
+   Every file journal is explicitly serialized as JSON text. Tests now honor
+   REST `$select` projections; web/home comparisons inspect business fields,
+   not transport annotations. View formats are rechecked under the lock before
+   branding, navigation is rechecked before menu creation, and the previous
+   homepage is rechecked immediately before activation.
+7. A fully completed deployment writes the versioned **ERP Portal Audit**
+   completion and releases only its own lock. Run **ERP Portal Refresh**.
+   Verify the site root, desktop/mobile layout, logo, library links, native list
+   interaction, snapshot time and ordinary-user access in the browser.
+
+**Failures and recovery:**
+
+- This is **not a transaction**. A failure after writes can leave a partial
+  facelift. In particular, an audit or lock-release failure can occur with the
+  new homepage already active. `Failure_Recovery_Details` reads and reports the
+  actual homepage; a failed run is never described as an automatic rollback.
+- POST retries are disabled. Ambiguous create/publish responses require owner
+  inspection; do not repeatedly resubmit or delete locks blindly. A failure
+  before backup creation can retain a lock without a usable backup.
+- Once every relevant run is inactive, run **ERP Site Facelift Restore** with
+  the full server-relative original v1.1.2/v1.1.3 backup-folder path and explicitly confirm
+  inactivity. The restore validates private-folder access, site/schema/version,
+  original deployment identity, the exact canonical page set, current page/view
+  presentation, and navigation identity before writes. It accepts the failed
+  deployment's retained lock or acquires its own if none exists; another owner's
+  lock stops it.
+- Restoration puts back saved page fields and publishing, formatters, header
+  and homepage, and removes only the recorded new menu. Changed page titles/
+  canvases/layouts, new custom formatting, changed chrome, or later menu links/
+  descendants stop recovery rather than overwrite those edits. An ambiguous
+  menu create with no saved `created-menu.json` also stops for manual review.
+  Pages use ETag-guarded writes. View/web/navigation APIs use compare-before-write
+  checks, **not atomic concurrency guarantees**; the quiet maintenance window
+  remains mandatory, including during publish calls.
+- A restored run saves a completion journal and releases its verified lock.
+  Failed restores retain recovery evidence and report the actual homepage.
+  If a restore acquired a new lock and then failed, its `RunOwner` is the restore
+  run; owner-reviewed reconciliation is required before another restore attempt.
+  Backups and prior deployment audit entries are retained. Restoration does not
+  reset the deployment's version-replay guard or undo a separately selected
+  browser theme. **The v1.1.3 restore accepts v1.1.2 and v1.1.3 backups.**
+  Backups from v1.1.0/v1.1.1 require their matching older recovery tools and
+  owner review; they are not accepted by this restore.
+
+**Observed v1.1.2 apply failure (October 20):** Overview and Document Control
+were written and published, then failed canvas verification because SharePoint
+encoded spaces in library `href` URLs as `%20`. The supplied readback showed
+correct titles/layout/published state; this was not proof of corrupted pages.
+v1.1.3 encodes spaces in directory URL attributes before generating content,
+without changing visible text or broadly ignoring whitespace differences.
+Its restore canonicalizes only exact recorded library URL attributes in older
+v1.1.2 backup directories, so equivalent live links pass recovery validation.
+The v1.1.3 restore ZIP was rebuilt after a tenant import rejected Parse JSON
+schema `pattern` keywords (`ActionSchemaNotSupported`). Identifier character
+and length validation now runs in explicit conditions before constructing
+REST requests; no `pattern`/`patternProperties` keywords remain in that schema.
+Use the rebuilt download rather than a previously downloaded v1.1.3 restore ZIP.
+Never rerun deployment over the partial apply or delete its lock blindly:
+retain the original backup folder, inspect the failed run, and use the updated
+restore after all relevant runs are inactive. Older restore packages should
+not be used for this observed URL-encoding case.
+
+Generators: `python tools/build_erp_facelift_flow.py` and
+`python tools/build_erp_facelift_restore.py`. Focused tests:
+`python -m unittest discover -s tests -p 'test_erp_facelift*.py'`.
+Offline checks exercise structured condition branches, header/body ETags,
+text/JSON/binary backups, 412/title/layout races, partial/late failures, restore
+validation, all 26 unmarked legacy pages, and preservation of later edits.
+Tenant attempts have already exposed import and REST-readback differences;
+the v1.1.2 partial apply above is live evidence, not an offline-only build.
+**Successful import of the rebuilt Restore, completed recovery/redeployment,
+designer checks and final visual/access acceptance remain unconfirmed.**
+
+**Alternative: PnP owner deployment once approved authentication is available**
+
+The following is the older, separate PnP route, **not the optimized connector
+replacement**. Do not run it alongside either connector flow. It still requires
+a local PNG and tenant-approved authentication; the cloud JPG setting above
+does not change its inputs. Its mocked tests do not certify live rollback or
+protection against concurrent edits. Prefer the v1.1.3 connector packages for
+the current rollout; review/revalidate the PnP alternative before future use.
+
+The original Portal Deploy is additive; **it is not a site redesign**, and
+`ERP_Portal_Preview.html` is not an installable SharePoint theme. The approved
+facelift uses native SharePoint, covers document-library presentation as well as
+ERP workspaces, and makes the redesigned overview the site's default homepage.
+No SPFx package, custom-script injection, or app catalog is used.
+
+`ERP Site Facelift.ps1` is the separate, self-contained site-owner deployment.
+Run it **after Portal Deploy succeeds**, while all Deploy/Refresh/Maintenance
+runs are inactive. It:
+
+- Applies a navy Nessco site theme, a strong compact header with the actual
+  uploaded logo, and horizontal navigation across the modern site.
+- Rebuilds all portal-owned ERP workspace pages with native colored sections,
+  three-column workspace shortcuts, existing list/view bindings, and a directory.
+- Styles ordinary ERP workspace views and the existing default views of visible
+  document libraries. Document fields, queries, folder scopes, sort/grouping,
+  paging, defaults and file locations are not changed. Existing custom document
+  formatting is explicitly reported and retained.
+- Adds an **ERP Workspaces** navigation group without deleting existing links.
+- Switches the site's default to `SitePages/ERP-Overview.aspx` **at the end**.
+  Existing links to `CollabHome.aspx` still work.
+
+Other existing modern pages receive the shared site theme/header/navigation;
+their authored page bodies and draft/published states are not rewritten.
+Classic pages, custom web parts and embedded third-party content may not honor
+modern branding. This is a cohesive native facelift, **not** a pixel-identical
+deployment of the standalone HTML preview or a rewrite of every authored page.
+Business records, documents, permissions and existing flows are preserved;
+the script does not connect future modules or run Refresh automatically.
+
+**Requirements:** PowerShell **7.4.6+**, PnP.PowerShell **3.1.0**, a site-owner
+account, a real local Nessco PNG logo, and a tenant-approved Entra application
+client ID for interactive PnP sign-in with delegated SharePoint permissions
+sufficient to manage the site. This app ID is not a secret. The Power Automate
+connection cannot be reused for this sign-in. If no approved app exists, have
+the Microsoft 365 administrator provision/approve one first; do not supply a
+password or client secret. Theme/site policy may require administrator approval.
+
+In **PowerShell 7**, from the directory containing the downloaded script:
+
+```powershell
+Install-Module PnP.PowerShell -Scope CurrentUser -RequiredVersion 3.1.0
+
+$clientId = 'YOUR-APPROVED-ENTRA-APPLICATION-CLIENT-ID'
+$logo = 'C:\Branding\nessco-logo.png'
+
+# Connected read-only preflight; no tenant writes and no backup directory created.
+& '.\ERP Site Facelift.ps1' -ClientId $clientId -LogoPath $logo -WhatIf
+
+# Applies the site-wide presentation and changes the default homepage.
+& '.\ERP Site Facelift.ps1' -ClientId $clientId -LogoPath $logo
+```
+
+The script prompts before applying changes. It stops before branding changes
+if a portal lock, unowned/missing portal page, draft/checked-out portal page,
+page-library approval/checkout requirement, missing list/view, or nonstandard
+library default view is found. Publish/review any owned-page edits first.
+It takes the same required-unique portal lock as the three flows and rechecks
+the inventory under that lock. A failure retains the lock for owner review.
+
+Each actual deployment saves a uniquely named local backup under
+`ERP-Facelift-Backups`: exact prior page canvases, layout types, homepage,
+header/navigation settings, view formatting, a composed-look/navigation
+provisioning template, and a deployment journal. Keep this directory private
+and retain it; it contains site content/structure. No presentation changes are
+made if the backup fails. SharePoint changes are **not transactional**: pages
+and branding may already be updated when a later step fails.
+
+After successful deployment, run **ERP Portal Refresh**, open the site root,
+and verify the new homepage, header/logo, desktop/mobile navigation, dashboard
+snapshot timestamp, document library links and intended users' access.
+Other page bodies should still contain their original content. Verify the
+actual tenant rendering; offline mocks do not prove visual or policy acceptance.
+The existing Deploy/Refresh/Maintenance ZIPs do not need reimporting for this
+facelift. A later Portal Deploy preserves existing owned page bodies.
+
+**Restore/reapply:** the script deliberately refuses a second application if
+its **ERP Workspaces** menu already exists, rather than duplicating navigation
+or silently overwriting later edits. After confirming all portal runs and
+facelift processes are inactive, restore the recorded backup if needed:
+
+```powershell
+& '.\ERP Site Facelift.ps1' -ClientId $clientId `
+    -RestoreBackup '.\ERP-Facelift-Backups\THE-DEPLOYMENT-GUID'
+```
+
+Restore prompts, refuses a lock owned by another run, restores the prior
+homepage/owned page bodies/view formatting/composed look/header, and removes
+only its recorded navigation group (stopping if someone has added child links).
+It retains the uploaded logo asset. The backup's journal must record a completed
+backup; incomplete backups require manual owner recovery. A restore can
+overwrite edits made to those owned pages **after** the backup, so review them
+first. Restore is not an unattended undo and makes no changes to business
+records or source flows. After a successful restore, a new facelift run can
+take a fresh backup and apply again.
+
+Generator: `tools/build_erp_site_facelift.py`; editable PowerShell source:
+`tools/erp_site_facelift.template.ps1`. Regenerate the self-contained download
+with `python tools/build_erp_site_facelift.py`. Execution/contract tests:
+`python -m unittest discover -s tests -p 'test_erp_site_facelift.py'`.
+Local validation includes executing the deployment/restore against mocked PnP
+services and checking the installer command names/parameters against the real
+PnP.PowerShell 3.1.0 module. No tenant branding or page writes have been executed
+from this workspace.
+
+#### Original additive portal packages
+
+The October 20 user-approved build provides a broad, expandable operations
+portal using standard SharePoint connector operations and native modern List
+web parts. It is not a Power BI application, SPFx installation, or custom-script
+page. Existing operational lists stay authoritative for their existing flows.
+Prepared future destinations do not imply their importers or business rules exist.
+
+**Deliverables**
+
+- `ERP_Portal_Deploy_v1.0.2.zip`: create destination/control lists, validate
+  existing dependencies, add named views, publish workspace pages, and add one
+  **Houston ERP Portal** Quick Launch link.
+- `ERP_Portal_Refresh_v1.0.2.zip`: read existing sources, build a new complete
+  metrics generation, then switch the dashboard view to that generation.
+- `ERP_Portal_Maintenance_v1.0.2.zip`: propose and execute only explicitly
+  approved recycling of retired portal metric generations.
+- `ERP Portal.ps1`: optional self-contained Windows builder; uses the already
+  installed Python interpreter and an existing ERP flow export as a read-only
+  package template. It does not install a worker or require additional packages.
+- `ERP_Portal_Schema.json`: versioned destination field definitions, stable
+  source-identity conventions, private-area list and protected existing IDs.
+- `ERP_Portal_Preview.html`: responsive design illustration, explicitly marked
+  as an October 20 inventory baseline, **not live data** or an exact screenshot
+  of tenant-rendered SharePoint. Native SharePoint controls the final layout.
+
+The generator is `tools/build_erp_portal.py`; connected offline tests are in
+`tests/test_erp_portal.py`. No existing flow definition or connection is updated
+by these three packages.
+
+**Quick guide: how, when and why to run the portal flows**
+
+Think of these flows as **Build -> Update -> Housekeeping**.
+
+| Flow | Why you run it | When to run it |
+|---|---|---|
+| **ERP Portal Deploy** | Builds the portal pages, lists, views and navigation link. | Run for initial setup, not daily. |
+| **ERP Portal Refresh** | Reads existing ERP records and updates dashboard cards and charts. It does **not** import PDFs or update PO Lines. | Run after Deploy succeeds, then whenever the dashboard needs updating. |
+| **ERP Portal Maintenance** | Identifies old dashboard snapshots and can recycle approved, eligible ones. It does **not** organize or delete business documents. | Leave it alone during initial setup; review it after portal acceptance. |
+
+To run a flow in **Power Automate**:
+
+1. Select **My flows**, then click the flow's name.
+2. Click **Run**, then **Run flow** if prompted.
+3. Check its **Run history** and wait for **Succeeded**.
+4. If it says **Failed**, stop and inspect/share the first failed action's
+   error before rerunning. Failed portal runs can retain a safety lock; do not
+   clear it without confirming that all portal runs are inactive.
+
+For the first setup, run **ERP Portal Deploy**, wait for **Succeeded**, then run
+**ERP Portal Refresh** and wait for **Succeeded**. Open the Houston Operations
+ERP SharePoint site and select **Houston ERP Portal** in the site navigation.
+If a flow is missing from **My flows**, import its ZIP using **Import Package
+(Legacy)**, select **Create as new**, and choose the existing SharePoint connection.
+Importing a package does not run it.
+
+**Run only one portal flow at a time.** All three packages are manual; they do
+not run automatically. Keep Maintenance manual and choose any Refresh schedule
+only after verifying the dashboard and measuring shared daily request usage.
+Refresh requires the lists created by Deploy: a missing **ERP Portal Control**
+list means setup is not complete. Do not create that list manually.
+
+**Dashboard freshness and recurrence**
+
+Native list views show current stored records when loaded/reloaded; they do
+not require Portal Refresh and do not promise automatic browser updates.
+Summary cards and charts show the last successfully published Refresh snapshot.
+Refresh does not ingest source PDFs, update PO Lines or make unconnected
+modules operational.
+
+The October 20 discussion recommended **every two hours initially**, only after
+successful manual acceptance and measured shared request use; hourly could be
+considered later. This was a recommendation, not a configured recurrence.
+The current packages remain manual.
+
+| Proposed interval (24-hour operation) | Runs/day | Modeled SharePoint connector calls/day |
+|---|---:|---:|
+| Every minute | 1,440 | 74,880 |
+| Every 10 minutes | 144 | 7,488 |
+| Every hour | 24 | 1,248 |
+| Every two hours | 12 | 624 |
+
+The model is **253 workflow actions, including 52 connector calls per Refresh**
+at the October 20 data volume. Connector calls alone are not the owner's
+licensing/request consumption: other actions, pagination, retries and other
+flows matter. Do not use 624 connector calls as proof that a two-hour schedule
+fits the shared approximately 6,000-request allowance. Measure before enabling
+recurrence. A 1-10 minute requirement needs an approved incremental/event-driven
+design, not merely a faster timer on this full-snapshot flow.
+
+**Historical recovery from the initial v1.0.0 formatting failure**
+
+This Portal Deploy recovery preceded the recorded successful v1.0.2 Deploy.
+It is not the recovery procedure for the later partial **Site Facelift** apply;
+use the dedicated Restore procedure above for that case.
+
+The first tenant Deploy failed in **Apply Dashboard Formatting**. SharePoint
+reported `System.Xml.XmlException` beneath a connector 502: the chart width
+expression contained a raw less-than sign. v1.0.2 uses the equivalent
+`0 > [$MetricValue]` comparison, preserving the zero/negative/maximum guards
+without that XML-sensitive character. v1.0.2 also adds Nessco logo support on
+all portal pages using a Site Assets path. Local regression tests now check
+formatter XML roundtrips as well as resuming a partially provisioned deployment.
+
+1. Import the v1.0.2 Deploy package as an **Update** to the existing **ERP Portal
+   Deploy** flow, selecting its existing SharePoint connection. Do not update any
+   operational flow. Already-imported Refresh/Maintenance need no replacement
+   for this correction path; new imports can use the matching v1.0.2 ZIPs.
+2. Confirm the failed Deploy has ended and no Deploy, Refresh or Maintenance
+   run is active. Do not resubmit the old failed run; it uses the old definition.
+3. Open **ERP Portal Control** through SharePoint **Site contents**. Inspect the
+   row titled **PortalRunLock** and confirm its **RunOwner** matches that failed
+   Deploy's run ID (in its run-history URL). Only then delete that single lock
+   item. Do not delete the list, other control rows or any Reconciliation lock.
+   If ownership does not match, stop and investigate instead.
+4. Start a new run of the updated **ERP Portal Deploy** flow. It reuses the
+   already-created lists, fields, module records and named views; there is no
+   need to delete them or start the site setup from scratch.
+5. After Deploy succeeds, run Refresh and continue visual/access acceptance.
+
+**Original additive-portal logo path versus current facelift logo**
+
+- Original Portal Deploy v1.0.2 references
+  `/sites/HoustonOperationsERP/SiteAssets/Nessco/nessco-logo.png` in its page bodies.
+- The later connector facelift uses the actual uploaded JPG, default
+  `/sites/HoustonOperationsERP/SiteAssets/Nessco-Logo.jpg`, through its logo input.
+  It uses that input for the existence check, shared site header and readback.
+  Do not rename a JPG to PNG or create a second asset to follow the old instructions.
+- Normal Portal Deploy reruns preserve existing page bodies; they do not
+  migrate the old image reference. Use the explicit facelift migration and
+  verify the image in the browser. The offline HTML preview still references
+  the original server-relative PNG and cannot prove that the tenant logo loads.
+
+**Deployment and acceptance**
+
+1. Retain the verified inventory export. Let current runs finish before
+   provisioning; do not overlap Deploy, Refresh or Maintenance.
+2. Import each package as **Create as new**, retaining the names **ERP Portal
+   Deploy**, **ERP Portal Refresh**, and **ERP Portal Maintenance**. Select the
+   existing ERP SharePoint connection. Never import these as an update to
+   Intake, Reconciliation, Procurement, PDF Results or Reporting.
+3. Run **Deploy** using the site-owner connection. It checks the existing
+   inventory list IDs and field types before provisioning. Existing internal
+   column names, field types, default views, records, homepage, source paths,
+   queue states, bookmarks and report baselines are not changed.
+4. Run **Refresh** after Deploy succeeds. Open the new Quick Launch link, or
+   `/sites/HoustonOperationsERP/SitePages/ERP-Overview.aspx`.
+5. Check readable cards, chart bars, actual snapshot time, native list links,
+   working list views, source coverage and private-area access with the intended
+   users. Confirm a second Deploy does not duplicate pages, views or seeds.
+   Local simulator/browser checks are not tenant rendering or permission proof.
+6. Keep these flows manual initially. Existing lists are live in the workspace
+   web parts; chart cards change only after Refresh. Choose any recurrence
+   only after measuring the owner's shared daily request consumption.
+7. After visual/data acceptance, the site owner may choose **Make homepage**
+   on ERP-Overview in SharePoint. This build does not replace the working
+   `CollabHome.aspx`; its original welcome path is recorded in Portal Control.
+
+**Workspaces and contracts**
+
+The portal creates 16 future destination lists: Bids, Invoices, Work Orders,
+Shipments, Receipts, Engineering, Commercial, Document Register, Project Tasks,
+Project Risks, Calendar, Financial Transactions, Employee Directory, Employee
+Expenses, Time Off and Service Tickets (each prefixed `ERP`).
+Existing Projects, PO Lines, Requisitions, Material Demand, Source Documents,
+Import Exceptions/Runs and PDF lists are reused, not recreated.
+Twenty-six named workspace pages cover the operational areas and future
+destinations, with a central directory. Reports remain at the existing
+ERP Reports location; no artifacts are relocated.
+
+Five portal-owned lists support Metrics, Modules, Control, Maintenance and
+Audit. New lists use required unique indexed **Title** keys and versioning.
+Destination schemas include ProjectNumber, ExternalKey, SourceSystem,
+SourceUniqueId, raw SourceVersion, SourceRowKey, SourcePath, SourceModified,
+LastIngestedAt, RowHash, LastWrittenRun, IsActive, ValidationState, RecordStatus
+and OwnerReference, plus data-area-specific fields. Source identity must be namespaced in Title;
+future writers must agree collision/revision rules before deployment.
+Schema-ready is not source-ready: source mappings, lifecycle/status vocabularies,
+owners, receiving authority, accounting rules and validation gates remain to be
+approved. No sample employees, transactions, production percentages or business
+records are fabricated. Project expense summaries should be derived from
+approved financial transactions, not maintained as competing totals.
+
+Financial Transactions, Employee Directory, Employee Expenses and Time Off are
+restricted on first provisioning with list inheritance broken and no copied
+role assignments. SharePoint grants the caller full control; site collection
+administrators retain their platform access. These are restricted holding areas,
+not approved HR/finance ingestion. Explicitly review/delegate access before
+using them. Later runs preserve already-unique permissions. Public navigation
+may expose module names, not the restricted records; verify access in the tenant.
+
+**Metrics and charts**
+
+Refresh reads eight existing sources with 500-record pages, supports both REST
+next-link forms, and stops rather than silently accepting more than 40 pages
+(20,000 records) per resource. Each continuation must remain on the ERP site.
+Page accumulation and amount aggregation use bulk transformations rather than
+per-record connector calls. Required missing sources fail visibly.
+Cards cover registered projects, distinct PO project keys, eligible/outstanding/
+overdue lines, document classification, open findings, PDF queue/review counts,
+and requisition/demand counts. Bar distributions show indexed document families
+and eligible PO line statuses, **not production progress or unit/value receipt
+percentages**. Due-date comparisons use Houston calendar dates; today is not overdue.
+
+Commitment totals reuse the report's active/importable/cancellation filters and
+currency grouping. Missing currency remains UNKNOWN, never merged into USD or
+another known currency. Commitments are tracker evidence, not paid cost, P&L
+or financial truth; no FX conversion is introduced. Every card shows snapshot
+time and coverage notes. A sequential refresh is not a transactional snapshot.
+Existing last-sync fields remain available in the operational views.
+
+Metrics are appended under a unique generation key. The visible view changes
+only after all required reads and metric writes succeed, so an earlier snapshot
+remains visible when collection/writing fails. Failed/partial generations remain
+for diagnosis. The active pointer records the previous successful generation.
+Publication of a view and its control row is not a SharePoint transaction;
+maintenance checks both and protects both active and previous generations.
+
+**Dependencies, repeat runs and failure handling**
+
+All three flows serialize through a required-unique `PortalRunLock` record in
+Portal Control. There is no automatic expired-lock takeover. A failed run
+retains its lock: inspect the failed run, confirm no Deploy/Refresh/Maintenance
+run is active, and only then have the owner recycle that specific lock record.
+Do not clear unrelated locks or reconciliation control records.
+The initial creation of Portal Control occurs before its lock exists; do not
+run other portal flows during first provisioning.
+
+Existing lists are checked against inventory IDs/types and never retyped.
+Portal-owned lists have an ownership marker; an unrelated same-name list or
+page stops deployment. Existing portal pages and module seed records are
+preserved on rerun so human changes are not overwritten. Named portal views
+are added without replacing default views. Changing an established schema or
+upgrading edited pages requires an explicit migration, not blind regeneration.
+Page creation copies the verified modern CollabHome template and writes new
+page content; it never edits the original page. If a copy succeeds but page
+writing/publishing fails, inspect that new ERP page before retrying; an
+unmarked same-name page is deliberately not overwritten.
+
+**Housekeeping**
+
+Maintenance inventories old portal metrics and creates review proposals.
+Only `RECYCLE_RETIRED_METRICS` is executable. An owner must set a proposal's
+Decision to `APPROVED` and ExecutionState to `READY`; it is then eligible on
+the next manual run. The active generation, previous generation and current
+view's generation are protected. Every row of the selected generation must be
+older than 90 days. The proposal inventory refuses a truncated/5,000-row page;
+individual snapshots must fit one 200-row cleanup page. Overflow fails visibly
+and needs a bounded migration. Up to ten ready requests are handled per run.
+The 90-day rule is an explicit prototype retention policy, not a legal records
+retention determination.
+
+Only portal metric **list items** are recycled (recoverable through SharePoint
+subject to its recycle/retention rules). Start/completion audit entries are
+written. Operational records, PDFs, staging job folders, reports, snapshots from
+other flows, schemas and source links have no cleanup mutation path. Failed PDF
+job recovery remains separate; importing this portal does not repair corrupted
+jobs or implement PDF-to-PO Lines reconciliation.
+
+**Recorded local verification and request model:** 20 connected portal tests
+passed for v1.0.2 (18 originally, plus formatter XML-storage and partial-deploy
+recovery regressions). These historical results are not a fresh full-suite run.
+Coverage includes real exported field contracts, repeat provisioning, permission
+preservation, paging/truncation, currency/missing-value semantics, Houston dates,
+failed-publication behavior, locking, retention/approval guards, source
+boundaries, prepared ZIPs and the self-contained PowerShell round trip.
+The two existing source-protection tests and eight inventory tests also passed
+at that stage.
+A broader 188-test regression run had one unrelated README-text assertion
+error in `test_readme_matches_recursive_metadata_only_scope`: that older test
+expects a procurement heading/phrasing changed by the earlier README accuracy
+audit. No operational flow failure was observed in that regression run; the
+unrelated test/heading was not changed to mask the error.
+
+The simulated first deployment executes 3,009 workflow actions and 929 connector
+calls; refreshing the actual October 20 exported records executes 253 actions
+and 52 connector calls, producing 33 metric rows. These are simulator counts,
+not measured tenant billable requests, and exclude connector retries/platform
+overhead. Initial provisioning is substantial relative to the shared allowance:
+run once, observe live consumption, and do not repeatedly deploy or enable a
+refresh recurrence without a measured budget.
+The inventory-backed simulation calculates 654 eligible PO lines, 260
+outstanding material lines, two overdue lines on October 20, 753 unclassified
+documents, 52 queued PDF jobs and two worker failures. It flags three eligible
+lines with missing LineTotal. Available commitments total USD 2,604,479.16 plus
+46,067.11 with UNKNOWN currency, kept separate. These are tracker/inventory
+values, not verified financial balances. The preview was rendered at desktop
+and mobile widths without horizontal page overflow; native SharePoint rendering
+still requires tenant acceptance.
+
+### One-time ERP site inventory for portal planning
+
+The October 20 portal work starts with an evidence-gathering flow, not a
+homepage replacement or cleanup. `tools/build_site_inventory_flow.py` generates
+`ERP_Site_Inventory_v1.0.0.zip` and the self-contained Windows builder
+`ERP Site Inventory.ps1`. It uses only the standard SharePoint connector and
+reads only Houston Operations ERP. It has a manual trigger, concurrency one,
+and no recurrence or workstation dependency after import.
+
+**Deployment:** import the ZIP as **Create as new**, named **ERP Site Inventory**,
+select the existing ERP SharePoint connection, then run manually once. Do not
+update Procurement, Results, Intake or Reporting with this package.
+No installation or generator run is needed when using the prepared ZIP.
+The optional Windows builder uses the already installed Python interpreter
+and an existing exported ERP flow ZIP as a read-only packaging template; it
+does not execute or change that template's workflow.
+
+The collector creates one uniquely named
+`ERP Staging/ERP-Inventory-<UTC timestamp>-<run ID>` folder and writes separate
+JSON files there. It exports:
+
+- Site identity, homepage path, theme information, list/library settings and IDs.
+- Columns including schema XML, types, choices, required/index/uniqueness settings;
+  content types; views, view queries and each view's displayed fields.
+- Quick Launch and top navigation, expanded through two child levels.
+- Current list records from visible non-user-information lists, including
+  Site Pages records. Libraries also include file size, GUID, file/folder paths
+  and ordinary list metadata. It does not download file or attachment contents.
+- Permission-inheritance flags at site, list and exported record levels, not
+  role assignments, ACLs or user/group membership.
+
+It inventories hidden-list structure but deliberately excludes hidden/system
+list records and the User Information List's records. It does not export
+document/list-item version history, deeper navigation descendants, tenant
+administration, external sources or Power Automate definitions. This is not a
+full-fidelity site backup, an authoritative permission audit or a transactionally
+consistent snapshot. Only data accessible to the selected connection is visible.
+Some protected metadata may require additional permissions: errors fail visibly
+and preserve partial output rather than claiming a complete inventory.
+
+Collections use 200-row REST pages and follow both supported next-link names.
+Each page is saved before advancing. Paging is sequential with a 100-page
+per-resource limit and a conservative 1,000-connector-request budget, excluding
+automatic retries. Limits stop with an explicit error; they do not silently
+truncate. This budget is not a measurement of the owner's remaining allowance:
+other flows share the approximately 6,000 daily request entitlement. Run once
+and observe actual consumption; do not schedule repeated collection.
+
+**Acceptance:** require a successful run **and `COMPLETE.json` in the output
+folder**. `START.json` records scope/exclusions; page files without the completion
+marker are partial evidence, not a complete export. Download the entire output
+folder as a ZIP for dashboard design, keeping page filenames intact.
+
+**Privacy:** business records and page content can contain sensitive details.
+The output inherits ERP Staging access; this collector does not grant access,
+break inheritance or sanitize business values. Confirm existing staging access
+is appropriate before running and share the export only with authorized users.
+Existing records, schemas, navigation, PDFs, job states and homepage settings
+are never modified. PDF corruption recovery and PO Lines promotion remain
+separate unfinished work.
+
+**October 20 inventory findings:** the completed export contains 11 project
+records, but all 654 PO Lines belong to project 625003. Source Documents contains
+1,189 records, of which 753 have DocumentFamily OTHER; these counts do not prove
+complete document coverage. There are five requisitions and five material demand
+lines; their presence does not establish an automated PR line importer.
+The exported PDF queue contains 54 jobs (52 Queued, two WorkerFailed), while
+Reviews and Review Lines are empty. Import Exceptions contains 360 open records
+(292 WARNING, 68 INFO), not 360 processing failures.
+At collection time the welcome page was `SitePages/CollabHome.aspx`; two Site
+Pages records existed, both titled Home. This predates Portal Deploy and the
+partial facelift and is not the current homepage/page count. Existing page
+URLs/identities must be preserved; inspect current settings during recovery.
+The catalog and later record-page counts differ for active lists and staging
+because the site changed during sequential collection; the collector also sees
+its own inventory output in staging. Do not treat those differences as proven
+duplicates or data loss.
+An initial portal must label project/source coverage, separate missing currency
+from known currency, and distinguish queued/failed processing from completed
+business transactions. No financial P&L, overall production progress or
+site-wide financial completeness is established by this inventory.
+
+### Direct PO PDF reader (local review tool, also embedded in the worker)
+
+`review_po_pdfs.py` is a read-only extraction pilot for the two Nessco
+PO table layouts inspected in private Kaskida samples. It does not depend on a
+PO Tracker, call external services, write SharePoint records, or enable any
+flow by itself. Its reader is also embedded in the installed Windows bridge
+and scheduled worker described below. It processes at most three explicit PDFs
+per manual batch, each limited to
+10 MB and 10 pages. ZIPs and recursive directory processing are not supported.
+
+Install the optional worker dependency with
+`python3 -m pip install -r tools/requirements-po-review.txt`.
+For example:
+
+```sh
+python3 review_po_pdfs.py --project 625003 \
+  --output samples/po-review-batch-01.json \
+  "samples/path/to/PO-example.pdf"
+```
+
+Choose a new output filename for each batch. Reports contain private document
+data and are restricted to the gitignored `samples/` directory. Console output
+is summary-only. Every candidate includes a document hash, page and table-row
+provenance, raw cells, and explicit exceptions. Duplicate printed item numbers
+remain separate rows. Decimal arithmetic checks quantity-times-price and net
+totals; missing tax, currency, ambiguous identities and unreadable totals
+require review, never guessed defaults. Source hashes are evidence identities,
+not persistent ERP PO/line business keys; revision reconciliation is not
+implemented. Supplier/date/terms headers remain raw evidence, not normalized
+master data. A dollar symbol alone does not establish USD.
+
+Tiber PO samples additionally verify 29 LoneStar and 14 Motorola line
+candidates, summing to their printed net totals of USD 66,562.37 and
+100,709.15. Some table-extracted totals contain artificial spaces inside digits.
+When the same cell contains an intact PDF amount word, the reader can recover
+that amount while retaining both the raw table text and PDF-word evidence,
+with a `TOTAL_RECOVERED_FROM_PDF_WORDS` finding. It never removes arbitrary
+spaces to manufacture a number. LoneStar's duplicate printed item number and
+line arithmetic discrepancies remain flagged; a matching net total does not
+approve the lines or justify changing their amounts.
+Tiber's `TAX` and `TOTAL (USD)` rows are also retained alongside the older
+`TOTAL TAX` and `PO SUB-TOTAL` labels. Blank tax/discount fields still produce
+`DOCUMENT_TOTAL_UNVERIFIED`, even when the line sum matches the printed net
+and final totals; they are not treated as explicit zeros.
+
+OCR fallback is opt-in with `--ocr`. It invokes local Tesseract for low-text
+pages and pages containing a large image (including scans with text headers).
+Other pages retain embedded-text/table extraction. Tesseract is discovered on
+PATH, under `%LOCALAPPDATA%/Programs/Tesseract-OCR`, or under Program Files;
+`--tesseract` can specify an executable path. English (`eng`) data is required.
+Python 3.12.10, PyMuPDF 1.28.2 and Tesseract 5.4.0 with `eng` were verified on
+the user's Windows workstation on 2026-10-19; end-to-end OCR there remains to
+be tested. Repository OCR integration tests run on a local Linux engine, not
+on the user's workstation. The existing Python requirements are unchanged.
+
+```sh
+python3 review_po_pdfs.py --project 625003 --ocr \
+  --output samples/po-review-ocr-batch-01.json \
+  "samples/path/to/scanned-PO.pdf"
+```
+
+Pages render one at a time at 300 DPI in grayscale, with a 20-million-pixel
+limit and a 60-second Tesseract timeout per page. Each process uses one OpenMP
+thread. TSV evidence is limited to 4 MB per page, temporary images/results are
+removed after use, and source PDFs are never saved or modified. Missing engine,
+missing language/engine failures, empty output, invalid TSV and resource-limit
+failures are recorded explicitly; unresolved pages retain `OCR_REQUIRED`.
+
+Schema `PO-PDF-REVIEW-2` adds `ocrPages`: page number, method, language, DPI,
+image dimensions, raw recognized text, word confidence and pixel bounding
+boxes. Confidence is an engine score, not a guarantee of business accuracy.
+Words scoring below 80/100 trigger a warning. Scanned table reconstruction is
+**not implemented**: OCR text is not converted to guessed financial line items.
+Successful OCR routes to `OCR_EXTRACTED_FOR_REVIEW`, still with
+`OCR_TABLE_REVIEW_REQUIRED` and any applicable `NO_LINES_EXTRACTED` finding.
+Mixed documents retain native line candidates and OCR evidence separately.
+With OCR disabled, pages that require it retain `OCR_REQUIRED`.
+
+#### One-run Windows staging bridge
+
+`ERP PO Review.ps1` is a self-contained manual launcher, **not a cloud flow
+builder or a scheduled worker**. Download it to the Windows Desktop and run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+& "C:\Users\TreyAnderson\OneDrive - Nessco Group\Desktop\ERP PO Review.ps1"
+```
+
+It uses the already-installed isolated Python environment under
+`%LOCALAPPDATA%\NesscoERP\pdf-reader` and embeds the current reader. No
+additional downloads, Python-script copying, or starter ZIP are required.
+`tools/build_po_review_runner.py` regenerates it when the reader changes.
+
+The confirmed default staging path is
+`C:\Users\TreyAnderson\Nessco Group\Houston Operations ERP - ERP Staging`.
+The default expected project is **526008**, for the three Tiber files the
+user staged on 2026-10-19. Override `-ProjectNumber` for a different project;
+do not mix projects in the same batch. Only up to three PDFs directly inside
+`Processing` are read, using local temporary snapshots and OCR fallback.
+Existing staging workbooks and project-site originals are untouched. An
+explicit quotation/quote/RFQ filename routes to supporting-document review,
+not PO line processing; this is a routing hint, not verified classification.
+
+Each invocation creates a new unique batch under `PO Review Results` with
+`summary.html` for human review and `review.json` for detailed evidence.
+The HTML escapes filenames and displays candidate counts/findings, not approved
+financial totals. Complete report files are copied through `.pending` names
+before final rename. These manual report batches are not consumed by ERP PDF
+Results. That separate flow consumes scheduled automation job `result.json`
+files, not this launcher's `PO Review Results` directory.
+Repeated runs create new audit reports, not idempotent ERP business records.
+Any file/processing failure is visible; a batch may leave diagnostic reports
+and a nonzero exit. No PDFs are moved/deleted and no lists are created/updated.
+
+Local-to-SharePoint sync was verified by the user with a test text file.
+The user verified the Windows run and JSON/HTML upload on 2026-10-19: three
+documents, 43 native line candidates, both Tiber net totals reconciled.
+This proves the manual report bridge, not the scheduled automation below.
+Files On-Demand may download inputs
+when opened; OneDrive must be running and download/sync can block on network
+availability. The OCR timeout does not cover OneDrive hydration. The pilot is
+manual and sequential; no task scheduling, always-on service, queue ownership,
+cross-machine locking, retry policy, or cloud approval/import is implemented by this manual launcher.
+
+All results are `NEEDS_REVIEW` and `publishable: false`, including documents
+whose arithmetic checks pass. Exit code 0 means native line candidates or OCR
+text evidence were extracted for review, not that lines were found in every
+document or that any financial data was approved. Code 1 means at least one
+document needs another extraction route, and code 2 indicates a command/I/O failure.
+
+The merged procurement automation below now implements ERP-owned review/control
+list provisioning and schema verification. Those checks run before staging,
+fail visibly on incompatibility, and never alter project libraries.
+The workstation dependencies are installed and authorized. The manual launcher
+makes no live schema changes and does not expand deployed intake coverage.
+
+### Automated PO PDF processing (procurement merge, not yet live-accepted)
+
+The user confirmed on 2026-10-19 that both v1.0.3 packages are loaded into
+Power Automate. This confirms deployment, not a successful run or enabled
+schedule. Live acceptance still requires a successful procurement run and a
+Queued -> workstation result -> Imported round trip into the review lists.
+
+**Later confirmation, October 19 at approximately 20:26 UTC:** the user reported
+that procurement worked, with a screenshot showing a successful overall run,
+PDF library scan and rotation. This supersedes the pending procurement-run
+status in the earlier handoff. The screenshot does not expose individual job
+counts, manifests or Results imports, so it does not establish the complete
+workstation-to-review round trip.
+
+#### End-of-day handoff - October 19, 2026
+
+This is a historical handoff, not today's deployment instruction. The later
+successful scan and October 20 corruption diagnosis supersede its pending-run
+and v1.0.5 package advice. **End-to-end PDF automation is not yet live-accepted.**
+
+- **Confirmed deployment:** both v1.0.3 packages were loaded into Power Automate.
+  Later run screenshots show the expanded metadata read introduced in v1.0.4,
+  but a successful procurement PDF staging run has not been confirmed.
+- **Earlier blocker (before the successful run):** `PDF Check Source Before` rejected a PDF because
+  discovery returned item `Modified` as `2023-05-15T13:38:45Z`, while
+  `GetFileById` expanded `ListItemAllFields/Modified` returned
+  `2023-05-15T16:38:45Z`. Both reads reported 2,736,857 bytes. This demonstrates
+  a cross-endpoint timestamp discrepancy, not proof of a source edit. The
+  underlying reason for the discrepancy is not established.
+- **October 19 build:** `ERP_Procurement_PDF_v1.0.5.zip`. A successful procurement
+  run was subsequently confirmed after this build's handoff. It replaces both per-PDF metadata reads with
+  the same list-items collection endpoint used by discovery, filtered by item
+  ID. Identity, item/file timestamp and size checks remain; no guessed timezone
+  adjustment or source-library changes are applied.
+- **Local verification:** 79 PO-related tests and 2 source-protection tests
+  passed, including the live timestamp discrepancy, genuine-change rejection,
+  connected processing and generated installer/package checks. These are
+  local tests, not evidence that the cloud run passed.
+- **Next acceptance step:** inspect ERP PDF Queue for jobs from the successful
+  run and confirm their staged manifests, workstation results and review-list
+  imports. Do not reimport merely to repeat the successful run or create a
+  second procurement flow. No Results update or worker reinstall is needed
+  for this correction; the installed Results v1.0.3 can remain.
+- **Acceptance still pending:** staging/job counts and one complete
+  `Queued -> workstation result -> Imported` round trip into ERP PDF Reviews
+  and ERP PDF Review Lines, confirmation of enabled schedules, and measured
+  live request consumption.
+- **Leaving the workstation:** the scheduled worker runs every 15 minutes only
+  while the designated user is logged in. It also needs an awake workstation
+  and OneDrive running. If the PC sleeps, shuts down or signs out, local
+  processing pauses; cloud flow schedules are independent. Overnight
+  processing is not guaranteed, and queued results older than 24 hours
+  surface a visible failure rather than being silently accepted.
+- **Business scope remains unchanged:** PDF evidence goes to review lists,
+  not ERP PO Lines. The user's approved validated-auto PO Lines reconciliation
+  remains unimplemented; it must preserve tracker receiving/status data and
+  coordinate duplicate identity, revisions and tracker deactivation before
+  enabling financial writes. Project sources remain strictly read-only.
+- **Files at that handoff:** v1.0.5 procurement/results ZIPs. They were later
+  superseded and removed after v1.0.6 was built/validated; use the current
+  v1.0.6 instructions, not an old download. The installer and generator were
+  updated with the binary-safe correction. Original exports/build inputs
+  and unrelated flow packages were retained. No PDF-work commits were made.
+
+`ERP PDF Automation.ps1` builds an **update to ERP Procurement Import**, not a
+second PDF intake flow, plus one new **ERP PDF Results** flow. It also installs
+the scheduled workstation consumer. Both flows use only existing standard
+SharePoint/Excel connectors; local OCR needs no cloud HTTP Premium connector,
+AI Builder purchase, or cloud-triggered desktop flow. The SharePoint connector's
+"Send an HTTP request to SharePoint" action is a standard SharePoint operation.
+
+The merge targets the user's live export, not the newer un-deployed repository
+Flow 3 definition. The live export supplied on 2026-10-19 has a configured
+tracker import and a daily 06:00 Central schedule; it does **not** yet have the
+repository's broader procurement-document inventory. Existing tracker actions,
+project configuration, Office Script settings, connections, and flow identity
+are preserved. The merged recurrence is hourly, with single-run concurrency.
+The tracker branch runs once per Central calendar day after its original hour;
+successful completion is checkpointed. Failed tracker runs remain visibly
+failed and retry on a later hourly check. The pre-merge ZIP is the rollback
+backup; do not replace the live flow using the older standalone Flow 3 builder.
+The first merged run after the original scheduled hour performs one tracker
+refresh if no new daily checkpoint exists, even if the old flow ran earlier
+that day. Existing tracker keys still control duplicate handling.
+
+The PDF branch discovers visible document libraries on the Systems Integration
+Projects site. It includes **all** library roots named six digits, optionally
+followed by ` Projects` (case-insensitive), not a hardcoded 600000/526000 pair.
+Renamed display titles do not break discovery: queries use the library GUID and
+actual root path. Administration, Project Management, hidden/system libraries,
+other sites, and non-numbered roots are not silently treated as project stores.
+New numbered project libraries are discovered automatically. Full top-level
+project tokens such as `525004A`, `525004B`, `524000X`, and `NES-AMS0001` are
+preserved. This expands **PDF** coverage; it does not silently expand or replace
+the existing tracker-import project configuration.
+
+One source metadata scan feeds PDF job creation within procurement. It reads
+by indexed item ID in pages of 500, avoiding a dependency on adding Modified
+indexes to read-only project libraries. Checkpoints cycle through each library
+so both new and changed files are reconsidered. A rotating library order,
+at most three libraries per run, at most two new jobs per library, and three
+new/rejected jobs total per run bound discovery and staging work. Filtering and
+known-version comparison happen as array operations, not a connector lookup or
+a workflow action sequence for every source file. Large historical backlogs
+take multiple unattended sweeps; this is not instantaneous or unlimited intake.
+Defaults protect the approximately 6,000 daily requests shared by the owner's
+flows, but actual request use, tracker imports, retries and line volumes must
+be measured live before increasing throughput. There is no claim that every
+possible backlog/line-count combination fits that shared allowance.
+
+Candidates have a `PO` filename prefix followed by a digit, space, hyphen or
+underscore, and a `.pdf` extension. Legacy short/mistyped PO numbers and spaced
+filenames are not silently dropped: the document's header identity is checked
+independently. Unknown PO templates, missing identities, OCR limitations and
+discrepancies remain review findings. A filename is not proof that a document
+is an approved purchase order.
+Invoices, RFQs, workbooks, and other document families are not forced through
+the PO PDF parser. Source files and source schemas are strictly read-only.
+
+The first procurement run provisions and verifies:
+
+| ERP-owned list | Purpose |
+|---|---|
+| ERP PDF Control | Library cursors, library rotation, schema and tracker-day checkpoints |
+| ERP PDF Queue | Immutable source-version job identity, status, provenance, and failures |
+| ERP PDF Reviews | Document evidence and findings, always initially NEEDS_REVIEW |
+| ERP PDF Review Lines | Separately keyed candidate lines and raw evidence |
+
+Titles enforce uniqueness. Existing incompatible field types, indexes, required
+settings, uniqueness, or extra required fields stop processing visibly rather
+than guessing. Provisioning runs once per UTC day/release; compact schema
+verification runs before PDF writes on every procurement check. Candidate
+quantities/prices/totals are exact text evidence, **not approved financial
+measures**. No PDF action writes ERP PO Lines, tracker totals, reporting
+commitments, or HOU OPS. Human review decisions on existing evidence records
+are not overwritten by retry imports.
+
+Jobs live under `ERP Staging/PO Automation/Jobs/<file-guid>-<modified-ticks>/`.
+Procurement checks source modification time/size before and after reading,
+writes an ERP-owned `input.pdf`, and publishes `manifest.json` last. The worker
+validates library/project/path/size/version, snapshots input locally, runs the
+reader/OCR, and retains the full report in `review.json`. It publishes a
+self-contained `result.json` through a local `.pending` rename. The importer
+needs no cross-file upload ordering: it consumes only that bounded result,
+validates its schema and queued source binding, and imports missing evidence
+rows. Partial imports resume without duplicating lines; the queue becomes
+Imported only after all line writes finish. A new source modification creates
+a separate review job, not an overwrite or automatic business revision merge.
+
+Only one designated workstation should consume this queue. An OS file lock and
+Task Scheduler IgnoreNew prevent overlap on that workstation; there is no
+distributed lease permitting multiple worker PCs. Three failed local attempts
+publish WORKER_FAILED; the results flow records WorkerFailed and fails visibly
+in run history. Missing results after 24 hours also fail visibly. Diagnose
+OneDrive, the queue message, local log and flow history before explicitly
+requeueing an exception; do not delete evidence or change approved PO lines to
+make a failed import appear successful. Each worker run attempts at most three
+jobs, up to 10 MB/10 pages/200 native lines each. Evidence beyond the 50,000
+character note or 1 MB result limits is rejected explicitly, never truncated.
+
+#### One-time installation
+
+1. Export the **current ERP Procurement Import** as a package ZIP and retain it
+   as a backup. Do not use a blank flow, reporting export, or older tracker
+   starter in its place.
+2. Download `ERP PDF Automation.ps1` to the Windows Desktop. Run it once and
+   select that export in the file picker:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   & "C:\Users\TreyAnderson\OneDrive - Nessco Group\Desktop\ERP PDF Automation.ps1"
+   ```
+
+   The installer embeds the reader, worker, merge logic and both flow contracts.
+   It uses the already-installed ERP Python/Tesseract environment, builds the
+   ZIPs next to the installer, and registers **Nessco ERP PDF Worker** every 15
+   minutes for the current signed-in Windows user without storing a password.
+3. Wait for any current procurement run to finish. Import
+   `ERP_Procurement_PDF_v1.0.6.zip` using **Update** on the existing ERP
+   Procurement Import. Retain its current SharePoint and Excel connections.
+   Run it once to provision the review/control lists and job folders.
+4. Import `ERP_PDF_Results_v1.0.6.zip` using **Create as new** only for the first
+   installation. If ERP PDF Results already exists, choose **Update** on that
+   flow instead; do not create a duplicate consumer. Retain the existing
+   SharePoint connection and enable it. This flow runs hourly.
+5. Verify the scheduled task, OneDrive upload/download and both cloud run
+   histories. Expect Queued -> Imported jobs, NEEDS_REVIEW document/line
+   evidence, and no PDF-created ERP PO Lines. Validate the once-daily tracker
+   gate and measured request consumption before accepting the deployment.
+
+No recurring file copying or manual PowerShell launching is required after
+installation. The PC must remain awake, signed in, and syncing OneDrive.
+The worker is not an always-on cloud service and does not run after sign-out.
+Stopping automation means disabling the scheduled task and the PDF results
+flow; restore the backup procurement export to remove its PDF branch and
+restore its original daily trigger. Keep the review/control records for audit.
+Local logs/state are under `%LOCALAPPDATA%\NesscoERP\po-automation`.
+The old manual bridge remains available but is not scheduled and its
+`PO Review Results` batches are not treated as automation job manifests.
+
+`tools/build_po_automation.py` regenerates the installer and packages using the
+live export supplied as its argument. Rebuilding an exported merged flow
+unwraps the recorded original tracker contract rather than nesting another
+copy. Unexpected extra root actions or a different original schedule require
+an explicit merge, not a destructive replacement. For package-only validation:
+`-BuildOnly -StarterPackage <export.zip> -OutputDirectory <existing-folder>
+-PythonPath <python.exe>` avoids task installation.
+
+Local verification executes generated workflow expressions against an
+in-memory SharePoint contract, stages actual private Tiber PDFs through the
+worker, imports 43 review lines, and checks retry/idempotence, source protection,
+all-library rotation/suffixes, schema failures, daily tracker gating, and a real
+PowerShell ZIP-builder round trip. These are **offline contract tests**, not
+proof of live connector behavior or Windows Task Scheduler execution.
+Test dependencies: `python3 -m pip install -r tests/requirements-po-automation.txt`.
+
+Version 1.0.1 improved schema failure diagnostics without relaxing validation:
+`PDF Field Contract Diagnostics` captures the list name, missing expected field
+signatures, unexpected required fields, and actual signatures for each list.
+The top-level `PDF Fail Schema Validation` reports all failing lists as
+`PDF_SCHEMA_MISMATCH` before staging or tracker work proceeds. A schema
+signature is `InternalName|Type|Required|ReadOnly|Unique|Indexed`, with boolean
+flags encoded as 0/1. This replaces the verification guard's opaque intentional
+`int()` failure and accompanies the verified hash-field correction below.
+Live field evidence identified the original mismatch: SharePoint created the
+`Sha256` XML/display field with internal name `_x0053_ha256`. Version 1.0.1 uses
+that verified internal name for schema lookup, signature validation and results
+writes; existing fields/evidence are retained, not renamed or deleted. The
+expected Text/nonrequired/writable/nonunique/nonindexed contract is unchanged.
+Version 1.0.2 fixes the live PDF Results import rejection
+`ActionSchemaNotSupported`: Power Automate disallows `pattern` in this Parse
+JSON action. The schema now checks hash length, and the workflow explicitly
+checks all 64 characters are lowercase hexadecimal before writing evidence.
+No hash validation is removed. The installer embeds the corrected flow.
+Version 1.0.3 fixes the procurement source-page HTTP 400 where a project library
+does not expose `File_x0020_Size`. The indexed-ID query now selects
+`File/Length` with `$expand=File`. Size limits, queue records, manifests and
+before-read version checks all use that file-object property. No source
+column is added or changed. This was the v1.0.3 correction; the current
+procurement update is v1.0.6. Results and the existing worker need no update
+for the subsequent source metadata fixes.
+Version 1.0.4 attempted to fix a false source-change rejection:
+the same PDF had list-item `Modified` of `2025-04-18T12:35:56Z` but file
+`TimeLastModified` of `2025-06-17T11:15:08Z`, with matching 104,959-byte sizes.
+That release expanded `ListItemAllFields/Modified` and compared it
+against the scanned item's `Modified`. Its before/after reads checked file
+`TimeLastModified`, length and list-item `Modified`.
+The existing job identity and manifest use of list-item `Modified` is unchanged.
+Further live evidence showed list-item `Modified` of `2023-05-15T13:38:45Z`
+versus expanded `ListItemAllFields/Modified` of `2023-05-15T16:38:45Z` for
+the same PDF, with matching 2,736,857-byte lengths. The cause of this endpoint
+representation difference is not established; no timezone offset is guessed.
+Version 1.0.5 supersedes the expanded-item approach: both before/after reads
+use the same `/lists(guid'...')/items` collection as discovery, filtered by
+indexed item ID, expanding `File/Length` and `File/TimeLastModified`.
+It checks item identity, list-item `Modified`, and length against discovery,
+then checks identity, item/file timestamps and length across the content read.
+These replace the existing two metadata requests rather than adding requests.
+Job identity, manifest timestamps and source read-only protection are unchanged.
+Version 1.0.6 fixes binary corruption confirmed by the October 20 export:
+all 51 staged PDFs differ from their manifest sizes and contain UTF-8 replacement
+characters in binary data. One 95,077-byte source became a 165,918-byte staged
+copy. The prior SharePoint HttpRequest upload used a string-valued body surface;
+setting `application/octet-stream` did not preserve the PDF bytes.
+The replacement uses the SharePoint connector's binary `CreateFile`/`UpdateFile`
+body, explicitly decoding the content envelope with `base64ToBinary`.
+Existing staged files are updated by the identifier returned from
+`GetFileMetadataByPath`; new files use `CreateFile`, without assuming overwrite.
+A subsequent stored-length check must pass before manifest publication and
+queue/cursor advancement. Binary round-trip, retry and corrupt-upload regression
+tests pass. Source reads and source-version guards are unchanged.
+
+**October 20 recovery is still pending:** updating procurement fixes future
+uploads, not the 51 existing finalized queue jobs. Do not reset scan bookmarks,
+delete queue history, relax the worker byte-count check, or attempt to repair
+replacement characters in place. Recovery must reread the original source with
+identity/version checks, replace only ERP-owned damaged snapshots, and account
+for existing `WORKER_FAILED` results/queue states before retrying the worker.
+Do not overwrite imported evidence or human review work. The existing worker
+and Results do not need reinstalling for the upload correction itself.
+The updated procurement package is `ERP_Procurement_PDF_v1.0.6.zip`.
+Its live upload and the existing-job recovery have not yet been accepted.
+
+Only procurement needs updating; Results 1.0.3 and the installed worker can remain.
+For an installation still using Results v1.0.0/v1.0.1, import the current
+Results package to get the corrected hash/schema handling. An installed
+Results v1.0.2 or v1.0.3 does not need updating for v1.0.5's procurement-only
+fix. When a Results update is needed, update the existing flow rather than
+creating another consumer. The worker need not be reinstalled.
+Once both corrected packages are imported, no generator rerun or reimport is
+needed for this same version. Importing alone does not establish live
+acceptance: confirm the procurement schema check and a queued job's worker/
+results round trip in run history.
+The package is built from the original procurement export; retain
+any later live customizations through an explicit merge rather than replacing
+them blindly.
+
+The selected future PO Lines integration policy is automatic reconciliation
+of validated, unambiguous PDF evidence, holding unresolved findings/conflicts
+for review and preserving tracker receiving/status fields. This policy is
+**not implemented or enabled** by 1.0.6. A successful procurement run was
+confirmed after the timestamp fix, but October 20 evidence proves the staged
+PDFs were corrupted and the worker rejected them. Downstream import still
+needs verification. A shared business-line identity and coordinated tracker/PDF
+writer behavior must be validated before that writer is enabled, so tracker
+refresh/deactivation cannot duplicate or undo PDF updates.
 
 ```text
 Confirmed source systems
@@ -65,10 +1256,12 @@ HOU ERP maintenance and control layer
         +-- Review, mapping, reconciliation, and audit states
         |
         v
-Future family-specific processing (Flow 3, only when requirements and data are available)
+Implemented HOU ERP processing
+        +-- Flow 3: tracker imports into ERP PO Lines; PDF staging/review pipeline
+        +-- Flow 4: manual operational reporting from ERP lists
         |
         v
-HOU OPS production system
+Future approved family processors / HOU OPS production integration
 ```
 
 Intake may identify, classify, log, index, or flag a document for review even
@@ -109,7 +1302,7 @@ ingestion depend on a future production processor.
 
 ### HOU ERP lists currently in the Flow 1 design
 
-The v1.0.7A builder references these lists:
+The v1.0.8 builder retains these maintenance lists from v1.0.7A:
 
 - **ERP Projects** — find/create/update by project number; preserve existing
   manager-entered project names; persist source-project URL and sync time.
@@ -145,40 +1338,86 @@ automatic live schema discovery.
 
 ### Current implementation and verification status
 
-The available builder is labeled **ERP Intake - SI Projects v1.0.7A**. It
-includes schema preflight, flow-generation checks, date formatting, and
-staged package output. These are builder-level controls.
+**Live baseline:** v1.0.8 was imported and passed a live run on October 19;
+the user confirmed its saved Source Document link opened the actual file.
+Earlier v1.0.7A records included properties-page links and many `OTHER`
+categories. Successful old events remain protected, so the new build does
+not repair that backlog. These observations are not permission diagnoses;
+the available exports alone do not explain missing procurement activity.
 
-The reported Power Automate run reached SharePoint but failed validation on
-date fields formatted with seconds. The builder was then changed to emit
-minute-precision local date/time strings. A subsequent request exposed a
-different blocker: a 287-character source URL was rejected by a Hyperlink
-column, with SharePoint's "Invalid URL value" error wrapped as connector
-`502 BadGateway`. The user verified that a short, GUID-based `Doc.aspx` link
-opens the same document. The builder now preserves short source links and
-uses this route for overlength links containing a validated document GUID.
-The current builder also validates the trigger's SharePoint file `UniqueId`
-and uses it when a long sharing link does not expose a parseable GUID.
-Live runs showed long path-style links with no GUID at all, so those now
-fall back to a short library item link (`.../600000%20Projects/Forms/DispForm.aspx?ID=<item ID>`);
-this link shape still needs to be opened and confirmed. Links are never
-truncated. This changes navigation only, not source-record or event identity.
-The latest builder change addresses the reported `Source_Link` failure where
-the explicit unsupported-link guard surfaced as an `int()` conversion error;
-the rebuilt package still needs a controlled persistence test. Flow 1's
-runtime status remains **pending confirmation**. Do not interpret a completed
-build or green static audit as runtime success.
+**Current build:** v1.0.8 (`V108-RELEASE-20261019-R1`) in
+[`ERP Live Intake.ps1`](./ERP%20Live%20Intake.ps1), a self-contained copy of
+[`LIve intake flow`](./LIve%20intake%20flow). Tests enforce identical copies.
+The standalone script has a UTF-8 BOM so Windows PowerShell 5.1 decodes the
+inherited Unicode text correctly; source parity ignores that encoding marker.
+It retains the v1.0.7A maintenance/replay state machine, concurrency of one,
+source/event keys, review-state protections and no-production-write boundary.
 
-Before broad live use:
+- **File-opening links:** use the validated SharePoint file GUID with
+  `Doc.aspx?sourcedoc=...&action=default`, regardless of original URL length.
+  When neither the trigger nor its same-site sharing link supplies a usable
+  GUID, read the file's `UniqueId` from the source library by item ID (GET only).
+  Missing/invalid/zero GUIDs fail explicitly; there is no properties-page fallback
+  and no URL truncation. Folder/system-noise records do not invoke the lookup.
+- **Classification:** ordered candidates are evaluated in bulk, filtered once,
+  and the first matching family and reason are saved using four actions inside
+  the classifier scope. No per-rule condition actions or per-file HTTP calls
+  are added by classification. RFQs and quotations, shipping and receiving,
+  review comments, document registers, workpacks, credit notes, contracts,
+  AFEs and expense evidence have distinct rules. Transmittal attachments that
+  cannot be identified more precisely use `TRANSMITTAL_SUPPORT`, not a false
+  claim that every attachment is a transmittal cover sheet.
+- **Conservative identity:** copied PR filenames are recognized; a bare filename
+  such as `PR 625003-001.xlsx` loses its extension before identity parsing.
+  Cross-project, nonnumeric-suffix, and explicit multi-PR candidates are rejected.
+  This still creates only requisition headers, not Material Demand Lines.
+- **Evidence limits:** a file category does not establish invoice amount,
+  paid expense, receipt quantity, approval, or completed work. Unknowns remain
+  `OTHER`; no OCR or master-parts-list claims are used to guess.
 
-1. Confirm the current HOU ERP list schemas and required unique constraints.
-2. Rebuild and import the latest script version.
-3. Test on a controlled known document (the project notes identify a
-   Kaskida PR, project 625003, as a candidate).
-4. Confirm the expected Intake Log, Source Documents, and applicable Project
-   or Requisition records in SharePoint.
-5. Inspect failures and verify no writes occurred outside the intended HOU
-   ERP lists.
+**Build on Windows:** run the script as before and select the original
+`ERP_Intake_SI_Projects_v1.0.6_RevA.zip` donor. Existing schema/uniqueness
+attestations remain mandatory. In both Source Documents and Intake Log,
+`DocumentFamily` must be Text or a Choice column that accepts the new values:
+`RFQ`, `QUOTATION`, `REVIEW_COMMENTS`, `DOCUMENT_REGISTER`, `WORKPACK`,
+`SHIPPING`, `RECEIVING`, `EXPENSE_SUPPORT`, `CREDIT_NOTE`, `CONTRACT`, `AFE`,
+`TRANSMITTAL_SUPPORT`. Keep existing choices; do not rename fields or discard
+old families. The filter panel is not proof of the column's configured choices.
+Pause the import if column compatibility cannot be verified.
+
+The script emits `ERP_Intake_SI_Projects_v1.0.8.zip` and its build audit to the
+Desktop. Optional parameters `-StarterPackagePath`, `-SourceDocumentsListId`,
+`-IntakeLogListId`, `-ProjectsSourceUrlField`, `-OutputDirectory` support repeatable
+builds. `-SchemaContractVerified` is an explicit operator attestation of the
+displayed contracts, not automatic live schema discovery.
+
+**Verification:** the original Live Intake donor is not available in this
+workspace. Local tests build a temporary synthetic donor, exercise the actual
+builder and its regression audit, and test generated expressions. They do not
+authenticate to SharePoint, prove import compatibility with the actual donor,
+or run Windows PowerShell 5.1. The Oct 15 export contains 616 rows (not the
+current 1,000+ live inventory); tests reduce its 370 `OTHER` records to at most
+40 without forcing every document into a known type.
+
+Remaining broad-use acceptance checks (the successful run/link test above
+does not establish all of these):
+
+1. Confirm the current schemas, new family values and required unique constraints.
+2. Build from the original donor and import as **Update**, with no old run active.
+3. Test approved PDF, Excel, Word and text examples, including the long-path PDF
+   that previously opened properties. Confirm its saved link opens the file;
+   whether it previews or downloads depends on file type and browser support.
+4. Check a PR, RFQ, quotation, transmittal cover, review-comment attachment and
+   unknown file. Verify header creation, family/reason, and no material-line writes.
+5. Replay an unchanged event: no duplicate rows and no reset of reviewed state.
+   A missing or inaccessible file must fail explicitly, not report success.
+
+This build affects future eligible events. Successful old receipts stay protected;
+the existing backlog needs a separate approved, resumable ERP-record repair.
+Flow 2 remains off. Its matching link/classifier changes are built in R15 and
+tested offline and subsequently exercised in one controlled live R15 run
+(989 -> 1039). Broader acceptance and lock-overlap hardening are still pending.
+Do not treat a local green test as runtime confirmation.
 
 ## Flow 2 — reconciliation and inventory
 
@@ -204,7 +1443,9 @@ alter the other. If a shared contract changes, update both files and re-verify
 both.
 
 Flow 2 uses staged deployment. R8 `DISCOVERY` is the proven read-only baseline.
-R14 (v0.3.1) is the current SI Projects resumable backfill increment. It reads up to
+R15 (v0.3.2) is the current SI Projects resumable backfill increment; it keeps
+the R14 schedule and lock and adds Live Intake v1.0.8 links, categories and PR
+rules (see **R15 source links and categories**). It reads up to
 50 files after a durable ID checkpoint and processes eligible records
 sequentially, with create-missing-only access to the four HOU ERP maintenance
 lists. Validation-only mode (`$backfillValidationOnly = $true`: no business
@@ -218,8 +1459,9 @@ hourly with 200-file pages, which exceeded the owner's daily Power Platform
 request allowance; see **R14 action budget and lock expiry** below. The R14
 package runs **once nightly at 02:00 Central** with 50 files per run, and its
 lock expires so an abandoned run no longer blocks the flow.
-**R14 is imported but kept turned off** until the intake cleanup and sorters
-are built and tested, so the backfill does not use up the shared allowance.
+**Flow 2 stays turned off** until the intake cleanup and sorters
+are built and tested and lock-overlap hardening is validated, so the backfill
+does not use up the shared allowance or overlap an expired owner.
 Trigger concurrency remains off because Power Automate skips manually requested
 recurrence runs when that control is active; the control-row lock is the overlap
 guard. Full multi-source `REPAIR` and Modified-time catch-up remain deferred.
@@ -278,16 +1520,17 @@ cannot reach it. Record that gap instead of substituting a GUID.
 
 The builder uses the verified starter
 `ERPReconciliationStarter_20261013183727.zip` and emits
-`ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip` next to it for import
-through **Power Automate > Import > Import Package (Legacy)**. The last known
-good R8 read-only package,
-`ERP_Reconciliation_SI_Projects_v0.2.0_DISCOVERY.zip`, remains unchanged and
-available for rollback.
+`ERP_Reconciliation_SI_Projects_v0.3.2_REPAIR_PILOT.zip` next to it for import
+through **Power Automate > Import > Import Package (Legacy)**. R8 is the
+historical accepted read-only discovery baseline; retain an operator backup
+if available. Its old ZIP is not currently present in this workspace.
 
 The starter is the authority for values this builder must never fabricate.
 The build harvests the resolved library identifiers, the connection
-reference, and the `$connections`/`$authentication` parameters. It replaces
-the starter cadence with the weekly safety recurrence and removes trigger
+reference, and the `$connections`/`$authentication` parameters. In DISCOVERY
+mode it replaces the starter cadence with the weekly safety recurrence; the
+current resumable mode instead uses the nightly 50-file configuration.
+It removes trigger
 concurrency throttling, while retaining the generated source scope,
 pagination, filters, and processing chain. The build fails rather than
 guessing when the starter's trigger is not a `Recurrence` — which blocks
@@ -358,7 +1601,32 @@ For the first controlled run:
 Without a starter package the builder still writes
 `Flow2_Discovery.definition.json` and skips packaging.
 
-### R14 action budget and lock expiry (v0.3.1, current)
+### R15 source links and categories (v0.3.2, current)
+
+`V2-RECON-SOURCE-LINK-CLASSIFIER-20261019-R15` keeps R14's cadence, batch size
+and lock unchanged and matches Live Intake v1.0.8:
+
+- **Links.** Before any ERP write, each new file resolves its file GUID (the
+  file's UniqueId, then a same-site `?d=w` sharing-link GUID, then a read-only
+  `GET .../items(<ID>)/File?$select=UniqueId` on SI Projects). The Source
+  Document URL is `_layouts/15/Doc.aspx?sourcedoc={GUID}&action=default`. An
+  unresolved GUID fails the file instead of saving the properties page
+  (`DispForm.aspx`). The lookup adds one action only when the GUID is missing.
+- **Categories.** The same 34 ordered first-match rules as Live Intake (RFQ,
+  QUOTATION, SHIPPING, RECEIVING, EXPENSE_SUPPORT, CONTRACT, AFE,
+  TRANSMITTAL_SUPPORT and the others); `ClassificationReason` is looked up from
+  the chosen category. New Choice values must exist on both lists before use.
+- **PR numbers.** Project prefix, one hyphen, numeric suffix, no extension and
+  no multi-PR filenames.
+- `tests/classification_cases.py` holds the shared examples both flows must
+  pass. Existing records are not changed; backlog repair is separate.
+
+Build it the same way (save over `Reconciliation-Intake.ps1`), import as an
+**Update** and keep it **off**. The R14 overlap caveat below still applies:
+the run deadline cannot stop an action already in progress, so lock hardening
+is required before turning Flow 2 on.
+
+### R14 action budget and lock expiry (v0.3.1)
 
 `V2-RECON-RESUMABLE-BACKFILL-20261016-R14` fixes the R13 failures seen on
 2026-10-15 and 2026-10-16:
@@ -389,18 +1657,21 @@ Without a starter package the builder still writes
 - **Run deadline.** Each file starts with **Check Backfill Run Deadline**.
   After `$backfillRunDeadlineMinutes = 180` from the claim, every remaining file
   fails immediately without writing; the page fails, the cursor stays, and the
-  lock is released normally. The deadline is limited to half the expiry, so a
-  throttled run stops writing long before another run could take over its lock.
-  Writes stay safe to repeat (find before create), so the next night
-  redoes the page from the same cursor.
+  lock is released if cleanup succeeds. The deadline is limited to half the
+  expiry, but it is a pre-file guard rather than an in-flight cancellation.
+  Writes are designed to be safe to repeat (find before create), so a later
+  run redoes the page from the same cursor. **Safety limitation:** this check
+  runs before a file and cannot stop a throttled action already in flight.
+  An expired lock can therefore still permit overlap. Keep Flow 2 OFF until
+  ownership/overlap hardening is implemented and validated.
 
-**Deployment (keep it off).** Import
-`ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip` through Import Package
+**Deployment (keep it off).** Import the current
+`ERP_Reconciliation_SI_Projects_v0.3.2_REPAIR_PILOT.zip` through Import Package
 (Legacy) as an **Update** of the existing reconciliation flow, select the
 existing SharePoint connection, and leave the flow **turned off**. Turn it on
-only after the intake cleanup and sorters are live and their daily action use is
-known. When it is turned on, the first nightly run takes over the old lock and
-continues from the saved `LastItemID`. Check the owner's Power Platform request
+only after lock-overlap hardening is validated and intake/sorter request use is
+known. After those gates, the first nightly run can take over the old lock and
+continue from the saved `LastItemID`. Check the owner's Power Platform request
 usage after the first few nights before raising the batch size.
 
 ### R13 resumable SI Projects backfill
@@ -441,7 +1712,10 @@ and indexing, integer checkpoint, one matching row, and a blank owner before
 claiming it. A missing list, malformed row, or held lock fails explicitly
 before reading source files or writing business records.
 
-#### First deployment: validate paging, then enable writes
+#### Historical R13 deployment procedure - not authorization to enable R15
+
+The following records the earlier controlled paging/write tests. Current R15
+must stay OFF until the lock-overlap and request-budget gates above pass.
 
 1. Finish or cancel all old Flow 2 runs and turn the old pilot off. An older
    pilot does not honor this new lock. Keep Flow 1 unchanged.
@@ -520,7 +1794,8 @@ Claim and commit requests do not automatically retry ambiguous outcomes.
   authoritative: rerun from its current cursor.
 - **Held lock:** a second run inside the 12-hour window fails without taking
   ownership or releasing the other run's lock. The 180-minute run deadline
-  stops the owning run's writes long before the lock can expire.
+  checks before starting another file, but does not cancel an action already
+  in flight. It does not guarantee that the old owner has stopped writing.
 - **Rechecking an already processed range:** only with every Flow 2 run
   stopped, move the cursor backward, not forward. Existing event keys make
   unchanged completed files safe to revisit. Inspect the prior failure first.
@@ -600,7 +1875,8 @@ deliberately narrow write stage modelled on Live Intake v1.0.7A:
 12. Never delete records, write to source sites, write to HOU OPS, or touch
     Material Demand.
 
-Deploy the R12 package with only one write-capable Flow 2 enabled. If importing
+Historical R12 acceptance procedure (not a current deployment instruction):
+deploy the package with only one write-capable Flow 2 enabled. If importing
 as a **new** flow, turn the previous pilot off first. Leave R8 available as the read-only
 rollback. Run it once manually and review `Repair_Pilot_Summary` plus any
 diagnostics. Then run the same flow a second time: every selected record should
@@ -616,8 +1892,9 @@ runs, potentially longer with throttling; do not start overlapping runs.
 The unchanged source pagination threshold is 5,000 per library, so an eligible
 count of exactly 5,000 is not proof that the whole library was inventoried.
 Repeated runs do not advance a checkpoint
-or automatically drain all eligible records. Larger-scale backfill requires
-the deferred durable queue/checkpoint work; do not simply remove the cap.
+or automatically drain all eligible records. Larger-scale backfill uses the
+R13+ durable checkpoint described above;
+do not simply remove this historical bounded pilot's cap.
 
 ### Identity compatibility
 
@@ -649,11 +1926,13 @@ Flow 2 must reuse Flow 1's exact timestamp normalization, project-context,
 classification, safety/noise, short-link, and conservative requisition rules.
 It must not introduce a second interpretation of the same source item.
 
-### Reconciliation control queue — repair phase only
+### Proposed reconciliation work queue - future multi-source/windowed phase
 
-Read-only discovery does not create, read, or require a queue list. Before
-enabling repair or resumable backfill, add an approved durable checkpoint
-mechanism. The current proposed contract is a HOU ERP maintenance list named
+Read-only discovery does not create, read, or require a queue list. R13-R15
+already use **ERP Reconciliation Control** for the single-source ID bookmark
+and run lock. The following queue is a separate future design, not an existing
+list or a prerequisite to recreate the implemented control list. Its proposed
+contract is a HOU ERP maintenance list named
 **ERP Reconciliation Queue**; an authorized owner must create or approve it
 if the flow owner lacks list-design permissions.
 
@@ -678,7 +1957,10 @@ Queue items must be claimed with an optimistic concurrency check, not a blind
 reclaimed, using a documented time threshold. Attempts must be bounded and
 terminal failures must remain visible.
 
-### Hourly coordinator — repair phase only
+### Proposed hourly coordinator - not implemented or enabled
+
+This future design is not the current nightly 50-file backfill and must not
+be enabled without a verified request budget and overlap-safe ownership.
 
 For each verified source root, the recurrence creates one immutable work unit
 covering a fixed interval:
@@ -696,9 +1978,9 @@ The work-unit key must deterministically include mode, source scope, root,
 window start, and window end. A duplicate queue create is a safe no-op after
 the existing row is re-fetched and validated.
 
-### All-history backfill — repair phase only
+### Proposed queue-based all-history backfill - future extension
 
-Backfill is enabled by inserting approved `BACKFILL` work units into the
+In this future design, backfill would be enabled by approved `BACKFILL` work units in the
 queue. It must not be implemented as an unbounded branch inside every hourly
 run.
 
@@ -712,7 +1994,7 @@ Start with a conservative batch size, such as 200 items, and adjust only from
 observed runtime and throttling evidence. A throttled batch must preserve its
 checkpoint and retry later; it must not be marked complete.
 
-### Discovery decision contract
+### Discovery decision contract (R8 baseline; R15 classifier supersedes it)
 
 For each eligible non-folder, non-noise source item, discovery:
 
@@ -725,8 +2007,8 @@ For each eligible non-folder, non-noise source item, discovery:
 4. Derives project folder, project number/name, procurement context, PO/PR
    context, and conservative requisition candidate.
 5. Applies Flow 1's file-type and functional-area expressions.
-6. Applies all 24 Flow 1 document-family classifier rules in the same order,
-   with the same family names and classification reasons.
+6. R8 applies its historical 24 ordered document-family rules; the current
+   R15 builder uses the 34 v1.0.8 rules and shared regression examples.
 7. Captures source identity, raw link, project context, transaction context,
    and classification in Power Automate run output only.
 8. Summarizes discovered, eligible, invalid/noise, and source-read status.
@@ -750,8 +2032,9 @@ For each eligible non-folder, non-noise source item:
    scope before constructing a key.
 2. Derive Source Record Key and Source Event Key using the contracts above.
 3. Look up the exact Intake Log event and Source Document record.
-4. If the exact Intake Log event exists, record the item as already covered
-   and perform no HOU ERP business-data write.
+4. For current resumable backfill, only an exact `SUCCESS` event with matching
+   SourceRecordKey establishes completion. An existing non-success event
+   blocks advancement rather than being silently counted as covered.
 5. Create each missing maintenance artifact using the same conservative
    order and payload rules as Flow 1. Never update an artifact that already
    exists.
@@ -782,7 +2065,8 @@ already required by Flow 1:
 - ERP Requisitions `Title`.
 - ERP Source Documents `Title` (Source Record Key).
 - ERP Intake Log `Title` (Source Event Key).
-- ERP Reconciliation Queue `Title` (work-unit key).
+- ERP Reconciliation Control `Title` (current scope checkpoint/lock key).
+- ERP Reconciliation Queue `Title` only if the future work-queue design is implemented.
 
 Before the first controlled discovery run:
 
@@ -811,31 +2095,32 @@ Before enabling repair:
 8. Confirm throttling/failure preserves checkpoints and produces a visible
    retry or terminal state.
 
-**Status: first-release design recorded in
-[`Reconciliation flow`](./Reconciliation%20flow). Member-safe discovery is
-the active phase and does not require source GUIDs. The read-only discovery
-definition is generated as `Flow2_Discovery.definition.json`. Static parity
-verification confirms Flow 1-compatible identity, safety, project,
-transaction, file-type, functional-area, and 24-rule classification
-contracts; three paginated source reads; source-failure isolation; and zero
-write operations. The first imported package exposed hourly overlapping runs,
-and the second controlled run proved that 34 per-file actions remained too
-slow even at 20-way concurrency. Release R8 keeps the weekly safety cadence,
-manual-test-compatible trigger, approved-path filtering, and distinct source
-namespaces, while replacing all per-file loops with six bulk `Select`
-transformations. A new controlled runtime validation is still required.
-Replay/collision handling and create-missing maintenance writes remain
-intentionally disabled until the repair phase.**
+**Current status:** R8's bulk discovery completed a controlled live run with
+10,326 records. Subsequent bounded create-only pilots and R13 checkpointed
+writes also ran live. R15 in [`Reconciliation flow`](./Reconciliation%20flow)
+now has v1.0.8 links, 34-category classification and PR identity parity.
+A controlled R15 live run advanced checkpoint 989 -> 1039 and released its
+owner; that does not prove all categories, PR writes or overlap safety.
+Repair writes are implemented, not future-only, but
+the flow must remain **OFF** until lock-overlap hardening and request-budget
+validation pass. Full multi-source/windowed reconciliation and the proposed
+work queue remain future scope. Historical procedures above are not current
+authorization to enable it.
 
-## Flow 3 — family processing and production
+## Flow 3 — implemented procurement and future family processing
 
-Flow 3 is the future home for real, family-specific processing, such as a
-verified PR/material-demand processor. It may only mark a processor
+Flow 3 already imports tracker data into HOU ERP, and its merged PDF branch
+stages documents for review (not yet live-accepted). The separate broader
+repository v1.3.0 inventory implementation is not confirmed deployed.
+Additional family processors, such as a
+verified PR/material-demand processor, remain future work. Only mark a processor
 available when that processor actually exists, has confirmed inputs and
 business rules, and has been tested. Production writes to HOU OPS require
 separate approval, schema/access verification, and controlled testing.
 
-**Status: future scope; do not implement based on assumptions.**
+**Status:** tracker processing is live; the PDF pipeline is under live
+validation. PR/material-demand and HOU OPS production writers remain future
+scope; do not implement them based on assumptions.
 
 ## Post-ingestion ERP roadmap — forward planning
 
@@ -888,14 +2173,22 @@ all of the following before it is imported:
 5. **Offline-first testing.** Importers are developed against local copies in
    `samples/` (gitignored) before touching SharePoint.
 
-Verified on 2026-10-15 from the definitions in this repository:
+Repository source-protection checks cover the following (static/local
+verification, not a live tenant audit):
 
 - Flow 1 (`LIve intake flow`): every create/update targets
-  `sites/HoustonOperationsERP`; project-site URLs are only used to build
-  links. `DeleteItem` is blocked by a build-time safety check.
+  `sites/HoustonOperationsERP`; v1.0.8 can additionally read a source file GUID
+  by item ID when needed for a valid file-opening link.
+  `DeleteItem` is blocked by a build-time safety check.
 - Flow 2 (`Flow2_RepairPilot.definition.json`): the only action on
-  `sites/SystemsIntegrationProjects` is a read (`GetFileItems`); all `PostItem`
-  and HTTP `POST` calls target `sites/HoustonOperationsERP`.
+  `sites/SystemsIntegrationProjects` actions are reads (`GetFileItems` and the
+  R15 file-GUID HTTP lookup); all `PostItem` and HTTP `POST` writes target
+  `sites/HoustonOperationsERP`.
+- Flow 3, merged PDF procurement and PDF Results: source metadata/content
+  operations are read-only; staging, list provisioning and evidence writes
+  target HOU ERP. Excel script execution is restricted to ERP staging.
+- Flow 4: reads ERP lists and writes only its dedicated ERP Reports and company
+  OneDrive staging locations; weekly PDF recycling is confined to ERP Reports.
 
 ### Target Houston ERP capabilities
 
@@ -905,9 +2198,11 @@ views, subtotals, and charts.
 
 Constraint: no paid AI Builder is assumed. Data is obtained from structured
 sources (Excel workbooks via Office Scripts, SharePoint list data, and folder
-and file naming conventions). Scanned or free-form PDFs are indexed and linked
-as evidence, not parsed. Where no structured source exists, a simple entry
-form at the point of work is preferred over guessing.
+and file naming conventions), plus the authorized local Python/PyMuPDF/Tesseract
+reader. Supported native PO tables yield review candidates; scanned pages yield
+OCR text evidence, not reconstructed financial tables. The unattended cloud/
+workstation round trip is still unverified. Unsupported documents remain
+indexed/review evidence; entry at the point of work is preferable to guessing.
 
 | Capability | Likely source (from samples) | No-AI approach | Readiness |
 |---|---|---|---|
@@ -915,7 +2210,7 @@ form at the point of work is preferred over guessing.
 | Received POs (customer) | `Commercial/Contract/Purchase Order - <customer>` | Index documents; key values entered once per contract | Needs entry form |
 | Parts requisitions | PR workbooks (`PRQ` sheet) | Office Script reads both PR form versions | Strong — structured Excel |
 | Labor requisitions | PR lines with labor/service items; workpacks | Classify PR lines by UoM/model/description rules | Needs classification rules |
-| Issued POs to vendors | PO Tracker; `PO<number> <vendor> (<desc>)` folders | Office Script reads tracker; folder names give PO and vendor | Strong — first importer |
+| Issued POs to vendors | PO Tracker; PO PDFs and per-PO workbooks | Office Script imports tracker; native PDF reader produces review candidates | Tracker importer live; PDF review automation not yet live-accepted; PDF reconciliation into PO Lines pending |
 | Work orders and scopes of work | `Workpacks/<cabinet>/` Word workpacks | Index workpacks and drawing lists; status entered or tracked in a list | Needs status source |
 | Project milestone tracker | `Commercial/Invoicing/<invoice> Milestone N - P%` | Parse milestone and percentage from folder names; dates entered | Partial — names are structured |
 | Invoicing with subtotals and totals | Invoicing folders and workbooks | Invoice index plus amounts from structured files or entry; list views group by project with totals | Needs amount source |
@@ -933,7 +2228,7 @@ Reporting: SharePoint list views provide grouping, subtotals, and totals at no
 extra cost. Power BI dashboards are optional and depend on licensing for
 sharing.
 
-### Phased plan
+### Original phased plan (progress updated below)
 
 1. **Profile the ingested ERP data.** Review exports of the current ERP lists
    (Projects, Requisitions, Source Documents, Intake Log, Material Demand
@@ -955,8 +2250,11 @@ sharing.
 Each phase passes the change-control gates below before writing to any
 SharePoint list.
 
-**Status:** phase 2 importer built and validated offline (below). No SharePoint
-list has been created and nothing is deployed.
+**Status:** the tracker importer and its ERP lists are deployed; a successful
+Kaskida tracker run is confirmed. Manual PDF extraction/upload also passed.
+Merged PDF staging/results flows are imported but not yet live-accepted.
+Planning completeness, PR/receipt cross-checks and automatic PDF-to-PO Lines
+reconciliation remain pending. The tracker is not the sole financial authority.
 
 ### PO Tracker importer (Office Script)
 
@@ -1008,9 +2306,18 @@ Offline tooling (no SharePoint access needed):
 Script output schema `PO-TRACKER-IMPORT-2` adds a `rowHash` per line and a
 stable `exceptionKey` per exception so the flow can upsert without duplicates.
 
-### ERP Procurement Import flow (PO Trackers, invoices, and RFQs → ERP lists)
+### Standalone procurement v1.3.0 (repository build, not the deployed baseline)
 
-A separate scheduled flow ("ERP Procurement Import", daily 06:00 Central)
+**Deployment distinction:** the following describes the broader standalone
+v1.3.0 repository implementation, not the current imported PDF merge. The
+October 19 live exports contained a configured 625003 tracker import without
+this project/document inventory. The PDF merge preserves that configured
+tracker branch, runs hourly with a daily tracker gate, and discovers numbered
+libraries for PDF review independently. Do not regenerate the deployed merged
+flow with this older standalone builder or claim that ERP Procurement Documents
+is being populated live without run evidence.
+
+The standalone scheduled flow ("ERP Procurement Import", daily 06:00 Central)
 built by `tools/build_procurement_import_flow.py` from the exported starter
 `ERPPOTracker_*.zip`. The builder keeps the starter's flow identity, so the
 output `ERP_Procurement_Import_v<version>.zip` imports as **Update**.
@@ -1041,7 +2348,8 @@ Classification cues that match exactly one type are marked
 `CLASSIFIED_BY_FILENAME_OR_FOLDER`; conflicting cues are retained as
 `REVIEW_REQUIRED` rather than guessed. This is a filename/path heuristic, not
 business verification; naming conventions and samples need review during the
-controlled run. The flow no longer depends on a hard-coded project list.
+controlled run. This standalone implementation does not depend on a hard-coded project list;
+that does not expand the preserved live tracker's project configuration.
 
 Projects without a matching PO Tracker folder or workbook are skipped and
 receive an **ERP Import Runs** row with status `SKIPPED_NO_TRACKER`; these do
@@ -1072,8 +2380,10 @@ This provides the requested parts/status/cost detail **for the lines present
 in successfully imported trackers**; it does not yet prove an exhaustive
 project-wide parts register. Completeness depends on each project having a
 current and correctly structured tracker, successful parsing, and review of
-import exceptions. Direct PO PDFs and per-PO Excel workbooks are currently
-indexed as documents only: their line items are not added to ERP PO Lines.
+import exceptions. In this standalone inventory build, direct PO PDFs and per-PO Excel workbooks
+are indexed as documents only: their line items are not added to ERP PO Lines.
+The separately merged PDF review pipeline extracts supported PDF candidates
+into review lists, also without writing ERP PO Lines.
 Invoice/RFQ contents likewise do not alter ordered quantities or costs.
 Reconcile tracker PO/line counts against source documents before treating this
 as a complete or finance-authoritative parts ledger.
@@ -1090,16 +2400,19 @@ they can be fully inventoried. SharePoint permissions, `FileDirRef` filtering,
 connector behavior, and discovered project/file counts still require a
 controlled live run.
 
-Content extraction from the newly indexed documents is deliberately deferred.
-The currently confirmed tools (SharePoint, Power Automate, and Office Scripts)
-do not provide PDF OCR, and the per-PO Excel files may not share a known
-layout. A later extraction phase needs an approved OCR/document-processing
-service and representative PDF and workbook samples. The requested invoice candidates are invoice number,
+Content extraction is not part of this standalone inventory build. The
+approved workstation reader now provides local PO PDF extraction and OCR
+evidence through the merged pipeline above; no paid OCR service is assumed.
+Invoice/RFQ content extraction and per-PO Excel parsing remain unimplemented
+and need verified layouts/rules and representative samples.
+The requested invoice candidates are invoice number,
 supplier, invoice/due dates, PO number, currency, subtotal/tax/total, and line
 items; RFQ candidates are RFQ number, buyer/requester, issue/response-due
 dates, supplier/recipients, PO/project number, currency, and requested line
-items. Extracted values should remain review candidates until a person checks
-them; no automatic ERP posting is in scope.
+items. These remain review candidates. For PO PDFs specifically, the user
+approved future automatic reconciliation of validated, unambiguous evidence
+with conflicts held for review; that policy is not implemented in the current
+build and must not be confused with blanket automatic posting.
 
 For each discovered project with a tracker:
 
@@ -1126,11 +2439,35 @@ until paging is added. Tests: `tests/test_flow3_procurement_import.py`; the
 source-protection test also covers this flow (tracker staging copies and
 Office Script runs must target the ERP site).
 
-## HOU ERP — proposed lists and data
+#### Outstanding procurement review findings
 
-The following are requested capabilities, not completed schemas. Do not
-create these lists or automate them until the business fields, owners, data
-sources, permissions, retention, and validation rules are confirmed.
+The October 19 review identified additional issues that are not resolved by
+the PDF schema/query/timestamp corrections:
+
+- Standalone v1.3 list provisioning does not yet establish all required
+  server-enforced unique business keys. Do not equate generated schemas with
+  verified live uniqueness.
+- The tracker parser's `committedTotal` can include cancelled POs and combine
+  currencies without a labelled currency breakdown. Treat it as a diagnostic
+  value, not a finance-authoritative total. Flow 4 separately filters cancelled
+  commitments and groups currencies; that report logic is not the same sum.
+- Some standalone inventory/list reads remain bounded rather than fully
+  paginated, with continuation handling still requiring hardening. The newer
+  PDF branch has its own indexed-ID paging and explicit queue-page guards;
+  those do not fix every older standalone read.
+- PDF candidates cannot safely share the tracker writer until stable line
+  identity, revision ordering, provenance, conflicts and vanished-line
+  deactivation are coordinated. The user approved validated-auto reconciliation,
+  not the current unqualified promotion of every extracted line.
+
+## HOU ERP — destination readiness and business-data gates
+
+The October 20 portal build now prepares versioned destination schemas for
+these areas under the user's explicit approval. Those are candidate destination
+contracts, not connected importers or verified upstream business mappings.
+The gates below still apply before collecting real data or automating posting.
+Portal Deploy success is recorded, but provisioning a destination does not
+establish a working importer, complete data or approved financial/HR use.
 
 | Proposed HOU ERP data area | Requested outcome | Information needed before implementation |
 |---|---|---|
@@ -1166,8 +2503,10 @@ employee schedules require privacy and access review. Projected receiving
 dates need an authoritative source and must be distinguished from confirmed
 receipt dates.
 
-**Status: requirements/access not yet confirmed; no calendar flows should be
-built yet.**
+**Status:** the portal build prepares an operations-event destination and a
+separate restricted Time Off holding area. Sources, category/lifecycle rules,
+access delegation and calendar synchronization remain unconfirmed; no Outlook
+calendar/PTO synchronization flow is implemented.
 
 ## Flow 4 - manual ERP reporting (v1.2.0 weekly report library)
 
@@ -1263,9 +2602,9 @@ clipped with an ellipsis.
 
 OneDrive for Business is a standard connector. Its native **Convert file**
 action converts staged HTML to PDF; the flow waits 20 seconds after creating
-the HTML and applies exponential retries. Actual licensing, tenant policies,
-conversion behavior, PDF layout, and live list contracts still require a
-tenant test; local package tests do not establish runtime success.
+the HTML and applies exponential retries. Local package tests alone do not establish licensing, tenant policy, conversion
+behavior, layout or live list compatibility. The successful live runs below
+provide bounded evidence; they do not prove all failure/replacement cases.
 The user confirmed a successful v1.0.1 live run through PDF save, snapshot
 archive, and baseline publication on October 16, 2026. Its exported PDF
 exposed missing background bars and repetitive findings. v1.1.0 was rendered
@@ -1345,8 +2684,12 @@ fails before conversion as a conservative application guard, not a guarantee
 of the converter's service limits. Very large reports may require a later
 split-report design.
 
-No source-site access, ERP list writes, Office Scripts, external renderers,
-email, file deletion, or changes to Flow 1/2/3 are included. Report HTML,
+No source-site access, ERP list writes, Office Scripts, external runtime
+renderers, email, permanent file deletion, or changes to Flow 1/2/3 are included.
+The report does recycle the previous weekly PDF before renaming its replacement.
+Failure between those steps can leave the canonical report name absent; recovery
+requires inspecting the pending PDF and site recycle bin. Publication hardening
+remains outstanding. Report HTML,
 PDFs, and JSON snapshots contain operational information: restrict both
 destinations to authorized readers. Staging/archive retention is manual in
 this release; files accumulate and no cleanup policy is assumed.
@@ -1464,12 +2807,18 @@ If a gate depends on unavailable information or permissions, record the
 blocker and stop that work. Do not compensate by guessing, broadening
 permissions, or silently falling back to a different data source.
 
-## Open item
+AI-generated reference data, including the proposed master parts list, is
+unverified candidate data. Preserve provenance and corroborate entries against
+manufacturer information and actual procurement/engineering documents before
+using them as authoritative mappings, quantities, prices or specifications.
+Do not let candidate data silently overwrite verified ERP records.
 
-The latest request ended with “I also wanted to add this in but havent done it
-yet..” but did not include the item to add. It is intentionally left
-unspecified here rather than inferred. Add it to this whitepaper when its
-requirements are provided.
+## Historical unspecified request
+
+An earlier request ended with “I also wanted to add this in but havent done it
+yet..” without specifying an item. This is not the latest request and does not
+supersede the explicit roadmap above. No additional requirement is inferred
+from that unfinished sentence.
 
 ## Work log
 
@@ -1477,16 +2826,130 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
-### Current status (October 16, 2026)
+### Current status (reviewed October 21, 2026)
 
 | Flow | Release | Live status |
 |---|---|---|
-| Flow 1 - ERP Live Intake | v1.0.7A | Passing. Protected; not modified by later work. |
-| Flow 2 - ERP Reconciliation | R14 v0.3.1 resumable backfill (nightly, 50 files) | Fixed and packaged; **kept turned off** until intake cleanup and sorters are tested. Report shows its health as NOT VERIFIED. |
-| Flow 3 - ERP Procurement Import | v1.3.0 | Live. Imports PO Trackers and indexes procurement documents (metadata only). |
+| Flow 1 - ERP Live Intake | v1.0.8 | Imported and live-tested on October 19: run succeeded and the new Source Document link opened the actual file. |
+| Flow 2 - ERP Reconciliation | R15 v0.3.2 resumable backfill (nightly, 50 files) | Controlled live checkpoint 989 -> 1039 succeeded and owner cleared. **Keep turned off** pending overlap/budget hardening. Report health remains NOT VERIFIED. |
+| Flow 3 - ERP Procurement Import | Existing configured tracker branch + PDF merge v1.0.6 current build | Tracker import live. October 20 export confirms 51 corrupted PDF snapshots despite successful cloud scans. Binary-safe upload fix tested locally; deployment and existing-job recovery pending. Standalone v1.3.0 inventory is not confirmed deployed. |
+| ERP PDF Results / workstation worker | v1.0.6 package; installed Results v1.0.3 and existing worker can remain | Hourly Results runs and scheduled worker execution confirmed. Worker rejects size mismatches; zero review records. No successful live end-to-end import yet. |
 | Flow 4 - ERP Reporting | v1.2.0 | Live run confirmed. Manual only, no email, weekly folder library. |
+| ERP Portal | v1.0.2 Deploy / Refresh / Maintenance | Deploy success recorded October 20. Refresh and visual/access acceptance unconfirmed; no approved recurrence. |
+| ERP Site Facelift / Restore | v1.1.3 connector packages; rebuilt Restore | v1.1.2 partially applied; recovery/redeployment success and actual homepage state unconfirmed. Preserve backup/lock evidence and use the dedicated Restore path. |
 
 ### Entries
+
+- **October 21, 2026 - History/README reconciliation.** Reviewed the full
+  README, available checkpoint summaries and retrieved recent main-chat turns.
+  Preserved later facelift observations already recorded here; that separate
+  session's transcript was unavailable, so no new live outcome was inferred.
+  Corrected stale setup/Next instructions, distinguished original portal from
+  facelift recovery, recorded the Refresh cadence recommendation as unconfigured,
+  and corrected R15/worker evidence and historical package/branding references.
+  The attached Portal builder matches the workspace v1.0.2 builder byte-for-byte.
+  Documentation only; no flows executed, tenant changes or scheduling changes.
+
+- **October 20, 2026 - Portal deployment and facelift recovery sequence.**
+  Initial Refresh stopped before lock acquisition because Deploy had not
+  created Portal Control. The first Deploy then failed on the chart formatter's
+  raw less-than comparison (SharePoint XML error beneath connector 502).
+  v1.0.2 retained the equivalent comparison fix, added the original PNG logo
+  reference and passed 20 local portal tests. Subsequent Deploy success is
+  recorded above. The separate facelift moved to the authorized SharePoint
+  connector rather than requiring new PnP consent. Its v1.1.2 apply published
+  two pages before failing exact URL readback; v1.1.3 encodes library URL spaces.
+  Restore v1.1.3 was rebuilt to replace unsupported Parse JSON pattern checks
+  with explicit validation. Completed recovery and final tenant acceptance
+  remain unconfirmed; do not treat the partial apply as an automatic rollback.
+
+- **October 20, 2026 - Inventory-based Houston ERP portal v1.0.2.** Verified
+  the completed live inventory and prepared three coordinated portal flows:
+  Deploy, Refresh and Maintenance. Added native workspace pages, named views,
+  16 future destination schemas, five portal support lists, JSON-formatted
+  metric/readiness cards, currency-separated commitments and record-distribution
+  bars. Existing dependencies are checked against the actual exported list
+  IDs/field types; original operational records/default views/homepage remain
+  unchanged. Sensitive future destinations are restricted at creation.
+  Housekeeping is approval/retention-guarded and limited to retired portal
+  metrics, never existing jobs/reports/operational data. Shared durable locking
+  prevents overlapping portal flows. Desktop/mobile preview rendered locally.
+  This initial build milestone was followed by the deployment/recovery sequence
+  above; final rendering, permissions and live Refresh acceptance remain unconfirmed.
+
+- **October 20, 2026 - Binary snapshot corruption v1.0.6.** Examined all 51
+  PDF/manifest pairs in the user's cloud export: every staged PDF has an
+  incorrect byte count and binary-to-text corruption. The scheduled worker is
+  running and correctly rejects these files. Replaced string-body HTTP PDF
+  uploads with binary SharePoint CreateFile/UpdateFile operations and added a
+  stored-length check before manifest publication. The simulator now reproduces
+  the old UTF-8 corruption instead of silently decoding it correctly.
+  **82 PO-related tests and 2 source-protection tests passed.** Existing jobs
+  still require controlled recovery; no queue resets, source writes, worker
+  guard bypass or automatic PO Lines writer were introduced.
+
+- **October 19, 2026 - Flow review and first hardening build.** Baseline: all
+  75 tests passed, but review identified navigation, classification, lock-expiry,
+  procurement idempotency/summary/paging and report-publication gaps. Started
+  with Live Intake v1.0.8: file-GUID resolution instead of properties-page links,
+  bulk ordered classification, distinct evidence categories and conservative PR
+  identity. Added generated-flow behavioral, package, platform-limit and source
+  protection tests. All 94 offline tests passed at that stage; backlog repair
+  remains pending. Other flows were not changed by that initial release.
+  The master parts catalog was received
+  but has not been validated; it is an unverified reference, not an ERP authority.
+  Live Intake v1.0.8 was then imported and passed a live run; its new link
+  opened the actual source file.
+- **October 19, 2026 - Flow 2 R15 (v0.3.2).** Brought Reconciliation in line
+  with Live Intake v1.0.8: the same 34 ordered categories, file-GUID links with a
+  read-only lookup instead of the properties page, and the same conservative PR
+  numbers. Reasons are looked up by category so expressions stay under the
+  8,192-character limit. Shared test cases keep both flows aligned. All 97
+  offline tests passed. Kept off; lock overlap hardening is still pending.
+
+- **October 19, 2026 - Tiber PDF reader and manual Windows bridge.** Verified
+  the local dependencies and native total recovery using intact same-cell
+  PDF words, retained raw evidence and unresolved arithmetic findings, added
+  Tiber total labels and quotation routing. The user confirmed three documents,
+  43 native line candidates and JSON/HTML upload to SharePoint. This did not
+  approve financial lines or prove scanned-table extraction.
+- **October 19, 2026 - Connected PDF automation v1.0.0.** Built the self-contained
+  Windows installer, 15-minute scheduled worker, merged procurement PDF staging
+  and hourly Results importer. Scope is all numbered project libraries, not
+  only 600000/526000. Preserved the supplied live tracker's configuration,
+  connections and identity; moved its daily schedule behind an hourly gate.
+  Windows task registration succeeded. Live exports proved the broader
+  standalone v1.3.0 document inventory was not deployed.
+- **October 19, 2026 - Live tracker replay.** The user supplied a successful
+  625003 run log: 654 lines, 109 POs, zero errors, 292 warnings, 106/106
+  reconciled blocks and no created/updated/deactivated rows. The parser
+  reported committedTotal 2,650,546.27 and unmatched footer total 15,159.59;
+  those are tracker/parser values, not verified paid cost or financial truth.
+- **October 19, 2026 - PDF cloud compatibility fixes v1.0.1-v1.0.3.**
+  Corrected the live `_x0053_ha256` internal field name, added useful schema
+  diagnostics, moved unsupported Parse JSON `pattern` validation into workflow
+  actions, and replaced unavailable `File_x0020_Size` with expanded
+  `File/Length`. The user confirmed both v1.0.3 packages imported.
+- **October 19, 2026 - Timestamp guards v1.0.4-v1.0.5.** Live evidence exposed
+  file/item timestamp differences and then a three-hour discrepancy between
+  item endpoints. v1.0.4 did not resolve the latter. v1.0.5 uses the same
+  list-items collection for discovery and both metadata checks; no offset is
+  guessed. 79 PO-related plus 2 source-protection tests passed locally.
+  A successful procurement run was subsequently confirmed, as recorded below;
+  the scheduled queue-to-review round trip remains unconfirmed.
+  Updated the installer/docs, removed superseded generated PDF
+  ZIPs and recorded the end-of-day handoff. No commits were made for this PDF work.
+- **October 19, 2026 - Approved next PO Lines policy.** The user chose automatic
+  reconciliation of validated, unambiguous PDF evidence, preserving tracker
+  receiving/status fields and holding warnings/conflicts. Implementation,
+  shared business identity/revision rules and tracker-writer coordination are
+  still pending; current PDF flows write review evidence only.
+- **October 19, 2026 - Procurement run succeeded (approximately 20:26 UTC).**
+  After the v1.0.5 handoff, the user confirmed procurement worked. The screenshot
+  shows overall success, PDF library scanning and rotation completed. This
+  supersedes the earlier pending procurement-run status, but does not show
+  per-job staging counts or prove workstation extraction/Results import.
+  Updated the VP progress report to reflect this milestone.
 
 - **October 13-15, 2026 - Flow 2 reconciliation.** Built discovery parity with
   Live Intake, then bounded write pilots (R10 25 records, R11 100, R12
@@ -1495,10 +2958,11 @@ above.
 - **October 15, 2026 - Procurement data.** Built the read-only PO Tracker
   Office Script importer (schema `PO-TRACKER-IMPORT-2`) with a workbook test
   harness, then Flow 3 **ERP Procurement Import** and its `ERP Procurement.ps1`
-  builder. Through v1.3.0 it discovers all project folders, imports tracker
-  lines into ERP PO Lines with exceptions and run history, and indexes PO,
-  invoice, and RFQ files in ERP Procurement Documents. Source project files
-  remain read-only.
+  builder. The standalone repository build through v1.3.0 implements project
+  discovery, tracker-line imports and PO/invoice/RFQ metadata inventory.
+  October 19 live exports subsequently confirmed only the older configured
+  tracker baseline was deployed; the broader inventory must not be labelled
+  live. Source project files remain read-only.
 - **Through October 16, 2026 - Business case.** Houston ERP business case revised
   through Rev7.
 - **October 16, 2026 - Flow 4 ERP Reporting v1.0.0-v1.0.2.** Manual PDF report
@@ -1524,14 +2988,41 @@ above.
   cancelled after 23h45m while holding the lock, and the lock never expired.
   R14 runs nightly at 02:00 Central with 50 files, stores a timestamped lock
   that expires after 12 hours (the legacy lock is taken over automatically),
-  and stops writing 180 minutes after the claim. Kept off to save the action
-  allowance for the other flows.
+  and checks a 180-minute deadline before each file. That does not stop an
+  in-flight action or guarantee overlap safety. Kept off for lock hardening
+  and to preserve the shared allowance.
 
 ### Next
 
-1. Clean up intake (Live Intake and Flow 3 data quality: vendor-name variants,
-   missing units and currencies, open import findings).
-2. Build internal sorters (scope and rules to be defined before building).
-3. Turn Flow 2 R14 back on once the other flows are tested and their daily
-   action use is known.
-4. Revise Flow 4 to report the sorted data and data-quality measures.
+1. Resolve the recorded partial site facelift first: inspect latest run/homepage
+   state, retain the original backup/journals, and use the rebuilt v1.1.3
+   Restore after confirming inactivity. Do not blindly clear its lock, import
+   duplicate flows or rerun Portal Deploy as a recovery shortcut. After
+   confirmed recovery, preflight/apply v1.1.3 and validate pages, logo and access.
+   Run Refresh after presentation acceptance and measure request consumption.
+   Keep Refresh/Maintenance manual until the relevant acceptance/budget gates pass.
+2. Deploy the binary-safe procurement correction and perform controlled recovery
+   of the 51 corrupted legacy staged PDFs and any worker-failure results. A
+   successful scan did not prove valid staged bytes. Validate the full staging ->
+   workstation -> Results review import and measure request use.
+3. Implement the approved validated-auto PDF-to-PO Lines policy with shared
+   business identity/revisions, conflict handling and coordinated tracker
+   upsert/deactivation. Preserve receiving/status data; prevent duplicate
+   commitments. Validate before enabling writes.
+4. Repair historical ERP links/categories through an approved resumable
+   ERP-record repair; successful old Intake events are not replayed blindly.
+   Continue vendor/unit/currency and import-finding cleanup.
+5. Define/build the requested seven-area sorters: Procurement,
+   Requisitions/Material Demand, Engineering, Commercial, Document Control,
+   Logistics and Project Management. Dedicated lists were requested, with
+   manual acceptance first and a proposed 01:00 nightly schedule afterward;
+   rules/schemas and shared action use still need validation.
+6. Harden Flow 2 ownership against expired-lock/in-flight overlap, validate
+   request use, then consider enabling the current R15 (not R14) backfill.
+   Do not turn it on merely because the other flows passed.
+7. Implement verified PR/material-demand processing and further corroborating
+   PO/receipt sources; do not make the tracker a mandatory or sole authority.
+8. Harden weekly report publication/recovery and complete replacement/failure
+   acceptance. Add sorted/new data only when its schemas and meaning are verified.
+9. Keep proposed calendars, production Gantt, P&L, employee/expense data and
+   regional tickets gated on their respective sources, permissions and rules.
