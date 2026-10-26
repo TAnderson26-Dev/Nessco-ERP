@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import sys
 from pathlib import Path
@@ -109,8 +110,27 @@ def cmd_pipeline(args) -> int:
     return 0
 
 
+def _export_schemas(source: str) -> set[str]:
+    from .ingest import package_files
+    schemas = set()
+    for name, data in package_files(source).items():
+        if name.rsplit("/", 1)[-1] == "START.json":
+            try:
+                schemas.add(json.loads(data.decode("utf-8-sig")).get("schemaVersion"))
+            except (ValueError, AttributeError):
+                continue
+    return schemas
+
+
+def _print_findings(findings: list[dict], verbose: bool) -> None:
+    for f in findings:
+        if f["severity"] != "INFO" or verbose:
+            print(f"  {f['severity']:6} {f['code']}: {f['fact']}")
+
+
 def cmd_health(args) -> int:
-    from .health import analyze_export, library_roots, write_report
+    from . import flows as flow_inventory
+    from .health import SCHEMA as HEALTH_SCHEMA, analyze_export, library_roots, render_markdown, write_report
     from .pipeline import build_pipeline, latest_packages
     if args.pipeline == "auto":
         pipeline = build_pipeline() if latest_packages() else None
@@ -118,20 +138,56 @@ def cmd_health(args) -> int:
         pipeline = None
     else:
         pipeline = json.loads(Path(args.pipeline).read_text(encoding="utf-8-sig"))
-    result = analyze_export(args.export, pipeline=pipeline, baseline=args.baseline,
-                            library_roots=library_roots(), stuck_hours=args.stuck_hours,
-                            stale_days=args.stale_days)
-    out = Path(args.out) if args.out else ROOT / "diagnostics" / "health" / (result["runId"] or Path(args.export).stem)
-    write_report(result, out)
-    e = result["export"]
-    print(f"Health {result['runId']}: export {e['status']}, {e['lists']} lists, {e['sourceFiles']} source rows, "
-          f"{e['errors']} export errors")
-    print("  " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
-    for f in result["findings"]:
-        if f["severity"] != "INFO" or args.verbose:
-            print(f"  {f['severity']:6} {f['code']}: {f['fact']}")
+    health_source = flow_source = None
+    for export in args.export:
+        schemas = _export_schemas(export)
+        if HEALTH_SCHEMA in schemas:
+            health_source = export
+        if flow_inventory.SCHEMA in schemas:
+            flow_source = export
+        if not schemas & {HEALTH_SCHEMA, flow_inventory.SCHEMA}:
+            print(f"{export}: no Health Check or Flow Inventory START.json found", file=sys.stderr)
+            return 1
+    result = flows_result = None
+    if health_source:
+        result = analyze_export(health_source, pipeline=pipeline, baseline=args.baseline,
+                                library_roots=library_roots(), stuck_hours=args.stuck_hours,
+                                stale_days=args.stale_days)
+    if flow_source:
+        flows_result = flow_inventory.analyze_flows(flow_source, baseline=args.baseline)
+    if result and flows_result:
+        links = flow_inventory.link_chain(result, flows_result, pipeline)
+        result["findings"] = sorted(result["findings"] + links, key=lambda f: (
+            {"DEFECT": 0, "WARN": 1, "INFO": 2}.get(f["severity"], 3), f["code"]))
+        result["counts"] = dict(Counter(f["severity"] for f in result["findings"]))
+        result["chainLinks"] = links
+    run_id = (result or flows_result)["runId"] or Path(args.export[0]).stem
+    out = Path(args.out) if args.out else ROOT / "diagnostics" / "health" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    if result:
+        if flows_result:
+            result["flowInventory"] = flows_result
+        write_report(result, out)
+        if flows_result:
+            with (out / "health-report.md").open("a", encoding="utf-8") as fh:
+                fh.write("\n" + flow_inventory.render_markdown(flows_result))
+        e = result["export"]
+        print(f"Health {result['runId']}: export {e['status']}, {e['lists']} lists, {e['sourceFiles']} source rows, "
+              f"{e['errors']} export errors")
+        print("  " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
+        _print_findings(result["findings"], args.verbose)
+    else:
+        (out / "summary.json").write_text(json.dumps(flows_result, indent=2, default=str), encoding="utf-8")
+        (out / "health-report.md").write_text(flow_inventory.render_markdown(flows_result), encoding="utf-8")
+    if flows_result:
+        e = flows_result["export"]
+        print(f"Flows {flows_result['runId']}: export {e['status']}, {e['flows']} flows, {e['definitions']} "
+              f"definitions, {e['errors']} export errors")
+        print("  " + ", ".join(f"{k} {v}" for k, v in sorted(flows_result["counts"].items())))
+        _print_findings(flows_result["findings"], args.verbose)
     print(f"Report written to {out} (health-report.md, summary.json)")
-    return 2 if result["counts"].get("DEFECT") else 0
+    defects = (result or {}).get("counts", {}).get("DEFECT") or (flows_result or {}).get("counts", {}).get("DEFECT")
+    return 2 if defects else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -181,8 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--baseline", default=str(DEFAULT_BASELINE))
     p.set_defaults(func=cmd_pipeline)
 
-    p = sub.add_parser("health", help="Analyze an ERP Health Check export (folder or ZIP)")
-    p.add_argument("export")
+    p = sub.add_parser("health", help="Analyze ERP Health Check and/or Flow Inventory exports (folders or ZIPs)")
+    p.add_argument("export", nargs="+", help="Health Check and/or Flow Inventory export(s); both are linked")
     p.add_argument("--out", help="Output folder (default: diagnostics/health/<runId>)")
     p.add_argument("--pipeline", default="auto",
                    help="auto (build from packages/releases), none, or a pipeline.json path")

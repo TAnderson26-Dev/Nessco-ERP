@@ -405,6 +405,179 @@ def check_chain(exp: dict[str, Any], library_roots: dict[str, str]) -> tuple[lis
                  "filesReachingList": dict(reach.most_common()), "libraries": per_library}
 
 
+PROJECT_FIELDS = ("ProjectNumber", "ProjectNumer", "Project_x0020_Number", "ProjectNo", "Project")
+NAME_FIELDS = ("FileName", "SourceName")
+SYNC_FIELDS = ("SourceModified", "LastSourceSync")
+PROJECT_RE = re.compile(r"(?<!\d)(\d{6})(?!\d)")
+
+
+def _project_of_path(path_key: str) -> str | None:
+    """'path:600000 projects/625003 - x/...' -> '625003' (the project-root folder is the truth)."""
+    parts = path_key[5:].split("/")
+    m = PROJECT_RE.match(parts[1]) if len(parts) > 2 else None
+    return m.group(1) if m else None
+
+
+def _row_project(row: dict[str, Any], projects_by_id: dict[str, str]) -> tuple[str | None, str | None, bool]:
+    """(field, project number, field present). Lookups resolve through ERP Projects."""
+    for field in PROJECT_FIELDS:
+        lookup = row.get(field + "Id")
+        if field + "Id" in row:
+            if lookup in (None, "", 0):
+                return field, None, True
+            return field, projects_by_id.get(str(lookup), f"<ERP Projects id {lookup}>"), True
+        if field in row:
+            value = row[field]
+            if isinstance(value, dict):
+                value = value.get("Title") or value.get("Description") or value.get("Url")
+            m = PROJECT_RE.search(str(value or ""))
+            return field, (m.group(1) if m else (str(value) if _filled(value) else None)), True
+    return None, None, False
+
+
+def check_fidelity(exp: dict[str, Any], library_roots: dict[str, str]) -> tuple[list, dict]:
+    """Does each ERP row agree with the project root it came from? The source libraries are the truth."""
+    out: list[dict[str, Any]] = []
+    files: dict[str, dict[str, Any]] = {}
+    lib_of_root: dict[str, str] = {}
+    fully_read: set[str] = set()
+    errors = [str(e.get("resource", "")) for e in exp["errors"] or [] if isinstance(e, dict)]
+    project_folders: dict[str, str] = {}
+    for lib_id, src in exp["sources"].items():
+        if not any(r.startswith(f"source-{lib_id}") for r in errors):
+            fully_read.add(lib_id)
+        for f in src["items"]:
+            ref = urllib.parse.unquote(str(f.get("FileRef") or "")).lower()
+            if not ref.startswith(SOURCE_PREFIX):
+                continue
+            rel = ref[len(SOURCE_PREFIX):]
+            lib_of_root.setdefault(rel.split("/")[0], lib_id)
+            if str(f.get("FSObjType")) == "1" and rel.count("/") == 1:
+                m = PROJECT_RE.match(rel.split("/")[1])
+                if m:
+                    project_folders.setdefault(m.group(1), f.get("FileRef"))
+            if str(f.get("FSObjType")) == "0":
+                for key in _file_keys(f):
+                    files[key] = f
+    projects_list = next((l for l in _visible(exp) if str(l["meta"].get("Title", "")).lower() == "erp projects"), None)
+    projects_by_id: dict[str, str] = {}
+    register: dict[str, Any] = {}
+    for row in (projects_list or {}).get("items", []):
+        m = PROJECT_RE.search(str(row.get("ProjectNumber") or row.get("Title") or ""))
+        if m:
+            projects_by_id[str(row.get("Id"))] = m.group(1)
+            register.setdefault(m.group(1), row.get("Title"))
+
+    table: dict[str, dict[str, int]] = {}
+    examples: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for lst in _visible(exp):
+        title = str(lst["meta"].get("Title") or lst["meta"].get("Id"))
+        stats: Counter = Counter()
+        seen: Counter = Counter()
+        for row in lst["items"]:
+            keys = _row_keys(row)
+            matched = {id(files[k]): files[k] for k in keys if k in files}
+            path_keys = [k for k in keys if k.startswith("path:")]
+            if not matched:
+                orphan = [k for k in path_keys if lib_of_root.get(k[5:].split("/")[0]) in fully_read]
+                if orphan:
+                    stats["orphan"] += 1
+                    examples[(title, "orphan")].append({"Id": row.get("Id"), "path": orphan[0][5:]})
+                continue
+            stats["linked"] += 1
+            for f in matched.values():
+                seen[f.get("FileRef")] += 1
+            truth = {p for f in matched.values() for k in _file_keys(f) if k.startswith("path:")
+                     if (p := _project_of_path(k))}
+            field, value, present = _row_project(row, projects_by_id)
+            if present and len(truth) == 1:
+                expected = next(iter(truth))
+                stats["projectChecked"] += 1
+                ex = {"Id": row.get("Id"), "field": field, "erp": value, "projectRoot": expected,
+                      "file": next(iter(matched.values())).get("FileRef")}
+                if not value:
+                    stats["projectMissing"] += 1
+                    examples[(title, "projectMissing")].append(ex)
+                elif value != expected:
+                    stats["projectMismatch"] += 1
+                    examples[(title, "projectMismatch")].append(ex)
+                else:
+                    stats["projectMatch"] += 1
+            if len(matched) == 1:
+                f = next(iter(matched.values()))
+                leaf = str(f.get("FileLeafRef") or str(f.get("FileRef", "")).rsplit("/", 1)[-1])
+                for nf in NAME_FIELDS:
+                    if _filled(row.get(nf)) and str(row[nf]).strip().lower() != leaf.lower():
+                        stats["nameMismatch"] += 1
+                        examples[(title, "nameMismatch")].append(
+                            {"Id": row.get("Id"), "field": nf, "erp": row[nf], "projectRoot": leaf})
+                        break
+                source_time = _parse_time(f.get("Modified"))
+                for sf in SYNC_FIELDS:
+                    synced = _parse_time(row.get(sf))
+                    if synced and source_time:
+                        stats["syncChecked"] += 1
+                        if (source_time - synced).total_seconds() > 60:
+                            stats["stale"] += 1
+                            examples[(title, "stale")].append(
+                                {"Id": row.get("Id"), "field": sf, "erp": row.get(sf),
+                                 "sourceModified": f.get("Modified"), "file": f.get("FileRef")})
+                        break
+        stats["duplicateSourceFiles"] = sum(1 for n in seen.values() if n > 1)
+        if stats["linked"] or stats["orphan"]:
+            table[title] = dict(stats)
+
+    for title, s in sorted(table.items()):
+        if s.get("projectMismatch"):
+            out.append(_finding("DEFECT", "PROJECT_MISMATCH", "DERIVED",
+                                f"{title}: {s['projectMismatch']} of {s['projectChecked']} row(s) carry a project number "
+                                "different from the project-root folder of their source file.", list=title,
+                                count=s["projectMismatch"], examples=examples[(title, "projectMismatch")][:5]))
+        if s.get("projectMissing"):
+            out.append(_finding("WARN", "PROJECT_MISSING", "DERIVED",
+                                f"{title}: {s['projectMissing']} of {s['projectChecked']} row(s) have an empty project "
+                                "although their source file sits in a project-root folder.", list=title,
+                                count=s["projectMissing"], examples=examples[(title, "projectMissing")][:5]))
+        if s.get("nameMismatch"):
+            out.append(_finding("WARN", "FILE_NAME_MISMATCH", "DERIVED",
+                                f"{title}: {s['nameMismatch']} row(s) name a different file than the source item "
+                                "they reference (renamed after intake, or mis-linked).", list=title,
+                                count=s["nameMismatch"], examples=examples[(title, "nameMismatch")][:5]))
+        if s.get("stale"):
+            out.append(_finding("WARN", "STALE_RECORD", "DERIVED",
+                                f"{title}: {s['stale']} of {s['syncChecked']} row(s) were captured before their source "
+                                "file last changed; the ERP holds an older version.", list=title, count=s["stale"],
+                                examples=examples[(title, "stale")][:5]))
+        if s.get("orphan"):
+            out.append(_finding("WARN", "ORPHAN_RECORD", "DERIVED",
+                                f"{title}: {s['orphan']} row(s) point to source paths that no longer exist in a fully "
+                                "read library (moved, renamed or deleted at the source).", list=title,
+                                count=s["orphan"], examples=examples[(title, "orphan")][:5]))
+        if s.get("duplicateSourceFiles"):
+            out.append(_finding("INFO", "DUPLICATE_SOURCE_ROWS", "DERIVED",
+                                f"{title}: {s['duplicateSourceFiles']} source file(s) are referenced by more than one "
+                                "row.", list=title, count=s["duplicateSourceFiles"]))
+    if projects_list is not None and project_folders:
+        missing = sorted(set(project_folders) - set(register))
+        extra = sorted(set(register) - set(project_folders))
+        if missing:
+            out.append(_finding("WARN", "PROJECT_FOLDER_NOT_IN_ERP", "DERIVED",
+                                f"{len(missing)} project-root folder(s) have no ERP Projects record: "
+                                + ", ".join(missing[:10]) + ("…" if len(missing) > 10 else "") + ".", count=len(missing),
+                                examples=[{"project": p, "folder": project_folders[p]} for p in missing[:10]]))
+        if extra and fully_read == set(exp["sources"]):
+            out.append(_finding("WARN", "ERP_PROJECT_NOT_IN_ROOTS", "DERIVED",
+                                f"{len(extra)} ERP Projects record(s) match no project-root folder: "
+                                + ", ".join(extra[:10]) + ("…" if len(extra) > 10 else "") + ".", count=len(extra),
+                                examples=[{"project": p, "title": register[p]} for p in extra[:10]]))
+    checked = sum(s.get("projectChecked", 0) for s in table.values())
+    matched = sum(s.get("projectMatch", 0) for s in table.values())
+    return out, {"lists": table, "projectChecked": checked, "projectMatch": matched,
+                 "projectAccuracy": round(matched / checked, 4) if checked else None,
+                 "projectFolders": len(project_folders), "erpProjects": len(register),
+                 "librariesFullyRead": len(fully_read)}
+
+
 def check_tracker(exp: dict[str, Any], now: dt.datetime, stale_days: float) -> tuple[list, dict]:
     out, trackers = [], []
     newest: dict[str, dict[str, Any]] = {}
@@ -488,8 +661,10 @@ def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
     status_findings, status_table = check_statuses(exp, now, stuck_hours)
     fill_findings, fill_table = check_fill(exp, pipeline)
     chain_findings, chain = check_chain(exp, library_roots or {})
+    fidelity_findings, fidelity = check_fidelity(exp, library_roots or {})
     tracker_findings, tracker = check_tracker(exp, now, stale_days)
-    findings += probe_findings + status_findings + fill_findings + chain_findings + tracker_findings
+    findings += probe_findings + status_findings + fill_findings + chain_findings + fidelity_findings \
+        + tracker_findings
     order = {"DEFECT": 0, "WARN": 1, "INFO": 2}
     findings.sort(key=lambda f: (order.get(f["severity"], 3), f["code"]))
     user = exp["site"].get("currentuser") or {}
@@ -505,7 +680,8 @@ def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
         "timeZone": (exp["site"].get("timezone") or {}).get("Description"),
         "counts": dict(Counter(f["severity"] for f in findings)),
         "findings": findings, "lists": check_activity(exp, now), "probes": probe_rows,
-        "statuses": status_table, "fillRates": fill_table, "chain": chain, "tracker": tracker,
+        "statuses": status_table, "fillRates": fill_table, "chain": chain, "fidelity": fidelity,
+        "tracker": tracker,
         "schemaAudit": {"status": audit_result["status"], "baselineRunId": audit_result["baselineRunId"]}
         if audit_result else None,
         "pipelineUsed": bool(pipeline),
@@ -539,8 +715,20 @@ def render_markdown(r: dict[str, Any]) -> str:
         lines.append(f"| {lib} | {s.get('files', 0)} | {s.get('referenced', 0)} | {s.get('reachedTargetList', 0)} | "
                      f"{s.get('stalledBeforeTargets', 0)} | {s.get('notIntakenSinceFirstIntake', 0)} |")
     lines += ["", "Source files referenced per ERP list: " + ", ".join(
-        f"{k} {v}" for k, v in (r["chain"].get("filesReachingList") or {}).items()), "",
-        "## Write probes", "", "| List | Create | Read | Update | Recycle |", "|---|---|---|---|---|"]
+        f"{k} {v}" for k, v in (r["chain"].get("filesReachingList") or {}).items()), ""]
+    fd = r.get("fidelity") or {}
+    acc = fd.get("projectAccuracy")
+    lines += ["## Accuracy against the project roots", "",
+              f"Project number correct on {fd.get('projectMatch', 0)} of {fd.get('projectChecked', 0)} checked rows"
+              + (f" ({acc:.1%})" if acc is not None else "") + f" · {fd.get('projectFolders', 0)} project-root "
+              f"folders · {fd.get('erpProjects', 0)} ERP Projects records", "",
+              "| List | Linked rows | Project ✓ | Project ✗ | Project empty | Name ✗ | Stale | Orphan | Dup files |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for lst, s in sorted((fd.get("lists") or {}).items()):
+        lines.append(f"| {lst} | {s.get('linked', 0)} | {s.get('projectMatch', 0)} | {s.get('projectMismatch', 0)} | "
+                     f"{s.get('projectMissing', 0)} | {s.get('nameMismatch', 0)} | {s.get('stale', 0)} | "
+                     f"{s.get('orphan', 0)} | {s.get('duplicateSourceFiles', 0)} |")
+    lines += ["", "## Write probes", "", "| List | Create | Read | Update | Recycle |", "|---|---|---|---|---|"]
     for p in r["probes"]:
         lines.append(f"| {p['list']} | {p['create']} | {p['read']} | {p['update']} | {p['recycle']} |")
     lines += ["", "## Lists", "", "| List | Template | ItemCount | Exported | Last modified | Idle days |",

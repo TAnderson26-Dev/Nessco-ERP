@@ -58,7 +58,15 @@ to it rather than presenting a summary as verbatim history.
 ACTIVE TASK
 -----------
 
-Started: 2026-10-26 14:35 UTC
+Started: 2026-10-26 15:10 UTC
+Task: Release 1b — ERP Flow Inventory flow (read-only Power Automate inventory)
+plus ERP-vs-project-root fidelity check, so the assistant sees how the site and
+flows actually operate.
+Status: Built and tested locally (see the 15:20 UTC entry at the end). Next
+owner step: import ERP_Health_Check_v1.0.0.zip and ERP_Flow_Inventory_v1.0.0.zip
+(Create as new), run both, download ERP Staging (both folders) and share the ZIP.
+
+Previous active task (built, awaiting owner run): 2026-10-26 14:35 UTC
 Task: ERP Health Check — in-tenant flow that diagnoses the SharePoint site and
 the flows ("most robust, most information possible"), plus offline analyzer.
 Status: Built and tested locally (see the 15:00 UTC entry at the end). Next
@@ -3645,3 +3653,37 @@ analyzer's source -> list chain check measures (files not intaken, files
 stalled before target lists). Field-level fidelity checks (e.g. project number
 in ERP vs the project-root folder the file lives in) are a candidate next step.
 
+2026-10-26 15:20 UTC — Release 1b: ERP Flow Inventory flow + fidelity check
+---------------------------------------------------------------------------
+OWNER: "can we build a flow that will extract all the necessary data from the
+site and can be analyzed? A diagnostic tools to give you eyes into how the site
+actually operates? Currently you have no ability to actually review the data in
+real time, which means you assume things work where maybe they dont."
+OWNER (ask_user): add the flow inventory and the fidelity check; build first,
+run later.
+
+BUILT (local only, not imported or run):
+- tools/build_flow_inventory_flow.py -> ERP_Flow_Inventory_v1.0.0.zip and
+  powershell/ERP Flow Inventory.ps1. A manual flow using only the read
+  operations of the Power Automate Management connector (ListUserEnvironments,
+  ListMyFlows, ListFlowsInEnvironment_V2, AdminGetFlow). It writes only to ERP
+  Staging and never touches the source site.
+- tools/diag/flows.py: identifies each deployed flow as a component and version
+  (DERIVED by exact diff when the definition is exported, otherwise INFERRED).
+  Findings: suspended, suspension pending, duplicate active, same trigger,
+  definition drift, unmapped, component not deployed, older version running.
+  link_chain: is the consumer of stalled files running?
+- health.check_fidelity: ERP rows vs the project-root folders (truth).
+  Findings: PROJECT_MISMATCH/MISSING, FILE_NAME_MISMATCH, STALE_RECORD,
+  ORPHAN_RECORD, PROJECT_FOLDER_NOT_IN_ERP, ERP_PROJECT_NOT_IN_ROOTS; the
+  report has an accuracy table per list.
+- `python -m tools.diag health <export> [<export> ...]` detects each schema,
+  links the two exports, and accepts one ERP Staging download holding both.
+- HEALTH and FLOW-INVENTORY were added to tools/diag/registry/components.json.
+- Tests: tests/test_flow_inventory.py (8) plus a fidelity test in
+  tests/test_diag_health.py; all 59 diagnostic tests pass.
+
+UNVERIFIED: whether import accepts the hand-built Power Automate Management
+connection reference; the AdminGetFlow body shape (properties.definition);
+whether ListMyFlows covers all ERP flows (it lists only flows the run account
+created). Still no run history. A local pass is not live acceptance.

@@ -761,3 +761,73 @@ libraries (Addendum A).
 `actions()` error output of failed reads. Tests: `tests/test_health_check.py`
 (flow, simulator) and `tests/test_diag_health.py` (analyzer, CLI, simulator
 round trip). A local pass is not live acceptance.
+
+## Release 1b — Flow Inventory and fidelity (as built, 2026-10-26)
+
+Owner request: give the assistant real "eyes" into how the site *and its flows*
+actually run, and show whether the ERP data matches the project roots.
+
+**ERP Flow Inventory flow** (`tools/build_flow_inventory_flow.py`,
+`packages/releases/ERP_Flow_Inventory_v1.0.0.zip`,
+`powershell/ERP Flow Inventory.ps1`, schema `ERP-FLOW-INVENTORY-1`):
+
+- A manual flow (concurrency 1). It uses only the **read** operations of the Power Automate
+  Management connector: `ListUserEnvironments`, `ListMyFlows`,
+  `ListFlowsInEnvironment_V2`, `AdminGetFlow`. The builder raises for any other
+  operation. No flow is changed, started or stopped, and nothing is read from or
+  written to the source site.
+- It writes `ERP Staging/ERP-Flows-<time>-<run>/` containing START, environments,
+  `flows-<env>` (state, connections, trigger/action summary, estimated
+  suspension), `admin-flows-<env>` (all users' flows, environment admin only),
+  `definition-<flowId>` (full deployed definition, environment admin only;
+  after the first refusal it stops trying and records one
+  `DEFINITIONS_NOT_AVAILABLE`), errors and COMPLETE.
+- It is a separate flow from the Health Check because the hand-built Power
+  Automate Management connection reference is **unverified at import**; if it
+  fails, the Health Check is unaffected.
+
+**Analyzer** `tools/diag/flows.py`:
+
+- **Identifies each deployed flow.** It matches by display name or by action
+  fingerprint against every built and exported package; flows bundled in
+  Processor Handoffs map to their own component.
+- **Version tag.** With a full definition it diffs against each candidate
+  (`DERIVED`, exact or N changes); otherwise it compares the summary
+  fingerprint (`INFERRED`).
+- **Findings:** `FLOW_SUSPENDED`, `FLOW_SUSPENSION_PENDING`,
+  `DUPLICATE_ACTIVE_FLOWS`, `SAME_SOURCE_TRIGGER`,
+  `DEPLOYED_DEFINITION_DRIFT`, `UNMAPPED_FLOW`, `COMPONENT_NOT_DEPLOYED`
+  (automatic components only), `OLDER_VERSION_RUNNING` and `EXPORT_*`.
+- **What deployed definitions read and write**, mapped with the pipeline
+  resolver.
+- **`link_chain`.** For each `STALLED_BEFORE_TARGET_LISTS` it names the
+  components that read the holding list and write onward lists. It reports
+  `CHAIN_CONSUMER_NOT_RUNNING` (DEFECT) when none of them is started, or
+  `CHAIN_CONSUMER_RUNNING` (WARN) when one is started but files still stall.
+
+**Fidelity** (`health.check_fidelity`). The source project-root folder is the
+truth. Rows linked to a source file are checked for:
+
+- project number (`PROJECT_MISMATCH`, `PROJECT_MISSING`; lookups resolve through
+  ERP Projects);
+- file name (`FILE_NAME_MISMATCH`);
+- capture time (`STALE_RECORD`);
+- vanished source paths in fully read libraries (`ORPHAN_RECORD`);
+- duplicate rows;
+- the project register in both directions (`PROJECT_FOLDER_NOT_IN_ERP`,
+  `ERP_PROJECT_NOT_IN_ROOTS`).
+
+The report adds an accuracy table per list.
+
+**CLI.** `python -m tools.diag health <export> [<export> ...]` detects each export's
+schema. One download of `ERP Staging` that contains both runs also works.
+When both are present, it links them and appends the flow report.
+
+**Limits:**
+
+- There is still no run history.
+- `ListMyFlows` sees only flows the run account created. Use the account that
+  owns the ERP flows, or an environment admin.
+- The `AdminGetFlow` body shape (`properties.definition`) is assumed.
+- Tests: `tests/test_flow_inventory.py` and `tests/test_diag_health.py`. A local
+  pass is not live acceptance.

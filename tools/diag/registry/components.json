@@ -195,6 +195,26 @@
       "outputsTo": ["ERP pages", "ERP views"],
       "tests": ["tests/test_erp_facelift_recovery.py", "tests/test_erp_facelift_legacy.py"],
       "searchTokens": ["Restore", "Description", "CustomFormatter"]
+    },
+    {
+      "componentId": "HEALTH",
+      "name": "ERP Health Check (whole-site diagnostic export)",
+      "packagePattern": "^ERP_Health_Check_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_health_check_flow.py"],
+      "dependsOn": [],
+      "outputsTo": ["ERP Staging export"],
+      "tests": ["tests/test_health_check.py", "tests/test_diag_health.py"],
+      "searchTokens": ["ERP-HEALTH-CHECK-1", "DIAG-PROBE"]
+    },
+    {
+      "componentId": "FLOW-INVENTORY",
+      "name": "ERP Flow Inventory (read-only Power Automate inventory)",
+      "packagePattern": "^ERP_Flow_Inventory_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_flow_inventory_flow.py"],
+      "dependsOn": [],
+      "outputsTo": ["ERP Staging export"],
+      "tests": ["tests/test_flow_inventory.py", "tests/test_diag_health.py"],
+      "searchTokens": ["ERP-FLOW-INVENTORY-1", "AdminDenied"]
     }
   ]
 }

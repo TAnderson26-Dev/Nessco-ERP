@@ -72,6 +72,14 @@ over between sessions; use the repository records below as project memory.
    with DEFECTs. The source → list chain table shows where files stop. The flow
    does not see run history; ask for portal run-history CSVs when needed.
    Tests: `tests.test_health_check tests.test_diag_health`.
+9. For the flows' real state (which flows are running, suspended, duplicated,
+   or drifted from the built package) and for ERP-vs-project-root accuracy, also
+   ask for the ERP Flow Inventory export (`ERP_Flow_Inventory_v1.0.0.zip`). Pass
+   both exports to `python -m tools.diag health <health zip> <flows zip>`. The
+   report then links stalled files to whether their consumer flow is running
+   (`CHAIN_CONSUMER_*`), and its "Accuracy against the project roots" section
+   compares ERP rows with the source folders (the truth). Tests:
+   `tests.test_flow_inventory`.
 
 ## Keeping the project record
 

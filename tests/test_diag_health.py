@@ -138,6 +138,47 @@ class HealthAnalyzerTests(unittest.TestCase):
         self.assertEqual(r["statuses"]["ERP Processing Queue"]["Status"], {"FAILED": 1, "PENDING": 1})
         self.assertEqual(r["findings"][0]["severity"], "DEFECT")
 
+    def test_fidelity_against_project_roots(self):
+        projects, docs = "aaaaaaaa-0000-4000-8000-000000000005", "aaaaaaaa-0000-4000-8000-000000000006"
+        url = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/600000%20Projects/625003%20X/"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = write_export(Path(tmp))
+
+            def edit(name, change):
+                doc = json.loads((root / name).read_text())
+                change(doc)
+                (root / name).write_text(json.dumps(doc))
+
+            edit("lists-1.json", lambda d: d["value"].extend([
+                {"Id": projects, "Title": "ERP Projects", "BaseTemplate": 100, "BaseType": 0, "Hidden": False},
+                {"Id": docs, "Title": "ERP Source Documents", "BaseTemplate": 100, "BaseType": 0, "Hidden": False}]))
+            edit(f"source-{LIB}-items-1.json", lambda d: d["value"].append(
+                {"Id": 7, "FSObjType": 1, "FileRef": "/sites/SystemsIntegrationProjects/600000 Projects/625004 Y"}))
+            (root / f"{projects}-items-1.json").write_text(json.dumps({"value": [
+                {"Id": 1, "Title": "X", "ProjectNumber": "625003"},
+                {"Id": 2, "Title": "Old", "ProjectNumber": "699999"}]}))
+            (root / f"{docs}-items-1.json").write_text(json.dumps({"value": [
+                {"Id": 1, "ProjectNumber": "625003", "SourceDocumentURL": {"Url": url + "f1.pdf"},
+                 "SourceModified": "2026-10-20T00:00:00Z"},
+                {"Id": 2, "ProjectNumber": "625099", "SourceUniqueId": hexid("f2"),
+                 "SourceModified": "2026-10-19T00:00:00Z"},
+                {"Id": 3, "ProjectId": 1, "SourceUniqueId": hexid("f3"), "FileName": "renamed.pdf"},
+                {"Id": 4, "ProjectNumber": "625003", "SourceName": "gone.pdf",
+                 "SourcePath": "/sites/SystemsIntegrationProjects/600000 Projects/625003 X"}]}))
+            r = health.analyze_export(tmp, pipeline=PIPELINE, library_roots={LIB: "600000 Projects"})
+            report = health.render_markdown(r)
+        codes = self.codes(r)
+        self.assertEqual(codes["PROJECT_MISMATCH"]["severity"], "DEFECT")
+        self.assertEqual(codes["PROJECT_MISMATCH"]["examples"][0]["erp"], "625099")
+        self.assertEqual(codes["STALE_RECORD"]["count"], 1)
+        self.assertEqual(codes["FILE_NAME_MISMATCH"]["examples"][0]["erp"], "renamed.pdf")
+        self.assertEqual(codes["ORPHAN_RECORD"]["count"], 1)
+        self.assertIn("625004", codes["PROJECT_FOLDER_NOT_IN_ERP"]["fact"])
+        self.assertIn("699999", codes["ERP_PROJECT_NOT_IN_ROOTS"]["fact"])
+        stats = r["fidelity"]["lists"]["ERP Source Documents"]
+        self.assertEqual((stats["projectChecked"], stats["projectMatch"], stats["projectMismatch"]), (3, 2, 1))
+        self.assertIn("Accuracy against the project roots", report)
+
     def test_missing_complete_is_a_defect(self):
         codes = self.codes(self.analyze(complete=False))
         self.assertEqual(codes["EXPORT_NOT_COMPLETE"]["severity"], "DEFECT")

@@ -263,3 +263,13 @@ a collector only (A1): one manual SharePoint-only flow exports the ERP site
 library metadata. The repository analyzer `tools/diag/health.py` does the
 analysis. It needs none of the A6 diagnostic lists. See
 [Design: Release 1a](./ERP_Diagnostic_Engine_Design.md#release-1a--erp-health-check-flow-as-built-2026-10-26).
+
+## A9. Release 1b — Flow Inventory and fidelity (2026-10-26)
+
+This is a collector only (A1). A second manual flow reads the Power Automate
+inventory using only the read operations of the Power Automate Management
+connector. Flows are never changed. The source site is not touched.
+
+The fidelity check compares ERP rows with the project roots, which are the truth
+per the sandbox rule. The analysis runs in the repository. See
+[Design: Release 1b](./ERP_Diagnostic_Engine_Design.md#release-1b--flow-inventory-and-fidelity-as-built-2026-10-26).

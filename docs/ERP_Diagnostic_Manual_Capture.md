@@ -122,3 +122,18 @@ Checkpoint IDs follow Requirements §3 (`CP-010` intake triggered …
 4. Put the ZIP in `diagnostics/inbox/` and run
    `python -m tools.diag health diagnostics/inbox/<zip>`. Optionally add
    portal run-history CSVs for the flows involved.
+
+## 5. ERP Flow Inventory export (flows' real state, 2026-10-26)
+
+1. Import `packages/releases/ERP_Flow_Inventory_v1.0.0.zip` (or build it with
+   `powershell/ERP Flow Inventory.ps1`) with **Create as new**.
+   - Select the SharePoint connection.
+   - Select or create a **Power Automate Management** connection, signed in as
+     the account that owns the ERP flows (an environment admin also gets full
+     definitions).
+   - If import rejects the connection, report the exact message.
+2. Run it manually. It only reads, and it writes
+   `ERP Staging/ERP-Flows-<time>-<run>`.
+3. Download that folder, or download `ERP Staging` with both the Health and Flows
+   folders in it. Then run
+   `python -m tools.diag health diagnostics/inbox/<health zip> diagnostics/inbox/<flows zip>`.

@@ -20,6 +20,10 @@
 - `tools/build_health_check_flow.py`: builds the ERP Health Check flow
   (`ERP_Health_Check_v1.0.0.zip`; Windows installer
   `powershell/ERP Health Check.ps1`).
+- `tools/build_flow_inventory_flow.py`: builds the read-only ERP Flow Inventory
+  flow (`ERP_Flow_Inventory_v1.0.0.zip`; Windows installer
+  `powershell/ERP Flow Inventory.ps1`). `python -m tools.diag health <health zip>
+  <flows zip>` analyzes both exports together (`tools/diag/flows.py`).
 
 ZIP filenames are unchanged. Historical instructions may mention only the
 basename; use the corresponding folder above. ZIPs remain ignored by Git
@@ -3942,6 +3946,22 @@ They are never written, moved or tampered with by any flow or diagnostic. The
 Health Check reads them with GET requests only, and its writes go to
 HoustonOperationsERP only.
 
+**Update (October 26, 2026) - Flow Inventory and fidelity (Release 1b, built,
+not yet run).** `ERP Flow Inventory` v1.0.0 is a manual flow. It uses only the
+read operations of the Power Automate Management connector. It exports every
+flow the run account owns (state, connections, trigger/action summary,
+suspension estimate) and, for an environment admin, all users' flows and the
+full deployed definitions. The analyzer:
+- matches each deployed flow to its repository component and version (exact
+  diff when definitions are available);
+- reports suspended, duplicated, drifted, unmapped and not-deployed flows;
+- tells whether the flow that should move stalled files onward is running.
+
+The Health Check analyzer now also measures **ERP accuracy against the project
+roots** (project number, file name, capture time, orphaned paths, and the
+project register in both directions). Run history is still not available.
+Details: [Design: Release 1b](./docs/ERP_Diagnostic_Engine_Design.md#release-1b--flow-inventory-and-fidelity-as-built-2026-10-26).
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
@@ -4013,6 +4033,13 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
+- **October 26, 2026 - ERP Flow Inventory + fidelity built (Release 1b).** Owner
+  request: a flow that extracts what the assistant needs to see how the site and
+  flows actually operate. Added `tools/build_flow_inventory_flow.py`,
+  `powershell/ERP Flow Inventory.ps1`, `tools/diag/flows.py`, the fidelity
+  check in `tools/diag/health.py`, multi-export `python -m tools.diag health`,
+  and `tests/test_flow_inventory.py`. HEALTH and FLOW-INVENTORY are added to the
+  component registry. 59 diagnostic tests pass. Local only; not imported or run.
 - **October 26, 2026 - ERP Health Check flow built (Release 1a).** Owner
   request: an in-tenant diagnostic of the SharePoint site and flows with the
   most information possible; ERP data declared expendable. Added
