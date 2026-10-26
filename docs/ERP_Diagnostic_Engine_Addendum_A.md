@@ -206,3 +206,51 @@ not tenant acceptance.
 - Retention period for checkpoints and packages.
 - Whether the Release 1 checkpoint level stays always on in production, or is
   enabled per flow.
+
+## A7. Second-pass additions (2026-10-26, after reviewing the builders)
+
+1. **Shared instrumentation library.**
+   - Today each builder defines its own action helpers, so hand-added
+     diagnostics would drift between flows.
+   - All instrumentation comes from one `tools/diag/instrument.py`.
+   - Conformance tests fail the build when a flow is not instrumented
+     correctly.
+2. **Error-code registry and a standard assertion.**
+   - Deliberate failures currently use ad hoc throws, e.g.
+     `int('SHAREPOINT_FIELD_VALIDATION_FAILED')` in the Flow 1 builder.
+   - Replace them with a standard `ASSERT_<CODE>` action.
+   - Register every code with its meaning, component, likely causes and
+     search tokens.
+3. **Deployed-vs-built definition diff.**
+   - The analyzer compares an exported live flow ZIP with the
+     repository-built ZIP, action by action.
+   - It catches designer hand edits that version stamps cannot.
+   - It works immediately on `packages/exports/` with no tenant change.
+4. **Buffered checkpoints.**
+   - Checkpoints accumulate in a variable and are written once per run in a
+     Finally scope that runs after all statuses.
+   - Inside parallel loops, use per-iteration Compose plus `Select`, never
+     a shared append.
+5. **Reuse Site Inventory as the schema probe.**
+   - The existing v1.0.0 inventory flow, with the October 20 export as the
+     baseline, provides Schema Audit without a new flow.
+6. **Package completeness marker.**
+   - Every export ends with `COMPLETE.json`, following the inventory
+     pattern.
+   - A package without it is analyzed as `INCOMPLETE_PACKAGE`, never as
+     healthy.
+7. **Truncation rule.**
+   - A captured value over its size limit records `truncated`, the original
+     length and a hash.
+   - The existing `take(...,50000)` captures adopt this shape.
+8. **Diagnostics must not break the ERP.**
+   - Diagnostic writes run in their own scope.
+   - A failed diagnostic write sets `DIAGNOSTIC_ENGINE_HEALTH = FAIL`. It
+     never fails or alters the business transaction.
+9. **One-command analysis.**
+   - `python -m tools.diag analyze <package>` is the assistant's entry
+     point.
+   - It is recorded in `.github/copilot-instructions.md` once Release 0
+     ships.
+
+Design: [ERP_Diagnostic_Engine_Design.md](./ERP_Diagnostic_Engine_Design.md).

@@ -1,0 +1,558 @@
+# ERP Diagnostic Engine — Engineering Design (Phases 1–25)
+
+**Date:** 2026-10-26
+**Status:** DRAFT for owner review. Nothing in this document is built,
+imported or enabled. Per requirements §52, no Power Automate flow is
+generated until this design is reviewed.
+**Inputs:**
+- [Requirements](./ERP_Diagnostic_Engine_Requirements.md) (original,
+  unchanged).
+- [Addendum A](./ERP_Diagnostic_Engine_Addendum_A.md) (governs where it
+  conflicts).
+- [ERP_Schema_Reference.md](../ERP_Schema_Reference.md).
+- The README.
+- The current builders in `tools/`.
+
+**Evidence labels used here:**
+- **[VERIFIED-REPO]:** checked in this repository on 2026-10-26.
+- **[VERIFY-TENANT]:** must be confirmed in the tenant before build.
+- **[DECISION]:** design choice open to owner review.
+
+---
+
+## Phase 1 — Overall architecture
+
+The engine has three tiers, matching Addendum A §A1:
+
+```
+ BUILD TIME (repository)            RUNTIME (tenant)                 ANALYSIS (repository)
+ ─────────────────────────          ─────────────────────────        ──────────────────────────
+ tools/build_*.py                   Instrumented ERP flows           tools/diag/analyze.py
+  + tools/diag/instrument.py  ──►    emit buffered checkpoints  ──►   joins evidence + manifest
+  → release ZIP                      DIAG — Export builds        │    → summary.json
+  → component manifest ─────────────────────────────────────────┼──► → ai-analysis.md
+  → error-code registry              evidence.json + COMPLETE    │    → regression case draft
+                                     Worker / PowerShell JSONL ──┘
+```
+
+Principles:
+
+1. **Thin runtime, smart repository.** Flows capture observations only.
+   Every conclusion is computed by tested repository code.
+2. **Static facts are never captured at runtime.** If the builder knows it,
+   the manifest records it. The flow stamps only `componentId`,
+   `packageVersion` and `buildSha`.
+3. **The diagnostic layer must never break the ERP.** Checkpoint writes run
+   in their own scope with `runAfter` on all statuses. A diagnostic write
+   failure is recorded as `DIAGNOSTIC_ENGINE_HEALTH = FAIL` and never fails
+   the business transaction.
+4. **Every artifact declares its completeness.** A package without
+   `COMPLETE.json` is reported as `INCOMPLETE_PACKAGE`, never analyzed as
+   healthy. This reuses the proven Site Inventory pattern [VERIFIED-REPO
+   `tools/build_site_inventory_flow.py`].
+
+## Phase 2 — Component dependency model
+
+Initial registry, from the README component table and the builders
+[VERIFIED-REPO]. IDs are stable; display names may change.
+
+| Component ID | Name | Package / source | Builder | Depends on → outputs to |
+|---|---|---|---|---|
+| `SRC-<root>` ×13 | Source project libraries (read-only) | tenant | — | → INTAKE-<root>, RECON |
+| `INTAKE-<root>` ×13 | Live intake watchers | `ERP_Intake_<root>_v1.2.0.zip` | `build_document_processors.py` over `build_paired_intake.py` v1.1.1 | SRC → ERP Intake Log, ERP Source Documents, Processing Queue |
+| `INTAKE-LEGACY-600000` | Flow 1 (PowerShell-built) | `LIve intake flow` | PowerShell builder | SRC-600000 → Intake Log, Source Documents. **Relationship to INTAKE-600000 [VERIFY-TENANT]: which one is enabled.** |
+| `RECON` | Reconciliation (manual) | `ERP_Reconciliation_v1.2.0.zip` | `build_paired_intake.py` + processors overlay | SRC, Reconciliation Control → same as INTAKE |
+| `PROC-SETUP` | Processors Setup | `ERP_Processors_Setup_v1.2.0.zip` | `build_document_processors.py` | → ERP schema, staging folders |
+| `PROC-DISPATCH` | Processors Dispatch | `ERP_Processors_Dispatch_v1.2.0.zip` | same | Processing Queue → PROC-* |
+| `PROC-PR` / `PROC-INVOICE` / `PROC-TRACKER` | Document processors | handoffs v1.2.0, tracker-only v1.2.0 | same / `build_procurement_import_flow.py` | Dispatch → Requisitions, Material Demand, PO Lines, Source Documents |
+| `PDF-STAGE` | Procurement PDF staging | `ERP_Procurement_PDF_v1.0.6` | `build_po_automation.py` | SRC PDFs → ERP Staging, PDF Queue |
+| `WORKER` | Windows PDF/content worker | `po_automation_worker.py` | — | PDF Queue, Staging → PDF Reviews / Review Lines evidence |
+| `PDF-RESULTS` | PDF Results import | `ERP_PDF_Results_v1.2.0.zip` | `build_po_automation.py` | WORKER output → PDF Reviews, Review Lines |
+| `OS-TRACKER` | PO Tracker Office Script | `office-scripts/PO-Tracker-Import.ts` | — | tracker workbook → PROC-TRACKER |
+| `REPORTING` | Weekly report | v1.2.0 | `build_reporting_flow.py` | ERP lists → ERP Reports |
+| `INVENTORY` | Site inventory | v1.0.0 | `build_site_inventory_flow.py` | ERP site → export folder (**reused as schema probe, Phase 8**) |
+| `PORTAL-*` | Portal Deploy/Refresh/Maintenance | v1.0.2 | `build_erp_portal.py` | ERP lists → portal pages/support lists |
+| `FACELIFT` / `RESTORE` | Site facelift / restore | v1.1.7 (r2 for v1.1.2 backup) | `build_erp_facelift_flow.py`, `build_erp_facelift_restore*.py` | ERP pages/views → backups, journals |
+
+The registry is generated as `packages/manifests/registry.json`; each
+manifest contributes its node. Blast radius (§10) is a graph walk in the
+analyzer. Unknown edges are recorded as `UNKNOWN`, never assumed.
+
+## Phase 3 — Diagnostic registry
+
+`tools/diag/registry/` (committed, reviewed):
+
+- `components.json`: the generated component registry above.
+- `error_codes.json` (**new, Addendum A §A7.2**): every deliberate failure
+  code the flows can raise. Each entry records:
+  - meaning and component;
+  - the expression or action that raises it;
+  - likely causes;
+  - repository search tokens;
+  - the evidence to request.
+
+  Example: `SHAREPOINT_FIELD_VALIDATION_FAILED`, raised today by the
+  `int('…')` throw in the Flow 1 builder [VERIFIED-REPO].
+- `contracts/*.json`: data contracts (Phase 6).
+- `rules/*.json`: business-validation rules for each component (Phase 6).
+- `incidents/*.json`: historical incidents used as analyzer regression cases
+  (Addendum A §A3.8).
+
+## Phase 4 — Checkpoint architecture
+
+Standard checkpoint IDs follow the requirements §3 sequence. Component-local
+checkpoints extend it: `CP-045.PDF_STAGED`, for example.
+
+**Buffered emission (Addendum A §A7.4):**
+
+- Checkpoints accumulate in one array variable, `DiagCheckpoints`.
+- A final `DIAG_Finally` scope writes them **once per run**. It runs after
+  Succeeded, Failed, Skipped and TimedOut.
+- Cost: one or two requests per run instead of one per checkpoint.
+
+Inside parallel `Apply to each` loops, do not append to a shared variable
+(the ordering is undefined). Instead:
+
+- each iteration composes its checkpoint;
+- a `Select` over the loop outputs collects them after the loop.
+
+Checkpoint record, compact form. Static fields come from the manifest, not
+the run:
+
+```json
+{"cp":"CP-050","seq":7,"comp":"PROC-PR","ts":"2026-10-26T14:02:03.184Z",
+ "cid":"DIAG-20261026-140201-8F74C921","rt":"SUCCEEDED","bv":"FAIL",
+ "obs":{"ProjectNumber":null,"SourceRecordKey":"SI_PROJECTS|…"},
+ "trunc":false,"err":null}
+```
+
+- `seq` orders the records; timestamps are for latency only, never ordering.
+- An expected checkpoint that never appears is reported as a `GAP` (§45),
+  never as a failure of the next component.
+
+## Phase 5 — Correlation architecture
+
+- **Format:** `DIAG-<yyyyMMdd-HHmmss>-<8 hex>`. The hex comes from
+  `guid()`.
+- **Mint once** at the entry point (trigger or manual start). Propagate it:
+  - in child-flow and HTTP payloads;
+  - in the Processing Queue item, via a new optional `CorrelationId` field
+    [VERIFY-TENANT add];
+  - in the PDF Queue job and the worker's job file.
+- **Secondary keys** are captured in every run record:
+  - `workflow()?['run']?['name']`, already used in the Portal builder
+    [VERIFIED-REPO];
+  - `SourceRecordKey`, `SourceEventKey`, item ID and UniqueId, ETag,
+    SourceModified, SourceVersion.
+- **Joining.** The analyzer never joins on filename or timestamp alone
+  (§2). When the correlation ID is missing (pre-instrumentation records), it
+  joins on `SourceRecordKey` plus `SourceVersion`. The result is labeled
+  `DERIVED`.
+
+## Phase 6 — Data contracts
+
+- **Location:** contracts live in `tools/diag/registry/contracts/`, one per
+  edge. Examples: `INTAKE→QUEUE`, `QUEUE→PROC-PR`, `PDF-STAGE→WORKER`.
+- **Contents:** each field records its logical name, **exact internal name
+  per list**, JSON path, type, required flag, a format regex and an
+  allowed-empty flag.
+- **Seeded from the schema reference** [VERIFIED-REPO], including the known
+  traps:
+  - `ProjectNumer` (Intake Log) vs `ProjectNumber` (Source Documents);
+  - `FunctionalArea` vs `FunctionArea`;
+  - `SourceProjectURL` vs `SourceProjectURL0`;
+  - `OUM`, `RequestedDevlieryDate`, `Sourcesystem`;
+  - `SourceError`, which some notes call LastError.
+- **Runtime vs analyzer checks.** At runtime, flows evaluate only the
+  **critical** rules (Release 1: non-empty identity fields and the project
+  number format). The analyzer evaluates the full contracts against the
+  captured observations and emits the §6 mismatch codes.
+- **Business rules.** Example: `ProjectNumber` must match the project-token
+  pattern and preserve suffixes (`525004A`, `719001B`). These feed
+  `businessValidationStatus` separately from `runtimeStatus` (§1).
+
+## Phase 7 — Field lineage model
+
+- **Tracked fields**, defined in the manifest:
+  - `ProjectNumber`, `SourceRecordKey`, `SourceEventKey`;
+  - `SourceDocumentURL` / `Source_Link`;
+  - `DocumentFamily`, `SourceModified`, `SourceVersion`;
+  - and, for PDFs, `ByteLength`, `Sha256`, `Signature`.
+- **Capture.** Each checkpoint's `obs` captures the tracked fields present at
+  that boundary.
+- **Analysis.** The analyzer builds `field-lineage.json`, and for each field
+  emits:
+  - `FirstMutationCheckpoint`;
+  - `MutationType`: `VALUE_LOST`, `VALUE_CHANGED`, `TRUNCATED`,
+    `CASE_MISMATCH` and so on;
+  - the previous and current values.
+- **Expected transformations** are declared in the contract and are not
+  mutations. Examples: trimming, or deriving `Source_Link` from
+  `{Link}`/path.
+
+## Phase 8 — SharePoint probes
+
+**Reuse the existing Site Inventory flow (Addendum A §A7.5)** [VERIFIED-REPO]:
+
+- It already exports list and field metadata page by page, writes
+  `COMPLETE.json` and counts requests.
+- The October 20 run (201 JSON files, 33 lists) is the **first schema
+  baseline**.
+
+Schema Audit mode = run Inventory, place the export in
+`diagnostics/inbox/`, and the analyzer diffs it against:
+
+- (a) the baseline;
+- (b) the internal names each manifest expects.
+
+It emits `SHAREPOINT_SCHEMA_MISMATCH` with expected vs actual internal
+name, type, required, unique and indexed. No new tenant flow is needed for
+Release 1 schema auditing.
+
+**Response-shape validation (§12).** A shared builder helper wraps every
+REST `Send an HTTP request` in a guard that checks `body/d/results` or
+`body/value` exists. If it doesn't, it raises `RESPONSE_SCHEMA_INVALID`
+instead of treating the response as zero records.
+
+## Phase 9 — Connector probes
+
+For each checkpointed connector action, the error-capture scope (Phase 16)
+records:
+
+- the action name and connector operation;
+- the status and status code;
+- the sanitized URI;
+- the error code and message;
+- start and end times, from `result()`.
+
+The **retry history** (§14) comes from the action's `retryHistory` in
+`result()` output, where present [VERIFY-TENANT: field availability per
+connector]. If it is absent, the analyzer reports retries as `UNKNOWN`, not
+zero.
+
+The analyzer performs HTTP classification (§13).
+
+## Phase 10 — Router diagnostics
+
+The dispatcher and classifier are the routers (`PROC-DISPATCH`, the
+document-family classification in intake).
+
+- **Manifest.** It records the ordered rule list: rule ID, expression,
+  destination.
+- **Runtime.** The flow records only:
+  - the input values the rules read;
+  - the selected rule ID and destination;
+  - whether the fallback was used.
+- **Analyzer.** It re-evaluates the declared rules against the recorded
+  inputs (in Python, from `tests/classification_cases.py` patterns)
+  [VERIFIED-REPO file exists]. It flags rule/destination disagreement as
+  `ROUTING_LOGIC_FAILURE`, or as `DEPLOYMENT_DRIFT` if the manifest version
+  differs.
+
+## Phase 11 — Concurrency / idempotency (Release 3; data captured from Release 1)
+
+- **Captured from Release 1:** ETag, SourceModified, SourceVersion, run
+  start and end, and the trigger concurrency setting from the manifest.
+- **Analyzer (Release 2):** detects `OUT_OF_ORDER_WRITE`, `STALE_WRITE` and
+  `POSSIBLE_DUPLICATE_PROCESSING` from overlapping records.
+- **Replay tests (Release 3):** run only in the diagnostic source library.
+- The existing replay detection (`ReplayDetected`, `ReplayCount`) is
+  ingested as evidence.
+
+## Phase 12 — Synthetic transaction design (Release 3)
+
+- **Source.** The `ERP Diagnostic Source` library on HOU ERP [DECISION,
+  needs owner approval]. Synthetic files go there, **never** in project
+  libraries.
+- **Watcher.** The diagnostic source library gets its own intake watcher,
+  generated by the same builder as the 13 production watchers, so it tests
+  the same code path.
+- **Tagging.** Records carry `DiagnosticMode = true` and project numbers in
+  a reserved range (`DIAG-TEST-###`). Contracts reject that range in
+  non-diagnostic destinations.
+- **Cleanup.** The analyzer emits a cleanup manifest; a `DIAG — Cleanup` flow
+  deletes only items tagged `DiagnosticMode` with a matching correlation ID.
+
+## Phase 13 — Known-good baseline system
+
+A baseline is a frozen set containing:
+
+- the manifests;
+- the schema export;
+- representative passing run records for each component;
+- the latency medians.
+
+Baselines live in `diagnostics/baselines/<date>/` and are private
+(git-ignored). A sanitized fingerprint is committed under
+`tools/diag/registry/baselines.json`.
+
+**Initial baselines:**
+- **Schema:** the October 20 inventory.
+- **Release definitions:** the retained ZIPs in `packages/releases/`.
+- **Exported live flows:** `packages/exports/`.
+
+`ExpectedChanges.json` (§29) is generated by the builder whenever the
+version increments, so intentional changes are not reported as drift.
+
+## Phase 14 — Version / deployment fingerprinting
+
+**Two independent drift checks:**
+
+1. **Runtime stamp vs manifest.** Each run record carries `packageVersion`
+   and `buildSha`. A mismatch with the current repository is reported as
+   `SOURCE_RUNTIME_MISMATCH` (§40).
+2. **Deployed definition vs built definition (Addendum A §A7.3).**
+   - The owner exports the live flow ZIP, as already done for
+     `packages/exports/`.
+   - The analyzer normalizes both definitions, removing connection
+     references and GUID noise, and diffs them action by action.
+   - This catches hand edits in the designer that a version stamp cannot.
+   - Optional future: read definitions via the Power Automate Management
+     connector [VERIFY-TENANT: connector permitted by DLP/IT].
+
+## Phase 15 — Diagnostic JSON schema
+
+JSON Schemas live in `tools/diag/schemas/` (draft 2020-12):
+
+- `checkpoint.schema.json`;
+- `run-record.schema.json`;
+- `evidence-package.schema.json`;
+- `manifest.schema.json`;
+- `summary.schema.json`;
+- `error-code.schema.json`.
+
+Every file carries `diagnosticSchemaVersion`. The analyzer refuses unknown
+major versions, reporting `SCHEMA_VERSION_MISMATCH`, and never guesses.
+
+**Truncation rule (Addendum A §A7.7):**
+- Any captured value longer than its limit is cut.
+- It is stored with `truncated: true`, its original length, and a SHA-256
+  of the full value where computable.
+- The existing `take(…,50000)` captures [VERIFIED-REPO] adopt this shape.
+
+## Phase 16 — Power Automate modular flow architecture
+
+**Shared instrumentation library (Addendum A §A7.1):**
+
+`tools/diag/instrument.py` is imported by every builder. Today each builder
+defines its own helpers [VERIFIED-REPO], so instrumentation would drift.
+The library provides:
+
+- `diag_init()`: mints the correlation ID and initializes `DiagCheckpoints`.
+- `checkpoint(cp, observed_fields)`: an `AppendToArrayVariable`, or the
+  per-iteration compose used inside loops.
+- `guarded(scope)`: wraps business actions as Try / Catch / Finally. The
+  Catch captures `result('Try')`, filtered to failed actions.
+- `assert_(code, condition)`: the standard assertion. It replaces ad hoc
+  `int('CODE')` throws with a Compose named `ASSERT_<CODE>`, which fails
+  with the registered code and an `obs` payload.
+- `diag_finally()`: one run-record write and one evidence write, running
+  after all statuses.
+
+**Flow-side diagnostic components** (trimmed per Addendum A §A1):
+
+| Flow | Release | Purpose |
+|---|---|---|
+| `DIAG — Export` | 1 | Manual. Input: a correlation ID, or a component plus time window. Gathers run records, evidence files, queue/state snapshots and the matching Intake Log / Import Runs / Exceptions rows into one folder, plus `COMPLETE.json`. |
+| `DIAG — Self-Test` | 1 | Manual. Checks each step and reports `DIAGNOSTIC_ENGINE_HEALTH` (§44) separately: can write a run record, can write evidence, can read each instrumented list, can run the response-shape guard. |
+| `DIAG — Readback` (child) | 2 | Write, readback, compare for critical writes (§19–§20). |
+| `DIAG — Cleanup` | 3 | Removes synthetic records only. |
+
+**Conformance tests** (`tests/test_diag_conformance.py`) fail the build if
+any instrumented flow:
+
+- lacks `diag_init` or `diag_finally`;
+- has a business scope that isn't guarded;
+- has a run-after of the Finally scope that misses a status;
+- raises an assertion code that is not in `error_codes.json`.
+
+## Phase 17 — AI package generation
+
+`DIAG — Export` produces the **raw** package:
+
+```
+DiagnosticExport_<cid-or-window>/
+  evidence.json          run records + checkpoints + captured errors
+  state.json             cursors, locks, queue counts, last-success per component
+  rows/                  matching Intake Log, Import Runs, Exceptions, Queue rows
+  attachments/           worker JSONL logs, PowerShell transcripts (owner-added)
+  COMPLETE.json          counts + request totals; absence ⇒ INCOMPLETE_PACKAGE
+```
+
+`python -m tools.diag analyze diagnostics/inbox/<package>` expands it into
+the §36 layout:
+
+- `summary.json`, `timeline.json`, `field-lineage.json`, `contracts.json`;
+- `differences.json`, `coverage.json`, `changes-from-baseline.json`;
+- `repository-map.json`, `regression-test.json`;
+- `ai-analysis.md` (§50 structure), plus the §49 human summary printed to
+  the terminal.
+
+## Phase 18 — Repository mapping strategy
+
+Every manifest node lists:
+
+- the builder path;
+- generated artifact paths;
+- tests that cover it;
+- search tokens: action names, internal names, error codes.
+
+`repository-map.json` for a failure includes only the nodes in the failure
+boundary and their direct dependencies, so a fix starts from a few files.
+Paths that can't be determined are reported as search tokens with
+`UNKNOWN` path (§39).
+
+## Phase 19 — Regression-test architecture
+
+- **Analyzer regressions.** `tests/fixtures/diagnostics/<incident>/` holds
+  sanitized packages. `tests/test_diag_incidents.py` asserts the analyzer
+  reproduces the recorded diagnosis.
+- **Seed incidents** (Addendum A §A3.8), reconstructed from README and
+  history evidence and labeled `RECONSTRUCTED`:
+  - corrupted PDFs: `CONTENT_SIGNATURE_INVALID` at `CP-045.PDF_STAGED`;
+  - the facelift v1.1.2 partial apply;
+  - the v1.1.7 ownership safe stop: expected `WARN`/`SAFE_STOP`, not a
+    defect;
+  - the Flow 1 `Source_Link` failure.
+- **Defect regressions.** For each confirmed defect, a builder-level test is
+  added next to the existing suites (`tests/test_flow1_intake.py` and
+  others) and run through the existing simulators in `tests/harness/`
+  where applicable.
+
+## Phase 20 — Security / sanitization
+
+- **The analyzer sanitizes on import, not the flow.** Flows already avoid
+  secrets; the analyzer adds defense in depth before anything is written
+  to fixtures.
+- **Default policy** in `tools/diag/sanitize_policy.json`:
+  - **REDACT:** authorization headers, tokens, SAS parameters (`sig=`,
+    `se=`, `sp=`), passwords, connection IDs.
+  - **HASH:** person names, emails, user IDs (`SourceEditor*`), supplier
+    contacts.
+  - **ALLOW:** project numbers, internal names, GUIDs of lists and fields,
+    error codes.
+- **Storage.** `/diagnostics/` is git-ignored (done 2026-10-26). Only
+  sanitized fixtures are committed, after an explicit analyzer scan that
+  fails on any REDACT-class pattern.
+
+## Phase 21 — Performance / request-cost strategy
+
+| Level | Extra requests per run | When |
+|---|---|---|
+| L0 Off | 0 | emergency disable via a config value |
+| **L1 Production (default)** | **1 run record** on WARN/FAIL; **0** on PASS. Successful runs are already recorded in Intake Log / Import Runs. | always |
+| L2 Deep | 1 run record + 1 evidence file, every run; observations at every checkpoint | per component, time-boxed, while investigating |
+| L3 Synthetic | L2 + readback + replay | diagnostic source only |
+
+- **Switching levels.** The level is read once per run from a
+  `ERP Diagnostic Config` list item [DECISION; one extra read]. An
+  alternative is an environment variable, if solutions are used
+  [VERIFY-TENANT].
+- **Variables cost nothing.** Building checkpoints in variables makes no
+  connector requests; only the final writes count.
+
+## Phase 22 — Example diagnostic package (abridged)
+
+**Illustrative only.** The byte counts, signature and versions below are
+invented to show the shape of the output. The real October 20 incident
+recorded "incorrect byte counts and binary-to-text corruption" without
+these specific values.
+
+```json
+// summary.json  (generated by analyzer)
+{
+  "overallStatus": "FAIL",
+  "runtimeStatus": "SUCCEEDED",
+  "businessValidationStatus": "FAILED",
+  "lastKnownGoodCheckpoint": "CP-040",
+  "firstKnownBadCheckpoint": "CP-045.PDF_STAGED",
+  "failureBoundary": "PDF-STAGE",
+  "rootCauseClassification": "CONTENT_SIGNATURE_INVALID",
+  "evidence": [
+    {"tag":"OBSERVED","fact":"Source ByteLength 182344, staged ByteLength 331876"},
+    {"tag":"OBSERVED","fact":"Staged signature 'JVBERi0' (base64 text), expected '%PDF-'"},
+    {"tag":"DERIVED","fact":"Mutation between CP-040 and CP-045"},
+    {"tag":"INFERRED","fact":"Upload action wrote base64 string instead of binary content"}
+  ],
+  "missingEvidence": ["Upload action raw inputs"],
+  "drift": {"runtime":"1.0.5","repository":"1.0.6","result":"SOURCE_RUNTIME_MISMATCH"},
+  "repositorySearchTargets": ["tools/build_po_automation.py","CreateFile","base64ToBinary"],
+  "recommendedNextActions": ["Confirm deployed version; v1.0.6 contains binary-safe upload"]
+}
+```
+
+## Phase 23 — Example failure investigation (Flow 1 `Source_Link`)
+
+**What was observed on 2026-10-26, without the engine:**
+- Screenshots showed `Source_Link` failing.
+- The builder composes `Source_Link` as
+  `coalesce(triggerOutputs()?['body/{Link}'],'')` [VERIFIED-REPO
+  `LIve intake flow`].
+- The invalid `int(...)` guard pattern exists in the same builder.
+- The diagnosis stalled waiting for the raw output values.
+
+**With Release 1:**
+1. The run record is written by `diag_finally()` on FAIL.
+2. It includes `obs.SourceLinkRaw`, `obs.SourceLinkGuidCandidate` and the
+   failed action's error from `result()`.
+3. The analyzer shows `CP-020 INTAKE_INPUT_VALIDATED` as FAIL, with
+   `MISSING_VALUE` / `FORMAT_MISMATCH` on the link and the exact registered
+   error code.
+4. It points to `LIve intake flow` near `Source_Link` and to the registry
+   entry for the assertion.
+5. The owner's only action is running `DIAG — Export` and dropping the ZIP
+   in the inbox.
+
+## Phase 24 — How the assistant consumes the package
+
+This is recorded in `.github/copilot-instructions.md` once Release 0 ships.
+
+1. Run `python -m tools.diag analyze diagnostics/inbox/<package>`.
+2. Read `summary.json`, then `ai-analysis.md`. Check `drift` first; if the
+   result is `SOURCE_RUNTIME_MISMATCH`, resolve the deployed version before
+   changing code.
+3. Open only the `repository-map.json` targets for the failure boundary.
+4. Treat `INFERRED` items as hypotheses; confirm them against code or
+   tests.
+5. Make the smallest fix.
+6. Add a regression case: a sanitized fixture plus a builder test.
+7. Rebuild; run the conformance, incident and component tests.
+8. Record the incident in CHAT HISTORY.txt and the README work log. A local
+   pass is **not** tenant acceptance; the owner's rerun with a new export
+   closes the loop.
+
+## Phase 25 — Implementation sequence
+
+| Step | Release | Tenant change? | Deliverable |
+|---|---|---|---|
+| 1 | 0 | No | `tools/diag/` skeleton: schemas, registry, sanitize policy, `analyze` CLI |
+| 2 | 0 | No | Manifest generation added to all builders; `registry.json`; error-code registry seeded from existing assertions |
+| 3 | 0 | No | Deployed-vs-built definition diff (works on existing `packages/exports/`) |
+| 4 | 0 | No | Inventory-based schema audit against the Oct 20 baseline |
+| 5 | 0 | No | Seed incident fixtures + incident tests; interim manual-capture template; update copilot instructions |
+| 6 | 1 | **Yes (approval)** | Create `ERP Diagnostic Runs` list, `ERP Diagnostics` library, `ERP Diagnostic Config` item on HOU ERP only |
+| 7 | 1 | Yes | `instrument.py` + conformance tests; instrument **one** pilot component first: `INTAKE-600000` / Flow 1 (currently failing) |
+| 8 | 1 | Yes | `DIAG — Export`, `DIAG — Self-Test`; owner runs Self-Test, then an Export on a real failure |
+| 9 | 1 | Yes | Roll instrumentation to PDF-STAGE + WORKER (integrity checkpoints), then Dispatch/processors, then remaining components |
+| 10 | 2 | Yes | Readback/pre-post state, baselines, expected-change manifests |
+| 11 | 3 | Yes | Diagnostic source library, synthetic transactions, replay tests, canary |
+
+Every step follows the README change-control gates. Release 0 delivers
+value immediately (drift diffs, schema audits, incident replay) with zero
+tenant risk.
+
+## Open questions for the owner
+
+1. Approve creating, on HOU ERP only:
+   - `ERP Diagnostic Runs` (list);
+   - `ERP Diagnostics` (library);
+   - `ERP Diagnostic Config` (list).
+   The `ERP Diagnostic Source` library would follow later, for Release 3.
+2. Retention. Suggested: run records 90 days; evidence packages 30 days;
+   baselines kept until superseded.
+3. Default level. L1 (record only WARN/FAIL) is recommended.
+4. Which Flow 1 variant is enabled for 600000: the PowerShell-built Flow 1
+   or `ERP_Intake_600000_v1.2.0` [VERIFY-TENANT]? This decides the pilot
+   component.
+5. Is the Power Automate Management connector permitted? It is optional,
+   for automatic definition-drift checks.

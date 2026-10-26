@@ -3373,3 +3373,45 @@ points:
 - Releases 0–3.
 README Diagnostic Engine section updated with a dated status note.
 Design (Phases 1–25) is the next step; nothing built or deployed.
+
+13:20 UTC — Writing the Diagnostic Engine design document
+-----------------------------------------------------------
+
+USER: "where is the design document? are there no other necessary additions,
+changes or deletions you need to build the highest value diagnostic engine?"
+
+ANSWER/ACTION: The design had not yet been written (only Addendum A). Reviewed
+the builders and found:
+- each builder defines its own helpers (no shared instrumentation);
+- error capture uses ad hoc result() with take(...,50000);
+- the Flow 1 builder uses int('CODE') throws, and its Source_Link is
+  coalesce(triggerOutputs()?['body/{Link}'],'');
+- the Site Inventory flow already has the COMPLETE.json pattern.
+
+Added Addendum A §A7 (second-pass additions):
+- shared tools/diag/instrument.py plus conformance tests;
+- an error-code registry and a standard ASSERT_<CODE>;
+- a deployed-vs-built flow definition diff;
+- buffered once-per-run checkpoint writes;
+- Site Inventory reused as the schema probe (Oct 20 baseline);
+- the COMPLETE.json completeness marker and a truncation rule;
+- diagnostics must never break the ERP;
+- a one-command analyzer.
+
+Wrote docs/ERP_Diagnostic_Engine_Design.md, a DRAFT covering Phases 1–25:
+- a component registry of the real flows;
+- buffered checkpoints, correlation, contracts seeded with known
+  internal-name traps, and lineage;
+- DIAG — Export / Self-Test;
+- cost levels L0–L3 (default L1 writes only on WARN/FAIL);
+- an implementation sequence. Release 0 is repository-only; the Release 1
+  pilot is Flow 1 / INTAKE-600000.
+The Phase 22 example values are illustrative. README pointer added.
+
+OPEN QUESTIONS FOR OWNER:
+- approve the ERP Diagnostic Runs / Diagnostics / Config lists on HOU ERP;
+- retention (suggested 90/30 days);
+- default level L1;
+- which 600000 intake variant is enabled;
+- whether the Power Automate Management connector is permitted.
+Nothing built or deployed.

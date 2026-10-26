@@ -3857,6 +3857,12 @@ Until Release 1 exists, report failures with the interim manual capture
 template in Addendum A §A3.6: the failed action's raw Inputs/Outputs, not
 screenshots alone.
 
+**Design draft (October 26, 2026), awaiting owner review:**
+[docs/ERP_Diagnostic_Engine_Design.md](./docs/ERP_Diagnostic_Engine_Design.md)
+covers Phases 1–25. Release 0 is repository-only. Release 1 needs
+approval for three HOU ERP diagnostic lists/libraries and answers to the
+design's open questions. Nothing is built or deployed.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
