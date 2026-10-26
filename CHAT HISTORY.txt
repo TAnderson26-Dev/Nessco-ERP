@@ -3688,7 +3688,7 @@ connection reference; the AdminGetFlow body shape (properties.definition);
 whether ListMyFlows covers all ERP flows (it lists only flows the run account
 created). Still no run history. A local pass is not live acceptance.
 
-2026-10-26 15:35 UTC — Review of owner-supplied ERP output (screenshots + diagnostics/pipeline/ERP output)
+2026-10-26 15:24 UTC — Review of owner-supplied ERP output (screenshots + diagnostics/pipeline/ERP output)
 ------------------------------------------------------------------------------------------------------
 OWNER: shared Site Contents screenshots (10/26 ~10:15 local) and list CSVs/ZIPs in
 diagnostics/pipeline/ERP output (git-ignored; not committed).
@@ -3721,3 +3721,36 @@ OBSERVED (from the files; counts are the owner's exports):
   have advanced; the 10 others are at 0.
 NEEDED for a full picture: complete Intake Log and Processing Queue exports
 (or the Health Check run), and the Flow Inventory run.
+
+2026-10-26 15:28 UTC — Review of owner-supplied Operations Reports (W42, W44) + PO Lines CSV
+Files: Operations Report - 2026-W42.pdf (16 Oct 18:00 UTC), Operations Report -
+2026-W44.pdf (26 Oct 15:08 UTC), ERP PO Lines.csv. All from ERP Reporting (Flow 4)
+v1.2.0, manual runs. In diagnostics/pipeline/ERP output (git-ignored; not committed).
+
+OBSERVED:
+- The report covers only the 6 ERP lists it reads (Projects, PO Lines,
+  Requisitions, Material Demand Lines, Import Exceptions, Import Runs). It does
+  not show the document intake pipeline (Source Documents, Intake Log, Queue, PDF).
+- PO data exists for 1 of 33 projects (625003 Kaskida): 654 lines, 109 POs,
+  USD 2,604,479.16 plus 46,067.11 with no currency. W42 -> W44: 0 PO lines
+  added, 1 changed (record 336). "Import status: Current" means the importer ran
+  within 36 h. It does not mean the source is new: the runs re-read the same
+  "PO Tracker 9-2-26.xlsx".
+- Due dates: 258 of 260 outstanding lines have none. In the PO Lines CSV,
+  "Due Date (as written)" is blank on 646 of 654 rows. Either the tracker cells
+  really are empty or the import is mapping the wrong column; this has not been
+  checked against the tracker.
+- Vendor names: variants split one vendor's totals (Spectrum Camera/camera,
+  Ralphs/Ralph's, Mackay/Mackay Marine, GDT/GDT/Aruba, LRC/LRC Wireless,
+  Adv/Advanced Graphics). Non-vendor values sit in the vendor column: "Shipped"
+  (78,760.00), "GR" (6,853.87) and "(Leviton)".
+- Projects went from 11 to 33. W44 removed ERP Projects 3 and 4 (625003-100,
+  625003-097), which were requisition-number variants mistaken for projects.
+  Requisitions 1-4 were assigned to those projects and now appear nowhere.
+  Appendix C lists 6 of the 10 requisitions, and no orphan warning is given
+  (PO lines have one: "not matched: 0").
+- Appendix D shows lookup IDs instead of project numbers in the Requisitions
+  rows (2, 14, 15). This is a display defect in Flow 4.
+- Requisition "PR 523007-523007" looks malformed.
+NEEDED: the 625003 tracker (read-only) to settle the due-date question, and the
+owner's choice on the fixes. Nothing has been built yet.
