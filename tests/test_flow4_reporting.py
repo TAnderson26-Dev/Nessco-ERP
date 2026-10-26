@@ -21,8 +21,8 @@ from flow4_simulator import Simulator  # noqa: E402
 spec = importlib.util.spec_from_file_location("reporting", ROOT / "tools/build_reporting_flow.py")
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
-STARTER = ROOT / "ERPReporting_20261016160410.zip"
-DONOR = ROOT / "ERPPOTracker_20261015163615.zip"
+STARTER = ROOT / "packages/exports/ERPReporting_20261016160410.zip"
+DONOR = ROOT / "packages/exports/ERPPOTracker_20261015163615.zip"
 FUNCTIONS = {
     "add", "addDays", "addHours", "and", "base64ToString", "body", "coalesce", "concat", "contains",
     "convertFromUtc", "createArray", "dayOfWeek", "dayOfYear", "div", "empty", "equals", "first", "float", "formatDateTime",
@@ -611,12 +611,12 @@ class ReportingPackageTests(unittest.TestCase):
             self.assertEqual(rebuilt, flow)
             script = builder.powershell_builder(donor)
             script.encode("ascii")
-            self.assertEqual((ROOT / builder.PS_NAME).read_text(), script)
+            self.assertEqual((ROOT / "powershell" / builder.PS_NAME).read_text(), script)
             self.assertEqual(json.loads((ROOT / "Flow4_Reporting.definition.json").read_text()), flow)
             if not shutil.which("pwsh"):
                 self.skipTest("PowerShell not installed")
             for starter, target in ((STARTER, tmp / "pwsh.zip"), (out, tmp / "pwsh-rebuild.zip")):
-                result = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / builder.PS_NAME),
+                result = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / builder.PS_NAME),
                                          "-StarterPackage", str(starter), "-OutputPath", str(target)],
                                         capture_output=True, text=True, timeout=120)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

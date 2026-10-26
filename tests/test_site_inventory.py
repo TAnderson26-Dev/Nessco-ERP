@@ -146,11 +146,11 @@ class SiteInventoryTests(unittest.TestCase):
                             "_api/web/GetFolderByServerRelativeUrl("
                             "'@{outputs('Export_Folder')}')/Files/add(url='"))
                         self.assertTrue(params["parameters/uri"].endswith("',overwrite=false)"))
-        self.assertEqual((ROOT / "ERP Site Inventory.ps1").read_text(encoding="utf-8-sig"),
+        self.assertEqual((ROOT / "powershell" / "ERP Site Inventory.ps1").read_text(encoding="utf-8-sig"),
                          builder.installer())
 
     def test_package_new_identity_sharepoint_only_and_template_unchanged(self):
-        starter = sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
         before = starter.read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "inventory.zip"
@@ -158,6 +158,7 @@ class SiteInventoryTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
                 flow = json.loads(archive.read(name))
+                self.assertEqual(flow["properties"]["displayName"], builder.NAME)
                 self.assertEqual(flow["properties"]["definition"], builder.definition())
                 self.assertEqual(set(flow["properties"]["connectionReferences"]), {builder.SP})
                 manifest = json.loads(archive.read("manifest.json"))
@@ -165,11 +166,25 @@ class SiteInventoryTests(unittest.TestCase):
                 self.assertEqual(len(manifest["resources"]), 3)
         self.assertEqual(starter.read_bytes(), before)
 
+    def test_package_can_label_a_separate_manual_collector(self):
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "check.zip"
+            builder.build_package(starter, output, builder.definition(),
+                                  name="ERP Intake Contract Check", description="Read-only source metadata")
+            with zipfile.ZipFile(output) as archive:
+                path = next(n for n in archive.namelist() if n.endswith("/definition.json"))
+                flow = json.loads(archive.read(path))
+                manifest = json.loads(archive.read("manifest.json"))
+                self.assertEqual(flow["properties"]["displayName"], "ERP Intake Contract Check")
+                self.assertEqual(manifest["details"]["displayName"], "ERP Intake Contract Check")
+                self.assertEqual(manifest["details"]["description"], "Read-only source metadata")
+
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell unavailable")
     def test_self_contained_windows_builder(self):
-        starter = sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
         with tempfile.TemporaryDirectory() as tmp:
-            run = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "ERP Site Inventory.ps1"),
+            run = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / "ERP Site Inventory.ps1"),
                 "-StarterPackage", str(starter), "-OutputDirectory", tmp, "-PythonPath", sys.executable],
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STARTER = sorted(ROOT.glob("ERPPOTracker_*.zip"))
+STARTER = sorted((ROOT / "packages/exports").glob("ERPPOTracker_*.zip"))
 spec = importlib.util.spec_from_file_location(
     "flow3_builder", ROOT / "tools" / "build_procurement_import_flow.py")
 builder = importlib.util.module_from_spec(spec)
@@ -246,7 +246,7 @@ class Flow3PackageTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh not installed")
     def test_powershell_rebuilds_from_export_of_built_flow(self):
         out = Path(self.tmp.name) / "flow3_ps_again.zip"
-        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / builder.POWERSHELL_BUILDER),
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / builder.POWERSHELL_BUILDER),
                         str(self.zip_path), out.name], check=True, capture_output=True,
                        timeout=180, cwd=self.tmp.name)
         with zipfile.ZipFile(out) as ps:
@@ -255,7 +255,7 @@ class Flow3PackageTests(unittest.TestCase):
         self.assertEqual(flow["properties"]["definition"], self.definition)
 
     def test_committed_powershell_builder_is_current(self):
-        path = ROOT / builder.POWERSHELL_BUILDER
+        path = ROOT / "powershell" / builder.POWERSHELL_BUILDER
         self.assertTrue(path.exists(), "run tools/build_procurement_import_flow.py")
         committed = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertEqual(committed, builder.powershell_builder().replace("\r\n", "\n"))
@@ -264,7 +264,7 @@ class Flow3PackageTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh not installed")
     def test_powershell_builder_matches_python_package(self):
         out = Path(self.tmp.name) / "flow3_ps.zip"
-        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / builder.POWERSHELL_BUILDER),
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / builder.POWERSHELL_BUILDER),
                         str(STARTER[-1]), str(out)], check=True, capture_output=True,
                        timeout=180)
         with zipfile.ZipFile(out) as ps, zipfile.ZipFile(self.zip_path) as py:

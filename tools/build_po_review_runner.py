@@ -3,7 +3,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUTPUT = ROOT / "ERP PO Review.ps1"
+OUTPUT = ROOT / "powershell" / "ERP PO Review.ps1"
 
 TEMPLATE = r'''param(
     [string]$StagingPath = "C:\Users\TreyAnderson\Nessco Group\Houston Operations ERP - ERP Staging",

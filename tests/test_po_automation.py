@@ -102,6 +102,55 @@ def levels(actions):
 
 
 class PdfAutomationTests(unittest.TestCase):
+    def test_corrupt_committed_result_does_not_starve_other_worker_jobs(self):
+        data = store()
+        add_source(data)
+        execute(builder.intake_definition(), data)
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / "Houston Operations ERP - ERP Staging"
+            corrupt = staging / "PO Automation/Jobs" / (
+                "00000000-0000-0000-0000-000000000000-" + ticks("2026-10-19T17:00:00Z"))
+            corrupt.mkdir(parents=True)
+            result = corrupt / "result.json"
+            result.write_bytes(b"{")
+            self.assertEqual(run_worker(data, staging, Path(tmp) / "state"), 1)
+            self.assertEqual(result.read_bytes(), b"{")
+            job = data["lists"][builder.QUEUE][0]
+            self.assertIn(job["JobFolder"] + "/result.json", data["files"])
+
+    def test_invalid_job_state_is_reported_without_blocking_later_jobs(self):
+        data = store()
+        add_source(data, index=1)
+        add_source(data, index=2)
+        execute(builder.intake_definition(), data)
+        jobs = sorted(data["lists"][builder.QUEUE], key=lambda row: row["Title"])
+        self.assertEqual(len(jobs), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / "Houston Operations ERP - ERP Staging"
+            staging.mkdir()
+            state = Path(tmp) / "state"
+            state.mkdir()
+            bad_state = state / (jobs[0]["Title"] + ".json")
+            bad_state.write_text('{"attempts":"invalid"}')
+            self.assertEqual(run_worker(data, staging, state), 1)
+            self.assertEqual(bad_state.read_text(), '{"attempts":"invalid"}')
+            self.assertNotIn(jobs[0]["JobFolder"] + "/result.json", data["files"])
+            self.assertIn(jobs[1]["JobFolder"] + "/result.json", data["files"])
+
+    def test_results_cursor_passes_stalled_jobs_and_revisits_them(self):
+        data = store()
+        add_source(data)
+        execute(builder.intake_definition(), data)
+        job = data["lists"][builder.QUEUE][0]
+        for i in range(2, 5):
+            data["lists"][builder.QUEUE].append({**job, "Id": i, "Title": job["Title"] + str(i)})
+        first = execute(builder.results_definition(), data)
+        second = execute(builder.results_definition(), data)
+        third = execute(builder.results_definition(), data)
+        self.assertEqual([r["Id"] for r in first.results["List_Queued_Jobs"]["body"]["value"]], [1, 2, 3])
+        self.assertEqual([r["Id"] for r in second.results["List_Queued_Jobs"]["body"]["value"]], [4])
+        self.assertEqual([r["Id"] for r in third.results["List_Queued_Jobs"]["body"]["value"]], [1, 2, 3])
+
     def test_all_project_libraries_suffixes_and_rotation(self):
         data = store()
         projects = ["525004A", "525004B", "524000X", "526008", "625003", "NES-AMS0001"]
@@ -437,7 +486,7 @@ class PdfAutomationTests(unittest.TestCase):
         self.assertIn("_x0053_ha256|Text|0|0|0|0", sim.terminated["runError"]["message"])
 
     def test_installer_and_flow_snapshots_match_sources(self):
-        self.assertEqual((ROOT / "ERP PDF Automation.ps1").read_text(encoding="utf-8-sig"),
+        self.assertEqual((ROOT / "powershell" / "ERP PDF Automation.ps1").read_text(encoding="utf-8-sig"),
                          builder.installer())
         self.assertEqual(json.loads((ROOT / "Flow_PDF_Results.definition.json").read_text()),
                          builder.results_definition())
@@ -451,7 +500,7 @@ class PdfAutomationTests(unittest.TestCase):
                 self.assertIn(reference, all_names)
 
     def test_packages_create_new_flows_and_need_only_sharepoint(self):
-        starter = sorted(ROOT.glob("ERPPOTracker_*.zip"))
+        starter = sorted((ROOT / "packages/exports").glob("ERPPOTracker_*.zip"))
         if not starter:
             self.skipTest("Exported starter not available")
         with tempfile.TemporaryDirectory() as tmp:
@@ -469,11 +518,11 @@ class PdfAutomationTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required for installer package round trip")
     def test_powershell_builds_equivalent_new_flow_packages(self):
-        starter = sorted(ROOT.glob("ERPProcurement_*.zip"))
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))
         if not starter:
             self.skipTest("Exported starter not available")
         with tempfile.TemporaryDirectory() as tmp:
-            run = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "ERP PDF Automation.ps1"),
+            run = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / "ERP PDF Automation.ps1"),
                 "-BuildOnly", "-StarterPackage", str(starter[-1]), "-OutputDirectory", tmp],
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -500,7 +549,7 @@ class PdfAutomationTests(unittest.TestCase):
                 self.assertEqual(resource["suggestedCreationType"], "Update")
 
     def test_merged_flow_preserves_live_tracker_actions_and_can_be_rebuilt(self):
-        starter = sorted(ROOT.glob("ERPProcurement_*.zip"))
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))
         if not starter:
             self.skipTest("Live procurement export unavailable")
         with zipfile.ZipFile(starter[-1]) as archive:

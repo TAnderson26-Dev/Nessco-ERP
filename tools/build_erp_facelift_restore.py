@@ -3,9 +3,11 @@
 import json
 from pathlib import Path
 import sys
+from zipfile import ZipFile
 
 import build_erp_facelift_flow as flow
 import build_erp_portal as portal
+import facelift_restore_hardening as hardening
 from build_procurement_import_flow import MERGE_HEADERS, compose, condition, foreach, query, run_after
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,26 +22,68 @@ def safe_guid(value):
     return f"and(equals(length({value}),36),empty({remainder}))"
 
 
+HISTORICAL_VERSIONS = ("1.1.3", "1.1.4", "1.1.5", "1.1.6")
+
+
+def packaged_page_specs():
+    specs_by_version = {}
+    current_specs = {spec["name"]: spec for spec in flow.page_specs()}
+    stable_fields = tuple(key for key in flow.page_specs()[0] if key != "canvas")
+    for version in HISTORICAL_VERSIONS:
+        path = ROOT / "packages/releases" / f"ERP_Site_Facelift_v{version}.zip"
+        if not path.is_file():
+            raise FileNotFoundError(f"Required historical recovery package is missing: {path}")
+        with ZipFile(path) as archive:
+            definition_path = next(name for name in archive.namelist()
+                                   if name.endswith("/definition.json"))
+            definition = json.loads(archive.read(definition_path))["properties"]["definition"]
+        specs = definition["actions"]["Preflight_Workspaces"]["foreach"]
+        by_name = {spec["name"]: spec for spec in specs}
+        if len(by_name) != len(current_specs) or set(by_name) != set(current_specs):
+            raise ValueError(f"Historical v{version} package has an unexpected workspace page set")
+        for name, spec in by_name.items():
+            if any(spec.get(key) != current_specs[name].get(key) for key in stable_fields):
+                raise ValueError(f"Historical v{version} package changed stable metadata for {name}")
+        specs_by_version[version] = by_name
+    return specs_by_version
+
+
 def definition():
     saved = "items('Preflight_Restore_Pages')"
     original = saved + "?['page']"
-    target = flow.resolved_canvas(saved, "variables('CanonicalDirectory')")
+    # Build-time guard only: historical releases must keep the page set and stable metadata.
+    # Their canvases are not inlined; each backup already records the canvas its release wrote,
+    # and Power Automate rejects expressions over 8,192 characters.
+    packaged_page_specs()
+    target = flow.resolved_canvas(saved, "variables('CanonicalDirectory')",
+        "body('Restore_Backup')?['siteId']", "body('Restore_Backup')?['webId']")
     expected = {
         "Title": saved + "?['spec']?['title']",
         "CanvasContent1": target,
         "LayoutWebpartsContent": "'<div></div>'",
         "PageLayoutType": "'Home'",
     }
-    allowed = ",".join(
-        "or(" + flow.field_equal(f"body('Read_Restore_Page')?['{key}']", f"{original}?['{key}']", key, True)
-        + "," + flow.field_equal(f"body('Read_Restore_Page')?['{key}']", value, key, True) + ")"
-        for key, value in expected.items())
+    allowed_fields = []
+    for key, value in expected.items():
+        actual = f"body('Read_Restore_Page')?['{key}']"
+        original_value = f"{original}?['{key}']"
+        accepted = [flow.field_equal(actual, original_value, key, True),
+                    flow.field_equal(actual, value, key, True)]
+        allowed_fields.append("or(" + ",".join(accepted) + ")")
+    allowed = ",".join(allowed_fields)
     web_keys = ("SiteLogoUrl", "HeaderLayout", "HeaderEmphasis", "HorizontalQuickLaunch", "QuickLaunchEnabled")
-    applied_web = ("body('Restore_Backup')?['logo']", "2", "3", "true", "true")
+    applied_web = ("body('Restore_Backup')?['logo']", "2", "1", "true", "true")
+    # v1.1.3-v1.1.6 deployments applied a Strong (3) header; v1.1.7 applies Neutral (1).
+    historical_emphasis = ("and(equals(body('Read_Restore_Web')?['HeaderEmphasis'],3),contains(createArray(" +
+                           ",".join(portal.lit(version) for version in HISTORICAL_VERSIONS) +
+                           "),body('Restore_Backup')?['version']))")
+    live_logo, saved_logo = "body('Read_Restore_Web')?['SiteLogoUrl']", "body('Restore_Backup')?['web']?['SiteLogoUrl']"
     web_allowed = ",".join(
+        ("or(" + hardening.logo_matches(live_logo, saved_logo) + "," + flow.same_url(live_logo, value) + ")")
+        if key == "SiteLogoUrl" else
         f"or(equals(body('Read_Restore_Web')?['{key}'],body('Restore_Backup')?['web']?['{key}']),"
-        + (flow.same_url(f"body('Read_Restore_Web')?['{key}']", value) if key == "SiteLogoUrl"
-           else f"equals(body('Read_Restore_Web')?['{key}'],{value})") + ")"
+        + f"equals(body('Read_Restore_Web')?['{key}'],{value})"
+        + ("," + historical_emphasis if key == "HeaderEmphasis" else "") + ")"
         for key, value in zip(web_keys, applied_web))
     a = {
         "Backup_Path": compose("@triggerBody()?['text']"),
@@ -67,10 +111,13 @@ def definition():
                 "properties": {
                     **{k: {"type": "string"} for k in
                        ("schema", "version", "site", "run", "directory", "logo", "formatter")},
+                    "siteId": {"type": ["string", "null"]},
+                    "webId": {"type": ["string", "null"]},
                     "pages": {"type": "array", "minItems": len(portal.pages()), "maxItems": len(portal.pages()),
                         "items": {"type": "object", "required": ["spec", "page", "list", "view", "etag"],
                             "properties": {"page": {"type": "object",
-                                "required": ["Id", "FileLeafRef", "Title", "Description", "CanvasContent1",
+                                # SharePoint omits null Description/CustomFormatter; absent means empty.
+                                "required": ["Id", "FileLeafRef", "Title", "CanvasContent1",
                                              "LayoutWebpartsContent", "PageLayoutType", "File"],
                                 "properties": {"Id": {"type": "integer", "minimum": 1},
                                     "FileLeafRef": {"enum": [p["name"] for p in flow.facelift.contract()["pages"]]},
@@ -83,7 +130,7 @@ def definition():
                             "list": {"type": "object", "required": ["Id", "Title"], "properties": {
                                 "Id": {"type": "string"},
                                 "Title": {"type": "string"}}},
-                            "view": {"type": "object", "required": ["Id", "CustomFormatter"], "properties": {
+                            "view": {"type": "object", "required": ["Id"], "properties": {
                                 "Id": {"type": "string"},
                                 "CustomFormatter": {"type": ["string", "null"]}}},
                         }}},
@@ -93,7 +140,7 @@ def definition():
             }}},
         "Require_Compatible_Backup": portal.check(
             "@and(equals(body('Restore_Backup')?['schema'],'nessco-facelift-presentation-1'),"
-            "contains(createArray('1.1.2','" + VERSION + "'),body('Restore_Backup')?['version']),"
+            "contains(createArray(" + ",".join(portal.lit(v) for v in (*HISTORICAL_VERSIONS, VERSION)) + "),body('Restore_Backup')?['version']),"
             "equals(body('Restore_Backup')?['site'],'" + portal.ERP_SITE + "'),"
             "equals(outputs('Backup_Path'),concat('" + flow.BACKUP_ROOT +
             "/ERP-Facelift-',body('Restore_Backup')?['run'])),"
@@ -144,22 +191,39 @@ def definition():
         "Validate_Restore_Page_Set": foreach(
             flow.page_specs(), {
                 "Find_Backup_Page": query("@body('Restore_Backup')?['pages']",
-                    "@equals(item()?['spec'],items('Validate_Restore_Page_Set'))"),
+                        "@equals(item()?['spec']?['name'],items('Validate_Restore_Page_Set')?['name'])"),
                 "Require_One_Backup_Page": portal.check(
-                    "@equals(length(body('Find_Backup_Page')),1)",
-                    "Restore_Page_Contract_Mismatch", "Backup must contain each canonical workspace exactly once.",
-                    after=("Find_Backup_Page",)),
-            }, after=("Require_Unedited_Restore_Chrome",)),
+                        "@and(equals(length(body('Find_Backup_Page')),1),"
+                        + "and(" + ",".join(
+                            "equals(first(body('Find_Backup_Page'))?['spec']?['" + key +
+                            "'],items('Validate_Restore_Page_Set')?['" + key + "'])"
+                            for key in flow.page_specs()[0] if key != "canvas"
+                        ) + "))",
+                        "Restore_Page_Contract_Mismatch", "Backup must contain each canonical workspace exactly once.",
+                        after=("Find_Backup_Page",)),
+                }, after=("Require_Unedited_Restore_Chrome",)),
         "Preflight_Restore_Pages": foreach("@body('Restore_Backup')?['pages']", {
             "Read_Restore_Page": portal.get("Site Pages",
                 "/items(@{items('Preflight_Restore_Pages')?['page']?['Id']})?"
                 "$select=Id,FileLeafRef,Title,Description,CanvasContent1,LayoutWebpartsContent,PageLayoutType,"
                 "File/Level,File/CheckOutType&$expand=File"),
+            "Restore_Legacy_Canvas": compose("@" + flow.legacy_canvas(saved), after=("Read_Restore_Page",)),
+            "Prepared_Restore_Legacy": compose(flow.legacy_prepared("outputs('Restore_Legacy_Canvas')"),
+                                               after=("Restore_Legacy_Canvas",)),
+            "Restore_Legacy_Tails": flow.legacy_attribute_tails("Prepared_Restore_Legacy", "Prepared_Restore_Legacy"),
+            "Prepared_Original_Canvas": compose(flow.legacy_prepared(original + "?['CanvasContent1']"),
+                                                after=("Restore_Legacy_Tails",)),
+            "Original_Canvas_Tails": flow.legacy_attribute_tails("Prepared_Original_Canvas",
+                                                                 "Prepared_Original_Canvas"),
             "Require_Restore_Page_Unedited": portal.check(
                 "@and(" + allowed + ",not(empty(" + flow.etag("Read_Restore_Page") + ")),"
                 "equals(body('Read_Restore_Page')?['Description']," + original + "?['Description']),"
                 "or(startsWith(coalesce(" + original + "?['Description'],''),'" + portal.OWNER_MARKER + "'),"
-                + flow.legacy_matches(original, saved + "?['spec']", flow.legacy_canvas(saved)) + "),"
+                + flow.legacy_matches(original, saved + "?['spec']", flow.legacy_canvas(saved)) + ","
+                + flow.resaved_legacy_matches(original, saved + "?['spec']", "outputs('Restore_Legacy_Canvas')",
+                                              ("Prepared_Original_Canvas", "Original_Canvas_Tails"),
+                                              ("Prepared_Restore_Legacy", "Restore_Legacy_Tails"),
+                                              saved + "?['list']?['Id']", saved + "?['view']?['Id']") + "),"
                 "equals(body('Read_Restore_Page')?['FileLeafRef']," + saved + "?['spec']?['name']),"
                 "equals(body('Read_Restore_Page')?['File']?['CheckOutType'],2),"
                 "or(equals(body('Read_Restore_Page')?['File']?['Level'],1),"
@@ -424,7 +488,10 @@ def definition():
         "runAfter": {"Save_Restore_Failure": ["Succeeded", "Failed", "TimedOut"]},
         "inputs": {"runStatus": "Failed", "runError": {
             "code": "RESTORE_PARTIAL_OR_FAILED", "message": "@string(outputs('Restore_Failure_Details'))"}}}
-    contract = portal.manual(flow.finalize(a))
+    hardening.harden(flow.finalize(a))
+    a["Preflight_Restore_Pages"]["actions"]["Restore_Page_Checks"]["runAfter"] = run_after(
+        "Original_Canvas_Tails")
+    contract = portal.manual(a)
     contract["triggers"]["manual"]["inputs"]["schema"] = {"type": "object", "properties": {
         "text": {"type": "string", "title": "Backup folder server-relative path"},
         "boolean": {"type": "boolean", "title": "I confirmed all portal/facelift runs are inactive", "default": False},
@@ -433,8 +500,8 @@ def definition():
 
 
 def main():
-    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
-    flow.package(starter, ROOT / f"ERP_Site_Facelift_Restore_v{VERSION}.zip", NAME, definition())
+    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
+    flow.package(starter, ROOT / "packages/releases" / f"ERP_Site_Facelift_Restore_v{VERSION}.zip", NAME, definition())
 
 
 if __name__ == "__main__":

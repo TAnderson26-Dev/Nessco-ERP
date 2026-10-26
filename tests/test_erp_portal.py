@@ -361,7 +361,7 @@ class PortalTests(unittest.TestCase):
         self.assertFalse(data["meta"]["ERP Employee Directory"]["CallerOnly"])
 
     def test_real_inventory_matches_read_dependencies(self):
-        path = ROOT / "ERP-Inventory-20261020T132253Z-08584091043119514282563404079CU15.zip"
+        path = ROOT / "packages/exports/ERP-Inventory-20261020T132253Z-08584091043119514282563404079CU15.zip"
         if not path.exists():
             self.skipTest("Private inventory unavailable")
         contracts = portal.deploy_definition()["actions"]["Verify_Existing_Dependencies"]["foreach"]
@@ -543,12 +543,12 @@ class PortalTests(unittest.TestCase):
             parse(contract)
 
     def test_generated_contracts_and_prepared_packages(self):
-        self.assertEqual((ROOT / "ERP Portal.ps1").read_text(encoding="utf-8-sig"), portal.installer())
-        self.assertEqual((ROOT / "ERP_Portal_Preview.html").read_text(), portal.preview())
+        self.assertEqual((ROOT / "powershell" / "ERP Portal.ps1").read_text(encoding="utf-8-sig"), portal.installer())
+        self.assertEqual((ROOT / "mockups/ERP_Portal_Preview.html").read_text(), portal.preview())
         schema = json.loads((ROOT / "ERP_Portal_Schema.json").read_text())
         self.assertEqual(schema["lists"], portal.schema())
         for kind, build in portal.FLOWS.items():
-            with zipfile.ZipFile(ROOT / f"ERP_Portal_{kind}_v{portal.VERSION}.zip") as archive:
+            with zipfile.ZipFile(ROOT / "packages/releases" / f"ERP_Portal_{kind}_v{portal.VERSION}.zip") as archive:
                 path = next(n for n in archive.namelist() if n.endswith("/definition.json"))
                 flow = json.loads(archive.read(path))
                 self.assertEqual(flow["properties"]["definition"], build())
@@ -559,9 +559,9 @@ class PortalTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell unavailable")
     def test_self_contained_windows_builder(self):
-        starter = sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
+        starter = sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
         with tempfile.TemporaryDirectory() as tmp:
-            run_result = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "ERP Portal.ps1"),
+            run_result = subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "powershell" / "ERP Portal.ps1"),
                 "-StarterPackage", str(starter), "-OutputDirectory", tmp, "-PythonPath", sys.executable],
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(run_result.returncode, 0, run_result.stdout + run_result.stderr)

@@ -1333,17 +1333,18 @@ def powershell_builder():
 
 
 def default_starter():
-    candidates = sorted(glob.glob(os.path.join(ROOT, "ERPPOTracker_*.zip")))
+    candidates = sorted(glob.glob(os.path.join(ROOT, "packages", "exports", "ERPPOTracker_*.zip")))
     if not candidates:
-        raise SystemExit("Starter package ERPPOTracker_*.zip not found in the repo root.")
+        raise SystemExit("Starter package ERPPOTracker_*.zip not found in packages/exports.")
     return candidates[-1]
 
 
 def main(argv):
     starter = argv[1] if len(argv) > 1 else default_starter()
-    output = argv[2] if len(argv) > 2 else os.path.join(ROOT, OUTPUT_NAME)
+    output = argv[2] if len(argv) > 2 else os.path.join(ROOT, "packages", "releases", OUTPUT_NAME)
     flow = build_package(starter, output)
-    with open(os.path.join(ROOT, POWERSHELL_BUILDER), "w", encoding="utf-8", newline="\r\n") as handle:
+    os.makedirs(os.path.join(ROOT, "powershell"), exist_ok=True)
+    with open(os.path.join(ROOT, "powershell", POWERSHELL_BUILDER), "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(powershell_builder())
     with open(os.path.join(ROOT, DEFINITION_SNAPSHOT), "w", encoding="utf-8") as handle:
         json.dump(flow, handle, indent=2)

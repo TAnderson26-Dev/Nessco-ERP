@@ -15,6 +15,7 @@ import uuid
 import review_po_pdfs as reader
 
 PROTOCOL = "ERP-PO-AUTOMATION-1"
+CONTENT_PROTOCOL = "ERP-DOCUMENT-CONTENT-1"
 MAX_RESULT_BYTES = 1024 * 1024
 MAX_NOTE_CHARS = 50000
 MAX_LINES = 200
@@ -79,24 +80,28 @@ def read_manifest(job):
             "schemaVersion", "jobId", "projectNumber", "sourceName", "sourcePath",
             "sourceModified", "sourceLibraryRoot")):
         raise ValueError("Manifest requires string-valued identity, project, and source fields.")
-    if manifest.get("schemaVersion") != PROTOCOL or manifest.get("jobId") != job.name:
+    if manifest.get("schemaVersion") not in (PROTOCOL, CONTENT_PROTOCOL) or manifest.get("jobId") != job.name:
         raise ValueError("Manifest protocol or job identity does not match the job folder.")
     if not re.fullmatch(JOB_ID, job.name):
         raise ValueError("Invalid job identity.")
     uuid.UUID(job.name[:36])
     project = manifest.get("projectNumber", "")
-    if not re.fullmatch(reader.PROJECT_ID, project):
+    if not re.fullmatch(r"(?:\d{6}[A-Z]*|NES-AMS\d{4})", project):
         raise ValueError("Manifest project number is invalid.")
     name = manifest.get("sourceName", "")
-    if (not re.fullmatch(r"PO[0-9 _-].*\.pdf", name, re.I) or
+    content_job = manifest["schemaVersion"] == CONTENT_PROTOCOL
+    supported_content = (
+        manifest.get("documentFamily") == "PURCHASE_REQUISITION" and name.lower().endswith(".xlsx") or
+        manifest.get("documentFamily") == "INVOICE" and name.lower().endswith(".pdf"))
+    if ((not supported_content if content_job else not re.fullmatch(r"PO[0-9 _-].*\.pdf", name, re.I)) or
             any(c in name for c in '\\/:*?"<>|') or name in (".", "..")):
         raise ValueError("Manifest source filename is not a supported PO PDF name.")
     source_path = manifest.get("sourcePath", "")
     library_root = manifest.get("sourceLibraryRoot", "")
-    if (not re.fullmatch(r"/sites/SystemsIntegrationProjects/\d{6}(?: Projects)?",
+    if (not re.fullmatch(r"/sites/SystemsIntegrationProjects/(?:\d{6}(?: Projects)?|900000 Projects Dubai)",
                          library_root, re.I) or
             not source_path.startswith(library_root + "/") or
-            source_path[len(library_root) + 1:].split("/")[0].split(" ")[0] != project or
+            source_path[len(library_root) + 1:].split("/")[0].split(" ")[0].upper() != project.upper() or
             source_path.rsplit("/", 1)[-1] != name):
         raise ValueError("Manifest source path does not match the allowed library/project/file.")
     size = manifest.get("sourceBytes")
@@ -129,7 +134,8 @@ def note(value):
 
 def process_job(job):
     manifest = read_manifest(job)
-    source = contained(job / "input.pdf", job)
+    content_job = manifest["schemaVersion"] == CONTENT_PROTOCOL
+    source = contained(job / ("input.bin" if content_job else "input.pdf"), job)
     before = source.stat()
     if before.st_size != manifest["sourceBytes"]:
         raise ValueError("Input is not fully synced: byte count differs from the manifest.")
@@ -139,6 +145,33 @@ def process_job(job):
     if (len(content) != manifest["sourceBytes"] or
             (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
         raise ValueError("Input changed during reading; wait for OneDrive.")
+    if content_job:
+        import document_content
+        extracted = document_content.extract(
+            content, manifest["sourceName"], manifest["projectNumber"], manifest["documentFamily"])
+        if extracted["outcome"] == "READY":
+            header = extracted["header"]
+            if manifest["documentFamily"] == "PURCHASE_REQUISITION":
+                header["requisitionNumber"] = "PR " + header["requisitionNumber"].upper()
+                for field in ("description", "supplier1", "supplier2", "requester", "approver"):
+                    header.setdefault(field, "")
+            else:
+                for field in ("netAmount", "taxAmount", "grossAmount"):
+                    header[field] = float(header[field])
+                header.setdefault("poNumber", "")
+        message = extracted["message"]
+        if len(message) > 4000:
+            extracted["message"] = message[:3900] + " [Truncated summary; full field evidence retained in result.json.]"
+        output = {
+            **extracted, "schemaVersion": CONTENT_PROTOCOL, "jobId": job.name,
+            "projectNumber": manifest["projectNumber"], "sourcePath": manifest["sourcePath"],
+            "sourceModified": manifest["sourceModified"], "documentFamily": manifest["documentFamily"],
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        if len(output.get("lines", [])) > MAX_LINES:
+            raise ValueError("Document exceeds the bounded 200-line import limit.")
+        atomic_json(contained(job / "result.json", job), output)
+        return
     with tempfile.TemporaryDirectory(prefix="nessco-po-job-") as tmp:
         snapshot = Path(tmp) / manifest["sourceName"]
         snapshot.write_bytes(content)
@@ -196,29 +229,43 @@ def run(staging, state):
     handled = 0
     with exclusive_lock(state / "worker.lock"):
         for job in sorted(jobs.iterdir(), key=lambda p: p.name):
-            contained(job, jobs)
-            if not job.is_dir() or not re.fullmatch(JOB_ID, job.name):
-                raise ValueError(f"Unexpected entry in the job queue: {job.name}")
-            result_path = contained(job / "result.json", job)
-            if result_path.exists():
-                if result_path.stat().st_size > MAX_RESULT_BYTES:
-                    raise ValueError(f"{job.name}: existing result exceeds the size limit.")
-                existing = json.loads(result_path.read_text(encoding="utf-8"))
-                if (existing.get("jobId") != job.name or
-                        existing.get("schemaVersion") != PROTOCOL or
-                        existing.get("outcome") not in ("NEEDS_REVIEW", "WORKER_FAILED")):
-                    raise ValueError(f"{job.name}: invalid existing result; not overwritten.")
+            try:
+                contained(job, jobs)
+                if not job.is_dir() or not re.fullmatch(JOB_ID, job.name):
+                    raise ValueError("Unexpected entry in the job queue.")
+                result_path = contained(job / "result.json", job)
+                if result_path.exists():
+                    if result_path.stat().st_size > MAX_RESULT_BYTES:
+                        raise ValueError("Existing result exceeds the size limit.")
+                    existing = json.loads(result_path.read_text(encoding="utf-8"))
+                    if (not isinstance(existing, dict) or existing.get("jobId") != job.name or
+                            existing.get("schemaVersion") not in (PROTOCOL, CONTENT_PROTOCOL) or
+                            existing.get("outcome") not in ("READY", "UNSUPPORTED", "NEEDS_REVIEW", "WORKER_FAILED")):
+                        raise ValueError("Invalid existing result; not overwritten.")
+                    continue
+                if not contained(job / "manifest.json", job).exists():
+                    continue  # Intake publishes the manifest last.
+                attempt_path = contained(state / (job.name + ".json"), state)
+                if attempt_path.exists():
+                    if attempt_path.stat().st_size > MAX_RESULT_BYTES:
+                        raise ValueError("Attempt state exceeds the size limit.")
+                    attempt_state = json.loads(attempt_path.read_text())
+                    attempts = attempt_state.get("attempts") if isinstance(attempt_state, dict) else None
+                    if type(attempts) is not int or attempts < 0:
+                        raise ValueError("Invalid attempt state; repair this job's state explicitly.")
+                else:
+                    attempts = 0
+            except (OSError, ValueError) as error:
+                failures += 1
+                print(f"{job.name}: queue/state validation failed: {type(error).__name__}: {error}",
+                      file=sys.stderr)
                 continue
-            if not contained(job / "manifest.json", job).exists():
-                continue  # Intake publishes the manifest last.
             if handled == reader.MAX_FILES:
                 break
             handled += 1
-            attempt_path = state / (job.name + ".json")
-            attempts = json.loads(attempt_path.read_text())["attempts"] if attempt_path.exists() else 0
             try:
                 process_job(job)
-                print(f"{job.name}: evidence saved; NEEDS_REVIEW.")
+                print(f"{job.name}: result committed; check cloud processing status.")
             except (OSError, ValueError, RuntimeError) as error:
                 failures += 1
                 attempts += 1

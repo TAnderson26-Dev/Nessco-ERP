@@ -1,7 +1,9 @@
 """Recognize the complete original ERP canvas without modifying descriptions."""
 
 import copy
+import html
 import json
+import re
 import unittest
 
 from test_erp_facelift_flow import environment, flow, portal, run
@@ -19,7 +21,86 @@ def legacy_environment():
     return data
 
 
+def editor_resave(canvas):
+    """Mimic the SharePoint page editor saving an untouched Portal page (seen on ERP-Overview)."""
+    def attribute(match):
+        data = json.loads(html.unescape(match.group(2)))
+        if "position" in data:
+            data = {"position": dict(data["position"], zoneId="694e7d4c-9558-494b-b9ec-875febd2ad8c"),
+                    **{k: v for k, v in data.items() if k != "position"},
+                    "isFromSectionTemplate": False, "addedFromPersistedData": False}
+        text = json.dumps(data, separators=(",", ":")).replace('"', "&quot;")
+        return f'{match.group(1)}="' + text.replace(":", "&#58;").replace("{", "&#123;").replace("}", "&#125;") + '"'
+    canvas = re.sub(r'(data-sp-(?:controldata|webpartdata))="([^"]*)"', attribute, canvas)
+    canvas = canvas.replace('style="color:#f26d32"', 'style="color&#58;#f26d32;"').replace(
+        'style="color:#10335e"', 'style="color&#58;#10335e;"')
+    canvas = re.sub(r'style="([^"]*)"', lambda m: 'style="' + m.group(1).replace(":", "&#58;") + '"', canvas)
+    settings = ('<div data-sp-canvascontrol="" data-sp-canvasdataversion="1.0" data-sp-controldata="'
+                '&#123;&quot;controlType&quot;&#58;0,&quot;pageSettingsSlice&quot;&#58;&#123;'
+                '&quot;isDefaultDescription&quot;&#58;false&#125;,&quot;htmlAttributes&quot;&#58;['
+                '&quot;modifiedDescription&quot;]&#125;" data-sp-meta-modifiedDescription=""></div>')
+    return canvas[:-len("</div>")] + settings + "</div>"
+
+
+def resaved_environment():
+    data = legacy_environment()
+    for row in data["lists"]["Site Pages"]:
+        row["Description"] = "NESSCO | HOUSTON OPERATIONS ERP automatic page summary"
+        row["PageLayoutType"] = "Home"
+        row["CanvasContent1"] = editor_resave(re.sub(r'(color:#[0-9a-f]{6});"', r'\1"', row["CanvasContent1"].replace(
+            "&#58;", ":").replace("&#123;", "{").replace("&#125;", "}")))
+    return data
+
+
 class LegacyOwnershipTests(unittest.TestCase):
+    def test_editor_resaved_pages_without_marker_deploy_and_restore(self):
+        data = resaved_environment()
+        before = copy.deepcopy(data["lists"]["Site Pages"])
+        self.assertNotEqual(before[0]["CanvasContent1"], environment()["lists"]["Site Pages"][0]["CanvasContent1"])
+        sim = run(data, payload={"boolean": True})
+        self.assertFalse(sim.failed, sim.failed[:12])
+        self.assertFalse(any(c[0] == "POST" for c in data["calls"]))
+        self.assertTrue(all(p["ownership"] == "editor-resaved-legacy-canvas" for p in sim.variables["PageBackups"]))
+        sim = run(data, "facelift2")
+        self.assertFalse(sim.failed, sim.failed[:12])
+        restored = run(data, "restore2", {"text": flow.BACKUP_ROOT + "/ERP-Facelift-facelift2",
+                                        "boolean": True}, restoring=True)
+        self.assertFalse(restored.failed, restored.failed[:12])
+        for actual, expected in zip(data["lists"]["Site Pages"], before):
+            self.assertEqual(actual["CanvasContent1"], expected["CanvasContent1"])
+            self.assertEqual(actual["Title"], expected["Title"])
+
+    def test_editor_resaved_pages_with_human_changes_are_rejected_without_writes(self):
+        for mode in ("text", "link", "extra", "list", "view", "title", "layout"):
+            with self.subTest(mode=mode):
+                data = resaved_environment()
+                spec = flow.page_specs()[0]
+                row = next(r for r in data["lists"]["Site Pages"] if r["FileLeafRef"] == spec["name"])
+                original = copy.deepcopy(row)
+                if mode == "text":
+                    row["CanvasContent1"] = row["CanvasContent1"].replace("HOUSTON OPERATIONS ERP", "HOUSTON OPS", 1)
+                elif mode == "link":
+                    row["CanvasContent1"] = row["CanvasContent1"].replace("ERP-Projects.aspx", "Mine.aspx", 1)
+                elif mode == "extra":
+                    row["CanvasContent1"] = row["CanvasContent1"][:-6] + (
+                        '<div data-sp-canvascontrol="" data-sp-canvasdataversion="1.0" data-sp-controldata="x">'
+                        '<div data-sp-rte=""><p>Owner note</p></div></div></div>')
+                elif mode in ("list", "view"):
+                    identity = (data["meta"][spec["list"]]["Id"] if mode == "list" else
+                                next(v["Id"] for v in data["views"][spec["list"]] if v["Title"] == spec["view"]))
+                    self.assertIn(identity, row["CanvasContent1"])
+                    row["CanvasContent1"] = row["CanvasContent1"].replace(identity, portal.gid("different"))
+                elif mode == "title":
+                    row["Title"] = "My own page"
+                else:
+                    row["LayoutWebpartsContent"] = "<div>custom</div>"
+                self.assertNotEqual(row, original, mode)
+                sim = run(data, payload={"boolean": True})
+                self.assertTrue(sim.failed, mode)
+                self.assertFalse(any(c[0] == "POST" for c in data["calls"]))
+                details = sim.results["Workspace_Ownership_Details"]["outputs"]
+                self.assertEqual(details["page"], spec["name"])
+
     def test_all_26_null_descriptions_pass_read_only_without_metadata_edits(self):
         data = legacy_environment()
         before = copy.deepcopy(data["lists"]["Site Pages"])

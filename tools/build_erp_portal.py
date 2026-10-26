@@ -1180,11 +1180,11 @@ finally {
 
 
 def main():
-    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
+    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
     for kind, build in FLOWS.items():
-        package(starter, ROOT / f"ERP_Portal_{kind}_v{VERSION}.zip", "ERP Portal " + kind, build())
-    (ROOT / "ERP Portal.ps1").write_text(installer(), encoding="utf-8-sig")
-    (ROOT / "ERP_Portal_Preview.html").write_text(preview())
+        package(starter, ROOT / "packages/releases" / f"ERP_Portal_{kind}_v{VERSION}.zip", "ERP Portal " + kind, build())
+    (ROOT / "powershell" / "ERP Portal.ps1").write_text(installer(), encoding="utf-8-sig")
+    (ROOT / "mockups/ERP_Portal_Preview.html").write_text(preview())
     (ROOT / "ERP_Portal_Schema.json").write_text(json.dumps({
         "schemaVersion": OWNER_MARKER, "version": VERSION, "site": ERP_SITE,
         "identity": "Title is a required unique key. SourceSystem|ExternalKey must be namespaced; "

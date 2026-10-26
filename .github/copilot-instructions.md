@@ -1,0 +1,57 @@
+# Nessco ERP — standing instructions for AI assistants
+
+These instructions load automatically in every chat. Chat memory does not carry
+over between sessions; use the repository records below as project memory.
+
+## Start of every session
+
+1. Read the top of [CHAT HISTORY.txt](../CHAT%20HISTORY.txt) (scope, rules, ACTIVE
+   TASK) and the latest entries at its end.
+2. Skim the relevant [README.md](../README.md) section and the latest
+   **Work log** entries. Both files are large; read targeted ranges or search
+   them rather than loading them whole.
+3. Before troubleshooting a recurring issue, search CHAT HISTORY.txt and the
+   README for prior errors, diagnoses, and decisions on that topic.
+
+## Project rules (from the owner; do not relax)
+
+- **Source systems are read-only.** Never create, modify, rename, move, delete,
+  check out, re-tag, or restructure anything in project source sites/libraries
+  (Systems Integration Projects, SIA Bids, others). Only ERP-owned data in
+  Houston Operations ERP (HOU ERP) may change. HOU OPS is production; no writes.
+- **The assistant takes no tenant actions.** Provide packages, scripts, and
+  step-by-step instructions; the user runs them.
+- **Evidence before automation.** Do not guess SharePoint internal names, GUIDs,
+  schemas, or business rules. If required facts or access are missing, stop and
+  name what is needed.
+- **Keep evidence levels distinct.** Local builds/tests are not tenant
+  acceptance. Never describe a local pass as live success.
+- **Prevent foreseeable failures before shipping.** Test failure cases up front
+  rather than fixing one late failure at a time.
+- **Facelift:** mockups may show only feasible native SharePoint behavior, and
+  the native preview must be generated from the facelift package code only.
+- **Diagnostic Engine:** design first (see
+  [docs/ERP_Diagnostic_Engine_Requirements.md](../docs/ERP_Diagnostic_Engine_Requirements.md));
+  build nothing large until the design is reviewed.
+- **Follow the change-control gates** in the README before any new flow or
+  significant modification.
+
+## Keeping the project record
+
+- The README and CHAT HISTORY.txt are living records. Do not delete content
+  unless it is wrong or an exact duplicate; annotate superseded statements with
+  a dated note instead.
+- At the end of meaningful work, append a dated (UTC), task-labeled entry to
+  CHAT HISTORY.txt: user decisions, work done, evidence/test results, open
+  items, and unverified claims. Update the ACTIVE TASK block at the top.
+- Never copy credentials, tokens, or unnecessary personal/business data into
+  either file.
+
+## Repository layout
+
+- `powershell/` — standalone PowerShell builders and Windows launchers.
+- `packages/releases/` — generated import ZIPs; `packages/exports/` — retained
+  live-flow exports and evidence (build/recovery inputs; preserve them).
+- `mockups/` — UI review pages; `docs/` — requirements and design records.
+- `tests/` — regression tests, including Power Automate simulators under
+  `tests/harness/`.

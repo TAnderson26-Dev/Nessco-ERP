@@ -17,7 +17,15 @@ __pycache__/
 *.py[cod]
 # Root uploads/build archives can contain business data and connection metadata.
 /*.zip
+# Standalone PowerShell builders and launchers are organized under powershell/.
+/*.ps1
+/packages/**/*.zip
+# Standalone PowerShell builders and launchers live under powershell/.
+/*.ps1
 /*.xlsx
 /*.pdf
 /AppRegistrationList.csv
 /Notes for changes & additions.txt
+# SharePoint queue exports contain private business records.
+/ERP PDF Queue.csv
+/ERP Processing Queue.csv

@@ -234,6 +234,9 @@ class PdfSimulator(Simulator):
             row["Modified"] = store["now"]
             return copy.deepcopy(row)
         filtered = list(rows)
+        item_cursor = re.search(r"(?:^|[ &])Id gt (\d+)", url)
+        if item_cursor:
+            filtered = [row for row in filtered if row["Id"] > int(item_cursor[1])]
         for field, value in re.findall(r"(Title|JobKey|JobState|SourceLibraryId) eq '([^']+)'", url):
             filtered = [row for row in filtered if row.get(field) == value]
         lower = re.search(r"SourceItemId gt (\d+)", url)

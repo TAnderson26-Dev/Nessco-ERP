@@ -666,10 +666,29 @@ def results_definition():
     }
     return definition({
         "Initialize_Worker_Failures": init("WorkerFailures", [], "array"),
+        "Read_Result_Cursor": get(CONTROL, "?$filter=Title eq '_ResultsCursor'&$top=2",
+                                  after=("Initialize_Worker_Failures",)),
+        "Check_Result_Cursor": condition("@lessOrEquals(length(body('Read_Result_Cursor')?['value']),1)",
+            {}, {"Duplicate_Result_Cursor": stop("Duplicate Results cursor; repair control identity.")},
+            after=("Read_Result_Cursor",)),
         "List_Queued_Jobs": get(QUEUE,
-            "?$filter=JobState eq 'Queued'&$orderby=Id asc&$top=3", after=("Initialize_Worker_Failures",)),
+            "?$filter=JobState eq 'Queued' and Id gt "
+            "@{int(coalesce(first(body('Read_Result_Cursor')?['value'])?['LastId'],0))}"
+            "&$orderby=Id asc&$top=3", after=("Check_Result_Cursor",)),
+        "Next_Result_Cursor": compose(
+            "@if(less(length(body('List_Queued_Jobs')?['value']),3),0,"
+            "int(coalesce(last(body('List_Queued_Jobs')?['value'])?['Id'],0)))",
+            after=("List_Queued_Jobs",)),
+        "Advance_Result_Cursor": condition("@empty(body('Read_Result_Cursor')?['value'])", {
+            "Create_Result_Cursor": post(CONTROL, {
+                "Title": "_ResultsCursor", "LastId": "@outputs('Next_Result_Cursor')"}),
+        }, {
+            "Update_Result_Cursor": merge(CONTROL,
+                "@{first(body('Read_Result_Cursor')?['value'])?['Id']}",
+                {"LastId": "@outputs('Next_Result_Cursor')"}),
+        }, after=("Next_Result_Cursor",)),
         "Import_Jobs": foreach("@body('List_Queued_Jobs')?['value']", import_actions,
-                               after=("List_Queued_Jobs",)),
+                               after=("Advance_Result_Cursor",)),
         "Surface_Worker_Failures": condition("@not(empty(variables('WorkerFailures')))", {
             "Fail_Worker_Run": {"type": "Terminate", "runAfter": {},
                 "inputs": {"runStatus": "Failed", "runError": {
@@ -910,12 +929,12 @@ def build_merged_package(starter, output, module):
 
 
 def main():
-    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted(ROOT.glob("ERPProcurement_*.zip"))[-1]
-    flow = build_merged_package(starter, ROOT / f"ERP_Procurement_PDF_v{VERSION}.zip", intake_definition())
+    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
+    flow = build_merged_package(starter, ROOT / "packages/releases" / f"ERP_Procurement_PDF_v{VERSION}.zip", intake_definition())
     (ROOT / "Flow_PDF_Procurement.definition.json").write_text(json.dumps(flow, indent=2) + "\n")
     (ROOT / "Flow_PDF_Results.definition.json").write_text(json.dumps(results_definition(), indent=2) + "\n")
-    build_package(starter, ROOT / f"ERP_PDF_Results_v{VERSION}.zip", "Results")
-    (ROOT / "ERP PDF Automation.ps1").write_text(installer(), encoding="utf-8-sig")
+    build_package(starter, ROOT / "packages/releases" / f"ERP_PDF_Results_v{VERSION}.zip", "Results")
+    (ROOT / "powershell" / "ERP PDF Automation.ps1").write_text(installer(), encoding="utf-8-sig")
     print(f"Generated PDF automation v{VERSION}: procurement UPDATE, results NEW, Windows installer.")
 
 
@@ -925,6 +944,7 @@ def installer():
         "__RESULTS__": json.dumps(results_definition(), indent=2),
         "__READER__": (ROOT / "review_po_pdfs.py").read_text().rstrip(),
         "__WORKER__": (ROOT / "po_automation_worker.py").read_text().rstrip(),
+        "__CONTENT__": (ROOT / "document_content.py").read_text().rstrip(),
         "__MERGER__": "\n".join([
             "import copy, json, re, sys, zipfile",
             inspect.getsource(prefix_module), inspect.getsource(merge_definition),
@@ -968,6 +988,9 @@ __READER__
 '@
 $workerSource = @'
 __WORKER__
+'@
+$contentSource = @'
+__CONTENT__
 '@
 $mergerSource = @'
 __MERGER__
@@ -1137,6 +1160,7 @@ if (-not $BuildOnly) {
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $installRoot "review_po_pdfs.py"), $readerSource, $utf8)
     [System.IO.File]::WriteAllText((Join-Path $installRoot "po_automation_worker.py"), $workerSource, $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $installRoot "document_content.py"), $contentSource, $utf8)
     function Ps-Literal([string]$Value) { return "'" + $Value.Replace("'", "''") + "'" }
     $workerPath = Join-Path $installRoot "po_automation_worker.py"
     $statePath = Join-Path $installRoot "state"

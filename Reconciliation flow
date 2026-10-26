@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 
 $flowName = "ERP Reconciliation - SI Projects + SIA Bids v0.3.2 PILOT"
 $buildRevision = "v0.3.2-REPAIR-PILOT"
-$releaseId = "V2-RECON-SOURCE-LINK-CLASSIFIER-20261019-R15"
+$releaseId = "V2-RECON-SOURCE-LINK-CLASSIFIER-20261021-R16"
 $deploymentPhase = "REPAIR_PILOT"
 $sharePointPaginationLimit = 5000
 $repairPilotRecordLimit = 1000
@@ -116,6 +116,7 @@ $flow2StarterPackage =
     } |
     ForEach-Object {
         Join-Path $_ $flow2StarterFileName
+        Join-Path (Join-Path $_ "packages/exports") $flow2StarterFileName
         Join-Path (Join-Path $_ "ERP Zip files") $flow2StarterFileName
     } |
     Where-Object {
@@ -227,12 +228,8 @@ $backfillTimeZone = "Central Standard Time"
 $backfillRunHourLocal = 2
 
 # Lock recovery. The control-row lock stores "<run name>|<claimed UTC>".
-# A lock older than the expiry is treated as abandoned (for example, a
-# cancelled run) and may be taken over by the next run with an ETag claim.
-# Each file first checks the run deadline, so a slow or throttled run stops
-# writing long before its lock can expire. A legacy R13 lock without a
-# timestamp is treated as abandoned.
-$backfillLockExpiryHours = 12
+# Lock age does not prove the owning run is inactive. Never steal a nonempty
+# owner: a throttled request can outlive the per-file deadline.
 $backfillRunDeadlineMinutes = 180
 
 if ($backfillRecurrenceFrequency -notin @("Hour", "Day")) {
@@ -241,9 +238,8 @@ if ($backfillRecurrenceFrequency -notin @("Hour", "Day")) {
 if ($backfillRecurrenceInterval -lt 1) {
     throw "CONTRACT: Backfill recurrence interval must be at least 1."
 }
-if ($backfillRunDeadlineMinutes -lt 30 -or
-    $backfillRunDeadlineMinutes * 2 -gt $backfillLockExpiryHours * 60) {
-    throw "CONTRACT: Run deadline must be at least 30 minutes and at most half the lock expiry."
+if ($backfillRunDeadlineMinutes -lt 30 -or $backfillRunDeadlineMinutes -gt 360) {
+    throw "CONTRACT: Run deadline must be between 30 and 360 minutes."
 }
 
 # Overlap guards against delayed SharePoint indexing and a missed run.
@@ -4156,7 +4152,7 @@ function Enable-ResumableBackfill {
     $root["Read_Backfill_Checkpoint"] = New-SPHttpGet $itemUri "Validate_Checkpoint_Count"
     $root["Read_Backfill_Checkpoint"].inputs.parameters["parameters/headers"].Accept =
         "application/json;odata=verbose"
-    # A legacy owner without "|<UTC>" has no claim time and counts as abandoned.
+    # Diagnostic only; neither legacy nor timestamped owners expire automatically.
     $root["Backfill_Existing_Lock_At"] = New-Compose (
         "@if(contains($priorOwner,'|'),last(split($priorOwner,'|')),'1900-01-01T00:00:00Z')"
     ) "Read_Backfill_Checkpoint"
@@ -4164,8 +4160,7 @@ function Enable-ResumableBackfill {
         "@and(isInt(string($($row)?['LastItemID']))," +
         "not(empty($($row)?['__metadata']?['etag']))," +
         "equals($($row)?['Title'],'SI_PROJECTS_600000')," +
-        "or(empty($priorOwner)," +
-        "less(ticks(outputs('Backfill_Existing_Lock_At')),ticks(addHours(utcNow(),-$backfillLockExpiryHours)))))"
+        "empty($priorOwner))"
     ) "Backfill_Existing_Lock_At" "CONTROL_CHECKPOINT_INVALID_OR_LOCKED"
     $root["Validate_Checkpoint_Range"] = New-BackfillGuard (
         "@greaterOrEquals($cursor,0)"
@@ -4258,8 +4253,7 @@ function Enable-ResumableBackfill {
 
     $loop = $work["For_each_Repair_Pilot_Record"]
     $loop.runAfter = [ordered]@{}
-    # Stop writing well before the lock expires so a throttled run can never
-    # overlap a run that legitimately takes over an expired lock.
+    # Bound new work; this cannot cancel an already in-flight request.
     $loopActions = [ordered]@{}
     $loopActions["Check_Backfill_Run_Deadline"] = New-BackfillGuard (
         "@less(ticks(utcNow()),ticks(addMinutes($claimedAt,$backfillRunDeadlineMinutes)))"
@@ -4337,9 +4331,9 @@ function Enable-ResumableBackfill {
         pageSize = $backfillBatchSize
         previousCursor = "@$cursor"
         lockToken = "@$owner"
-        expiredLockTakenOver = "@not(empty($priorOwner))"
+        expiredLockTakenOver = $false
         previousLockOwner = "@$priorOwner"
-        lockExpiryHours = $backfillLockExpiryHours
+        lockRecovery = "Confirm prior run inactive before clearing only its verified owner; preserve LastItemID."
         runDeadlineMinutes = $backfillRunDeadlineMinutes
         committedCursor = "@outputs('Backfill_Next_Cursor')"
         workStatus = "@actions('Backfill_Work')?['status']"
@@ -4413,7 +4407,7 @@ if ($resumableBackfillEnabled) {
     }
     Write-Host "Resumable backfill structure and expression checks: PASS" -ForegroundColor Green
     Write-Host "Resumable backfill: SI Projects only; ordered ID page; atomic ETag claim and checkpoint." -ForegroundColor Cyan
-    Write-Host "Validation only = $backfillValidationOnly; page size = $backfillBatchSize; lock expiry = $backfillLockExpiryHours h; run deadline = $backfillRunDeadlineMinutes min." -ForegroundColor Yellow
+    Write-Host "Validation only = $backfillValidationOnly; page size = $backfillBatchSize; no automatic lock takeover; run deadline = $backfillRunDeadlineMinutes min." -ForegroundColor Yellow
 }
 
 # ============================================================
@@ -5066,7 +5060,7 @@ Write-Host "Flow 2 $deploymentPhase definition is ready for controlled import." 
 if ($resumableBackfillEnabled) {
     Write-Host ("Scheduled backfill: every $backfillRecurrenceInterval $backfillRecurrenceFrequency at {0:D2}:00 $backfillTimeZone; $backfillBatchSize files per run." -f $backfillRunHourLocal) -ForegroundColor Yellow
     Write-Host "Import as an UPDATE of the existing reconciliation flow and leave it TURNED OFF." -ForegroundColor Yellow
-    Write-Host "Do not clear RunOwner by hand; the next run takes over the expired lock." -ForegroundColor Yellow
+    Write-Host "Nonempty RunOwner blocks new runs regardless of age. Confirm the prior run is inactive before clearing its verified owner; preserve LastItemID." -ForegroundColor Yellow
 }
 else {
     Write-Host "Import as a new flow, leave recurrence off, and run exactly one manual pilot." -ForegroundColor Yellow

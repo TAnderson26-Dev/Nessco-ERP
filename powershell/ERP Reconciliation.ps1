@@ -116,6 +116,7 @@ $flow2StarterPackage =
     } |
     ForEach-Object {
         Join-Path $_ $flow2StarterFileName
+        Join-Path (Join-Path $_ "packages/exports") $flow2StarterFileName
         Join-Path (Join-Path $_ "ERP Zip files") $flow2StarterFileName
     } |
     Where-Object {

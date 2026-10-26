@@ -41,7 +41,7 @@ def pdf(path):
 
 class StagingRunnerTests(unittest.TestCase):
     def test_generated_launcher_is_current_self_contained_and_parseable(self):
-        generated = ROOT / "ERP PO Review.ps1"
+        generated = ROOT / "powershell" / "ERP PO Review.ps1"
         self.assertEqual(generated.read_text(encoding="utf-8-sig"), builder.build())
         self.assertNotIn("__READER__", builder.build())
         if shutil.which("pwsh"):
@@ -131,7 +131,7 @@ class StagingRunnerTests(unittest.TestCase):
             shutil.copyfile(paths[0], source)
             (staging / "Processing/Graybar Quotation.pdf").write_bytes(b"supporting document")
             command = ("$env:LOCALAPPDATA='" + tmp + "'; & '" +
-                       str(ROOT / "ERP PO Review.ps1") + "' -StagingPath '" +
+                       str(ROOT / "powershell" / "ERP PO Review.ps1") + "' -StagingPath '" +
                        str(staging) + "' -ProjectNumber '625003' -PythonPath '" +
                        sys.executable + "'")
             run = subprocess.run(["pwsh", "-NoProfile", "-Command", command],

@@ -383,11 +383,11 @@ $Facelift = @'
     "isInverted": false,
     "palette": {
       "themePrimary": "#10335e",
-      "themeLighterAlt": "#f1f4f8",
-      "themeLighter": "#c9d5e4",
-      "themeLight": "#9eb4cf",
-      "themeTertiary": "#5277a4",
-      "themeSecondary": "#244a78",
+      "themeLighterAlt": "#e6f3f8",
+      "themeLighter": "#cfe8f2",
+      "themeLight": "#a6d3e6",
+      "themeTertiary": "#4a8fb8",
+      "themeSecondary": "#1f5a8a",
       "themeDarkAlt": "#0e2e55",
       "themeDark": "#0c2748",
       "themeDarker": "#091d35",
@@ -408,6 +408,34 @@ $Facelift = @'
       "primaryText": "#22303f",
       "accent": "#f26d32"
     }
+  },
+  "icons": {
+    "ERP-Overview.aspx": "Home",
+    "ERP-Projects.aspx": "ProjectCollection",
+    "ERP-Procurement.aspx": "ShoppingCart",
+    "ERP-Receiving.aspx": "Inbox",
+    "ERP-Requisitions.aspx": "CheckList",
+    "ERP-Engineering.aspx": "Repair",
+    "ERP-Commercial.aspx": "Money",
+    "ERP-Documents.aspx": "DocumentSet",
+    "ERP-Logistics.aspx": "DeliveryTruck",
+    "ERP-Delivery.aspx": "Server",
+    "ERP-Calendar.aspx": "Calendar",
+    "ERP-Service.aspx": "Headset",
+    "ERP-Readiness.aspx": "PlugConnected",
+    "ERP-Health.aspx": "Health",
+    "ERP-Exceptions.aspx": "ErrorBadge",
+    "ERP-Housekeeping.aspx": "Broom",
+    "ERP-Bids.aspx": "Tag",
+    "ERP-Invoices.aspx": "TextDocument",
+    "ERP-Work-Orders.aspx": "Settings",
+    "ERP-Receipts.aspx": "Accept",
+    "ERP-Document-Register.aspx": "Library",
+    "ERP-Project-Risks.aspx": "Warning",
+    "ERP-Financial-Transactions.aspx": "Lock",
+    "ERP-Employee-Directory.aspx": "People",
+    "ERP-Employee-Expenses.aspx": "PaymentCard",
+    "ERP-Time-Off.aspx": "Vacation"
   },
   "notice": "Operational snapshots, not financial accounts. Run ERP Portal Refresh to publish current dashboard metrics. Prepared workspaces are not connected integrations.",
   "directory": "<h2>Explore your ERP</h2><ul><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Overview.aspx\">ERP Command Center</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Projects.aspx\">Projects</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Procurement.aspx\">Procurement</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Receiving.aspx\">Receiving &amp; Logistics</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Requisitions.aspx\">Requisitions &amp; Material Demand</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Engineering.aspx\">Engineering</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Commercial.aspx\">Commercial</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Documents.aspx\">Document Control</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Logistics.aspx\">Logistics</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Delivery.aspx\">Project Delivery</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Calendar.aspx\">Operations Calendar</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Service.aspx\">Service &amp; Support</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Readiness.aspx\">Integration Readiness</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Health.aspx\">Automation Health</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Exceptions.aspx\">Data Quality</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Housekeeping.aspx\">Housekeeping Control</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Bids.aspx\">Bids</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Invoices.aspx\">Invoices</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Work-Orders.aspx\">Work Orders</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Receipts.aspx\">Receipts</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Document-Register.aspx\">Document Register</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Project-Risks.aspx\">Project Risks</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Financial-Transactions.aspx\">Financial Transactions</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Employee-Directory.aspx\">Employee Directory</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Employee-Expenses.aspx\">Employee Expenses</a></li><li><a href=\"/sites/HoustonOperationsERP/SitePages/ERP-Time-Off.aspx\">Time Off</a></li></ul>"
@@ -732,7 +760,7 @@ function Invoke-Facelift {
         $null = Get-PnPProperty -ClientObject $web.RootFolder -Property WelcomePage
         if ($web.RootFolder.WelcomePage -ne $Facelift.homepage -or
             [string]$web.HeaderEmphasis -ne 'Strong' -or -not $web.HorizontalQuickLaunch) {
-            throw 'Homepage, header, and navigation readback failed. Inspect the backup and tenant before continuing.'
+            throw 'Homepage/header/navigation readback failed. Inspect the backup and tenant before continuing.'
         }
         $journal.Status = 'COMPLETE'
         Save-Journal

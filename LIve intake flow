@@ -1,50 +1,42 @@
-param(
-    [string]$StarterPackagePath,
-    [string]$SourceDocumentsListId,
-    [string]$IntakeLogListId,
-    [string]$ProjectsSourceUrlField,
-    [switch]$SchemaContractVerified,
-    [string]$OutputDirectory
-)
-
+Add-Type -AssemblyName System.Windows.Forms
 $ErrorActionPreference = "Stop"
 
-$newName = "ERP Intake - SI Projects v1.0.8"
-$buildRevision = "v1.0.8"
-$releaseId = "V108-RELEASE-20261019-R1"
+$newName = "ERP Intake - SI Projects v1.0.7A"
+$buildRevision = "v1.0.7A"
+$releaseId = "V107A-RELEASE-20261009-R1"
 
 $description = @"
 SI Projects ERP intake/orchestration foundation.
 Houston Operations is the production ERP surface.
 Houston Operations ERP is the maintenance, mapping, audit,
 exception, and integration-support layer.
-Build: v1.0.8 - verified file links and evidence-based bulk classification
+Build: v1.0.7A - Flow 1 live intake / schema + collision-state hardening
 "@
 
 $description = $description.Trim()
 
 Write-Host ""
 Write-Host ("Builder release: " + $releaseId) -ForegroundColor Green
-Write-Host "Expected filename: ERP Live Intake.ps1" -ForegroundColor Green
+Write-Host "Expected filename: Build-ERP-Flow_v1.0.7A_RELEASE.ps1" -ForegroundColor Green
 
 # ============================================================
 # SELECT KNOWN-GOOD SOURCE PACKAGE
 # ============================================================
 
-if ([string]::IsNullOrWhiteSpace($StarterPackagePath)) {
-    Add-Type -AssemblyName System.Windows.Forms
-    $dialog = New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Title = "Select ERP_Intake_SI_Projects_v1.0.6_RevA.zip"
-    $dialog.Filter = "ZIP files (*.zip)|*.zip"
+$dialog = New-Object System.Windows.Forms.OpenFileDialog
+$dialog.Title = "Select ERP_Intake_SI_Projects_v1.0.6_RevA.zip"
+$dialog.Filter = "ZIP files (*.zip)|*.zip"
 
-    if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-        Write-Host "Cancelled."
-        exit
-    }
-    $StarterPackagePath = $dialog.FileName
+if (
+    $dialog.ShowDialog() -ne
+    [System.Windows.Forms.DialogResult]::OK
+) {
+    Write-Host "Cancelled."
+    Read-Host "Press Enter to close"
+    exit
 }
 
-$sourceZip = (Resolve-Path -LiteralPath $StarterPackagePath).Path
+$sourceZip = $dialog.FileName
 
 if ((Split-Path $sourceZip -Leaf) -notlike "*v1.0.6*RevA*") {
     throw "Select the known-good ERP_Intake_SI_Projects_v1.0.6_RevA.zip package."
@@ -57,14 +49,11 @@ if ((Split-Path $sourceZip -Leaf) -notlike "*v1.0.6*RevA*") {
 # v1.0.7A requires verified SharePoint deployment values and a schema attestation.
 
 Write-Host ""
-Write-Host "v1.0.8 SharePoint preflight" -ForegroundColor Cyan
+Write-Host "v1.0.7A SharePoint preflight" -ForegroundColor Cyan
 Write-Host "Paste the ERP Source Documents LIST GUID (without braces)." -ForegroundColor Yellow
 
-$erpSourceDocumentsListId = $SourceDocumentsListId
-if ([string]::IsNullOrWhiteSpace($erpSourceDocumentsListId)) {
-    $erpSourceDocumentsListId = Read-Host "ERP Source Documents List GUID"
-}
-$erpSourceDocumentsListId = $erpSourceDocumentsListId.Trim()
+$erpSourceDocumentsListId =
+    (Read-Host "ERP Source Documents List GUID").Trim()
 
 if (
     $erpSourceDocumentsListId -notmatch
@@ -76,11 +65,8 @@ if (
 Write-Host ""
 Write-Host "Paste the ERP Intake Log LIST GUID (without braces)." -ForegroundColor Yellow
 
-$erpIntakeLogListId = $IntakeLogListId
-if ([string]::IsNullOrWhiteSpace($erpIntakeLogListId)) {
-    $erpIntakeLogListId = Read-Host "ERP Intake Log List GUID"
-}
-$erpIntakeLogListId = $erpIntakeLogListId.Trim()
+$erpIntakeLogListId =
+    (Read-Host "ERP Intake Log List GUID").Trim()
 
 if (
     $erpIntakeLogListId -notmatch
@@ -92,11 +78,8 @@ if (
 Write-Host ""
 Write-Host "Paste the VERIFIED internal field name for ERP Projects -> Source Project URL." -ForegroundColor Yellow
 
-$erpProjectsSourceProjectUrlField = $ProjectsSourceUrlField
-if ([string]::IsNullOrWhiteSpace($erpProjectsSourceProjectUrlField)) {
-    $erpProjectsSourceProjectUrlField = Read-Host "ERP Projects Source Project URL internal name"
-}
-$erpProjectsSourceProjectUrlField = $erpProjectsSourceProjectUrlField.Trim()
+$erpProjectsSourceProjectUrlField =
+    (Read-Host "ERP Projects Source Project URL internal name").Trim()
 
 if ([string]::IsNullOrWhiteSpace($erpProjectsSourceProjectUrlField)) {
     throw "ERP Projects Source Project URL internal field name is required. Do not guess it."
@@ -126,8 +109,7 @@ if ($erpProjectsSourceProjectUrlField -notmatch '^[A-Za-z0-9_]+$') {
 # - ERP Intake Log business concept SourceEventKey uses internal field Title.
 # - LastError is intentionally NOT part of the v1.0.7A Intake Log contract.
 # - ERP Intake Log Title MUST enforce unique values.
-# - ERP Source Documents business concept SourceRecordKey uses internal field Title (display name Source Record Key).
-# - ERP Source Documents Title MUST enforce unique values.
+# - ERP Source Documents SourceRecordKey MUST enforce unique values.
 # - ERP Projects ProjectNumber MUST enforce unique values.
 # - ERP Requisitions Title MUST enforce unique values under the current requisition identity contract.
 
@@ -187,7 +169,7 @@ $erpIntakeLogSchemaContract = @(
     [pscustomobject]@{ InternalName = "FileName"; CompatibleType = "Single line text"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "SourceDocumentURL"; CompatibleType = "Hyperlink or single line text URL"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "SourceProjectURL"; CompatibleType = "Hyperlink or single line text URL"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
-    [pscustomobject]@{ InternalName = "ProjectNumer"; CompatibleType = "Single line text"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
+    [pscustomobject]@{ InternalName = "ProjectNumber"; CompatibleType = "Single line text"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "DocumentFamily"; CompatibleType = "Single line text or compatible Choice"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "FunctionalArea"; CompatibleType = "Single line text or compatible Choice"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "IntakeStatus"; CompatibleType = "Single line text or compatible Choice"; CreateSupplied = "NO"; Unique = "NO"; LookupTarget = "" },
@@ -197,11 +179,12 @@ $erpIntakeLogSchemaContract = @(
 )
 
 $erpSourceDocumentsSchemaContract = @(
-    [pscustomobject]@{ InternalName = "Title"; CompatibleType = "Single line text (display name Source Record Key)"; CreateSupplied = "YES"; Unique = "YES"; LookupTarget = "" },
+    [pscustomobject]@{ InternalName = "Title"; CompatibleType = "Single line text"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
+    [pscustomobject]@{ InternalName = "SourceRecordKey"; CompatibleType = "Single line text"; CreateSupplied = "YES"; Unique = "YES"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "SourceEventKey"; CompatibleType = "Single line text"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "ProjectNumber"; CompatibleType = "Single line text"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "DocumentFamily"; CompatibleType = "Single line text or compatible Choice"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
-    [pscustomobject]@{ InternalName = "FunctionArea"; CompatibleType = "Single line text or compatible Choice (display name FunctionalArea)"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
+    [pscustomobject]@{ InternalName = "FunctionalArea"; CompatibleType = "Single line text or compatible Choice"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "ClassificationReason"; CompatibleType = "Single line or multiple lines of text"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "SourceDocumentURL"; CompatibleType = "Hyperlink or single line text URL"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
     [pscustomobject]@{ InternalName = "SourceProjectURL"; CompatibleType = "Hyperlink or single line text URL"; CreateSupplied = "YES"; Unique = "NO"; LookupTarget = "" },
@@ -219,7 +202,7 @@ $erpSourceDocumentsSchemaContract = @(
 $erpIntakeLogContractFields = @($erpIntakeLogSchemaContract | ForEach-Object { $_.InternalName })
 
 Write-Host ""
-Write-Host "v1.0.8 complete SharePoint schema-contract preflight" -ForegroundColor Cyan
+Write-Host "v1.0.7A complete SharePoint schema-contract preflight" -ForegroundColor Cyan
 Write-SchemaContract "ERP Projects" $erpProjectsSchemaContract
 Write-SchemaContract "ERP Requisitions" $erpRequisitionsSchemaContract
 Write-SchemaContract "ERP Intake Log" $erpIntakeLogSchemaContract
@@ -234,7 +217,7 @@ Write-Host "  ERP Requisitions -> Project MUST be a lookup to ERP Projects."
 Write-Host ""
 Write-Host "Uniqueness contract:" -ForegroundColor Yellow
 Write-Host "  ERP Intake Log -> Title -> Enforce unique values = Yes"
-Write-Host "  ERP Source Documents -> Title (Source Record Key) -> Enforce unique values = Yes"
+Write-Host "  ERP Source Documents -> SourceRecordKey -> Enforce unique values = Yes"
 Write-Host "  ERP Projects -> ProjectNumber -> Enforce unique values = Yes"
 Write-Host "  ERP Requisitions -> Title -> Enforce unique values = Yes"
 Write-Host ""
@@ -242,53 +225,39 @@ Write-Host "Requisition identity warning:" -ForegroundColor Yellow
 Write-Host "  This flow currently treats ERP Requisitions Title (parsed requisition number) as the stable requisition identity."
 Write-Host "  If requisition numbers can repeat across projects, DO NOT attest the Requisitions Title unique constraint."
 Write-Host "  Stop the build and revise the requisition identity contract first."
-Write-Host "DocumentFamily compatibility in BOTH Source Documents and Intake Log:" -ForegroundColor Yellow
-Write-Host "  Text is supported. If Choice, retain existing values and also allow:"
-Write-Host "  RFQ, QUOTATION, REVIEW_COMMENTS, DOCUMENT_REGISTER, WORKPACK,"
-Write-Host "  SHIPPING, RECEIVING, EXPENSE_SUPPORT, CREDIT_NOTE, CONTRACT, AFE,"
-Write-Host "  TRANSMITTAL_SUPPORT (attachments are not automatically transmittal cover sheets)."
-Write-Host "  These are document categories, not approved transactions or paid expenses."
 Write-Host ""
-Write-Host "This build does NOT use or require an ERP Intake Log LastError field." -ForegroundColor Green
-
-function Confirm-SchemaContract {
-    param([string]$Expected, [string]$Prompt)
-    if ($SchemaContractVerified) {
-        return $Expected
-    }
-    return (Read-Host $Prompt).Trim().ToUpperInvariant()
-}
+Write-Host "v1.0.7A does NOT use or require an ERP Intake Log LastError field." -ForegroundColor Green
 
 $projectsSchemaAttestation =
-    Confirm-SchemaContract "PROJECTS SCHEMA VERIFIED" "Type PROJECTS SCHEMA VERIFIED after checking ERP Projects InternalName/type/required compatibility"
+    (Read-Host "Type PROJECTS SCHEMA VERIFIED after checking ERP Projects InternalName/type/required compatibility").Trim().ToUpperInvariant()
 
 if ($projectsSchemaAttestation -ne "PROJECTS SCHEMA VERIFIED") {
     throw "v1.0.7A build cancelled: ERP Projects schema contract was not verified."
 }
 
 $requisitionsSchemaAttestation =
-    Confirm-SchemaContract "REQUISITIONS SCHEMA VERIFIED" "Type REQUISITIONS SCHEMA VERIFIED after checking ERP Requisitions InternalName/type/required/lookup compatibility"
+    (Read-Host "Type REQUISITIONS SCHEMA VERIFIED after checking ERP Requisitions InternalName/type/required/lookup compatibility").Trim().ToUpperInvariant()
 
 if ($requisitionsSchemaAttestation -ne "REQUISITIONS SCHEMA VERIFIED") {
     throw "v1.0.7A build cancelled: ERP Requisitions schema contract was not verified."
 }
 
 $intakeSchemaAttestation =
-    Confirm-SchemaContract "INTAKE SCHEMA VERIFIED" "Type INTAKE SCHEMA VERIFIED after checking ERP Intake Log InternalName/type/required compatibility"
+    (Read-Host "Type INTAKE SCHEMA VERIFIED after checking ERP Intake Log InternalName/type/required compatibility").Trim().ToUpperInvariant()
 
 if ($intakeSchemaAttestation -ne "INTAKE SCHEMA VERIFIED") {
     throw "v1.0.7A build cancelled: ERP Intake Log schema contract was not verified."
 }
 
 $sourceDocumentsSchemaAttestation =
-    Confirm-SchemaContract "SOURCE DOCUMENTS SCHEMA VERIFIED" "Type SOURCE DOCUMENTS SCHEMA VERIFIED after checking ERP Source Documents InternalName/type/required compatibility"
+    (Read-Host "Type SOURCE DOCUMENTS SCHEMA VERIFIED after checking ERP Source Documents InternalName/type/required compatibility").Trim().ToUpperInvariant()
 
 if ($sourceDocumentsSchemaAttestation -ne "SOURCE DOCUMENTS SCHEMA VERIFIED") {
     throw "v1.0.7A build cancelled: ERP Source Documents schema contract was not verified."
 }
 
 $uniqueAttestation =
-    Confirm-SchemaContract "UNIQUE VERIFIED" "Type UNIQUE VERIFIED after confirming Intake Log Title, Source Documents Title (Source Record Key), Projects ProjectNumber, and Requisitions Title unique constraints"
+    (Read-Host "Type UNIQUE VERIFIED after confirming Intake Log Title, Source Documents SourceRecordKey, Projects ProjectNumber, and Requisitions Title unique constraints").Trim().ToUpperInvariant()
 
 if ($uniqueAttestation -ne "UNIQUE VERIFIED") {
     throw "v1.0.7A build cancelled: required SharePoint uniqueness constraints were not verified."
@@ -300,22 +269,18 @@ $maxIntakeRetries = 3
 $processingStaleMinutes = 60
 
 Write-Host ""
-Write-Host "Retry policy: max retries = $maxIntakeRetries; PROCESSING stale after $processingStaleMinutes minutes." -ForegroundColor Cyan
+Write-Host "v1.0.7A retry policy: max retries = $maxIntakeRetries; PROCESSING stale after $processingStaleMinutes minutes." -ForegroundColor Cyan
 
 # ============================================================
 # TEMP WORKSPACE
 # ============================================================
 
 $tempRoot = Join-Path `
-    ([System.IO.Path]::GetTempPath()) `
+    $env:TEMP `
     ("ERPFlowV107_" + [guid]::NewGuid())
 
 $outerDir = Join-Path $tempRoot "outer"
 $innerDir = Join-Path $tempRoot "inner"
-$stagedOutputZip = $null
-$backupOutputZip = $null
-
-try {
 
 New-Item -ItemType Directory -Path $outerDir -Force | Out-Null
 New-Item -ItemType Directory -Path $innerDir -Force | Out-Null
@@ -616,8 +581,7 @@ function ConvertTo-PAFormValue {
             "FirstSeen",
             "LastSeen",
             "LastReplaySeen",
-            "LastSourceSync",
-            "SourceModified"
+            "LastSourceSync"
         )
 
         if ($dateFields -contains $FieldName) {
@@ -625,7 +589,7 @@ function ConvertTo-PAFormValue {
                 "@formatDateTime(" +
                 "convertTimeZone(" +
                 $textValue.Substring(1) +
-                ",'UTC','Central Standard Time'),'M/d/yyyy h:mm tt')"
+                ",'UTC','Central Standard Time'),'M/d/yyyy h:mm:ss tt')"
             )
         }
 
@@ -1439,64 +1403,70 @@ function New-PatternRule {
     }
 }
 
-function ConvertTo-RuleExpression {
-    param($Value)
-
-    if ($Value -is [System.Collections.IDictionary]) {
-        if ($Value.Count -ne 1) {
-            throw "Classifier condition must contain exactly one operator."
-        }
-        $operator = @($Value.Keys)[0]
-        $arguments = @($Value[$operator] | ForEach-Object { ConvertTo-RuleExpression $_ })
-        return "$operator(" + ($arguments -join ",") + ")"
-    }
-    if ($Value -is [bool]) {
-        return $Value.ToString().ToLowerInvariant()
-    }
-    if ($Value -isnot [string]) {
-        throw "Unsupported classifier condition value."
-    }
-    if ($Value.StartsWith("@")) {
-        return $Value.Substring(1)
-    }
-    return "'" + $Value.Replace("'", "''") + "'"
-}
-
 function New-ClassifierSequence {
-    param([object[]]$Rules, [string]$Prefix)
 
-    $candidates = @(
-        foreach ($rule in $Rules) {
-            [ordered]@{
-                family = $rule.Family
-                reason = $rule.Reason
-                matched = "@" + (ConvertTo-RuleExpression $rule.Match)
-            }
-        }
-        # A final match guarantees first() is safe and never invents a family.
-        [ordered]@{
-            family = "OTHER"
-            reason = "No verified filename/path classification rule matched"
-            matched = $true
-        }
+    param(
+        [object[]]$Rules,
+        [string]$Prefix
     )
-    $build = "${Prefix}_Classification_Candidates"
-    $matches = "${Prefix}_Classification_Matches"
-    $family = "${Prefix}_Set_Document_Family"
-    return [ordered]@{
-        $build = New-Compose $candidates
-        $matches = [ordered]@{
-            type = "Query"
-            runAfter = New-RunAfter $build
-            inputs = [ordered]@{
-                from = "@outputs('$build')"
-                where = "@equals(item()?['matched'],true)"
+
+    $result = [ordered]@{}
+    $previous = ""
+
+    foreach ($rule in $Rules) {
+
+        $safeRule =
+            Safe-Name $rule.Name
+
+        $safePrefix =
+            Safe-Name $Prefix
+
+        $conditionName =
+            "${safePrefix}_CLASSIFY_${safeRule}"
+
+        $familyAction =
+            "${safePrefix}_Set_Family_${safeRule}"
+
+        $reasonAction =
+            "${safePrefix}_Set_Reason_${safeRule}"
+
+        $expression =
+            New-And @(
+                (
+                    New-Equals `
+                        "@variables('Document Family')" `
+                        "UNCLASSIFIED"
+                ),
+                $rule.Match
+            )
+
+        $result[$conditionName] = [ordered]@{
+            runAfter   = New-RunAfter $previous
+            type       = "If"
+            expression = $expression
+
+            actions = [ordered]@{
+                $familyAction =
+                    New-SetVariable `
+                        "Document Family" `
+                        $rule.Family
+
+                $reasonAction =
+                    New-SetVariable `
+                        "Classification Reason" `
+                        $rule.Reason `
+                        $familyAction
+            }
+
+            else = [ordered]@{
+                actions = [ordered]@{}
             }
         }
-        $family = New-SetVariable "Document Family" "@first(body('$matches'))?['family']" $matches
-        "${Prefix}_Set_Classification_Reason" =
-            New-SetVariable "Classification Reason" "@first(body('$matches'))?['reason']" $family
+
+        $previous = $conditionName
     }
+
+    return $result
 }
 
 function Get-WorkflowActionCount {
@@ -1974,9 +1944,16 @@ function Remove-ExcelTopLevelEntries {
 
     foreach ($property in @($Object.PSObject.Properties)) {
 
-        $valueJson =
-            $property.Value |
-            ConvertTo-Json -Depth 30 -Compress
+        $valueJson = ""
+
+        try {
+            $valueJson =
+                $property.Value |
+                ConvertTo-Json -Depth 30 -Compress
+        }
+        catch {
+            $valueJson = ""
+        }
 
         if (
             $property.Name -match "excelonlinebusiness" -or
@@ -2234,105 +2211,10 @@ $try["Source_Unique_ID"] =
         "@coalesce(triggerOutputs()?['body/{UniqueId}'],triggerOutputs()?['body/UniqueId'],'')" `
         "Source_Item_ID"
 
-$try["Source_Raw_Link"] =
+$try["Source_Link"] =
     New-Compose `
         "@coalesce(triggerOutputs()?['body/{Link}'],'')" `
         "Source_Unique_ID"
-
-$try["Source_Link_GUID_From_Raw_Link"] =
-    New-Compose `
-        "@toLower(if(contains(outputs('Source_Raw_Link'),'?d=w'),first(split(last(split(outputs('Source_Raw_Link'),'?d=w')),'&')),if(contains(outputs('Source_Raw_Link'),'&d=w'),first(split(last(split(outputs('Source_Raw_Link'),'&d=w')),'&')),'')))" `
-        "Source_Raw_Link"
-
-$sourceUniqueIdGuidExpression =
-    "toLower(replace(replace(replace(outputs('Source_Unique_ID'),'{',''),'}',''),'-',''))"
-
-$sourceUniqueIdNonHexExpression =
-    $sourceUniqueIdGuidExpression
-
-foreach ($hexCharacter in "0123456789abcdef".ToCharArray()) {
-    $sourceUniqueIdNonHexExpression =
-        "replace($sourceUniqueIdNonHexExpression,'$hexCharacter','')"
-}
-
-$sourceLinkGuidFromRawLinkExpression =
-    "toLower(replace(replace(replace(outputs('Source_Link_GUID_From_Raw_Link'),'{',''),'}',''),'-',''))"
-
-# Prefer the stable file GUID over assumptions about sharing-link formats.
-$try["Source_Link_GUID_Candidate"] =
-    New-Compose `
-        ("@if(and(equals(length($sourceUniqueIdGuidExpression),32),empty($sourceUniqueIdNonHexExpression))," +
-            "$sourceUniqueIdGuidExpression,if(startsWith(outputs('Source_Raw_Link'),'https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/'),$sourceLinkGuidFromRawLinkExpression,''))") `
-        "Source_Link_GUID_From_Raw_Link"
-
-$sourceLinkGuidNonHexExpression =
-    "outputs('Source_Link_GUID_Candidate')"
-
-foreach ($hexCharacter in "0123456789abcdef".ToCharArray()) {
-    $sourceLinkGuidNonHexExpression =
-        "replace($sourceLinkGuidNonHexExpression,'$hexCharacter','')"
-}
-
-# Resolve the file by library item ID when the trigger omits its file GUID.
-# A library display form is not a document-opening URL.
-$sourceNoiseExpression =
-    "or(equals(coalesce(triggerOutputs()?['body/{IsFolder}'],false),true)," +
-    "startsWith(outputs('Source_File_Name_Lower'),'~$'),startsWith(outputs('Source_File_Name_Lower'),'._')," +
-    "endsWith(outputs('Source_File_Name_Lower'),'.tmp'),endsWith(outputs('Source_File_Name_Lower'),'.temp')," +
-    "equals(outputs('Source_File_Name_Lower'),'thumbs.db'),equals(outputs('Source_File_Name_Lower'),'desktop.ini')," +
-    "equals(outputs('Source_File_Name_Lower'),'.ds_store'))"
-$candidateGuidValid =
-    "and(equals(length(outputs('Source_Link_GUID_Candidate')),32),empty($sourceLinkGuidNonHexExpression),not(equals(outputs('Source_Link_GUID_Candidate'),'00000000000000000000000000000000')))"
-$try["Resolve_Source_File_Identity"] = [ordered]@{
-    type = "If"
-    runAfter = New-RunAfter "Source_Link_GUID_Candidate"
-    expression = "@and(not($candidateGuidValid),isInt(outputs('Source_Item_ID')),not($sourceNoiseExpression))"
-    actions = [ordered]@{
-        "Read_Source_File_Identity" = [ordered]@{
-            type = "OpenApiConnection"
-            runAfter = [ordered]@{}
-            inputs = [ordered]@{
-                host = [ordered]@{
-                    apiId = "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
-                    connectionName = "shared_sharepointonline"
-                    operationId = "HttpRequest"
-                }
-                parameters = [ordered]@{
-                    dataset = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects"
-                    "parameters/method" = "GET"
-                    "parameters/uri" = "_api/web/lists/getbytitle('600000 Projects')/items(@{outputs('Source_Item_ID')})/File?`$select=UniqueId"
-                    "parameters/headers" = [ordered]@{ Accept = "application/json;odata=nometadata" }
-                }
-                authentication = "@parameters('$authentication')"
-                retryPolicy = [ordered]@{ type = "exponential"; count = 2; interval = "PT10S" }
-            }
-        }
-    }
-    else = [ordered]@{ actions = [ordered]@{} }
-}
-$try["Source_File_GUID"] = New-Compose (
-    "@if($candidateGuidValid,outputs('Source_Link_GUID_Candidate')," +
-    "toLower(replace(replace(replace(coalesce(body('Read_Source_File_Identity')?['UniqueId'],''),'{',''),'}',''),'-','')))"
-) "Resolve_Source_File_Identity"
-$resolvedGuidNonHex = "outputs('Source_File_GUID')"
-foreach ($hexCharacter in "0123456789abcdef".ToCharArray()) {
-    $resolvedGuidNonHex = "replace($resolvedGuidNonHex,'$hexCharacter','')"
-}
-$sourceLinkExpression =
-    "@if(or(not(isInt(outputs('Source_Item_ID'))),$sourceNoiseExpression),''," +
-    "if(and(equals(length(outputs('Source_File_GUID')),32),empty($resolvedGuidNonHex),not(equals(outputs('Source_File_GUID'),'00000000000000000000000000000000')))," +
-    "concat('https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects/_layouts/15/Doc.aspx?sourcedoc=%7B'," +
-    "substring(outputs('Source_File_GUID'),0,8),'-'," +
-    "substring(outputs('Source_File_GUID'),8,4),'-'," +
-    "substring(outputs('Source_File_GUID'),12,4),'-'," +
-    "substring(outputs('Source_File_GUID'),16,4),'-'," +
-    "substring(outputs('Source_File_GUID'),20,12),'%7D&action=default')," +
-    "int('SOURCE_FILE_GUID_NOT_RESOLVED')))"
-
-$try["Source_Link"] =
-    New-Compose `
-        $sourceLinkExpression `
-        "Source_File_GUID"
 
 $try["Source_Created"] =
     New-Compose `
@@ -2379,7 +2261,49 @@ $try["Source_Event_Key"] =
 # 02 — SAFETY / IDENTITY
 # ============================================================
 
-$safetyNoise = "@$sourceNoiseExpression"
+$safetyNoise =
+    New-Or @(
+        (
+            New-Equals `
+                "@coalesce(triggerOutputs()?['body/{IsFolder}'],false)" `
+                $true
+        ),
+        (
+            New-StartsWith `
+                "Source_File_Name_Lower" `
+                "~$"
+        ),
+        (
+            New-StartsWith `
+                "Source_File_Name_Lower" `
+                "._"
+        ),
+        (
+            New-EndsWith `
+                "Source_File_Name_Lower" `
+                ".tmp"
+        ),
+        (
+            New-EndsWith `
+                "Source_File_Name_Lower" `
+                ".temp"
+        ),
+        (
+            New-Equals `
+                "@outputs('Source_File_Name_Lower')" `
+                "thumbs.db"
+        ),
+        (
+            New-Equals `
+                "@outputs('Source_File_Name_Lower')" `
+                "desktop.ini"
+        ),
+        (
+            New-Equals `
+                "@outputs('Source_File_Name_Lower')" `
+                ".ds_store"
+        )
+    )
 
 $try["Safety_Gate_Source_Noise"] = [ordered]@{
     runAfter   = New-RunAfter "Source_Event_Key"
@@ -3599,24 +3523,13 @@ $process["Transaction_PR_Candidate"] =
 
 $process["Requisition_Number_Raw_From_File"] =
     New-Compose `
-        "@if(contains(outputs('Source_File_Name_Lower'),'pr '),trim(first(split(first(split(last(split(outputs('Source_File_Name_Lower'),'pr ')),'.')),' '))),'')" `
+        "@if(contains(outputs('Source_File_Name_Lower'),'pr '),trim(first(split(last(split(outputs('Source_File_Name_Lower'),'pr ')),' '))),'')" `
         "Transaction_PR_Candidate"
 
-$process["Requisition_Number_Unverified"] =
+$process["Requisition_Number_Candidate"] =
     New-Compose `
         "@if(and(startsWith(outputs('Requisition_Number_Raw_From_File'),variables('Project Number Candidate')),contains(outputs('Requisition_Number_Raw_From_File'),'-'),not(contains(outputs('Requisition_Number_Raw_From_File'),'&'))),concat('PR ',outputs('Requisition_Number_Raw_From_File')),if(and(not(empty(outputs('Requisition_Number_Raw_From_File'))),isInt(outputs('Requisition_Number_Raw_From_File'))),concat('PR ',variables('Project Number Candidate'),'-',outputs('Requisition_Number_Raw_From_File')),if(and(startsWith(outputs('Transaction_PR_Candidate'),variables('Project Number Candidate')),contains(outputs('Transaction_PR_Candidate'),'-'),not(contains(outputs('Transaction_PR_Candidate'),'&'))),concat('PR ',outputs('Transaction_PR_Candidate')),'')))" `
         "Requisition_Number_Raw_From_File"
-
-$process["Requisition_Number_Candidate"] =
-    New-Compose (
-        "@if(and(not(empty(variables('Project Number Candidate')))," +
-        "startsWith(outputs('Requisition_Number_Unverified'),concat('PR ',variables('Project Number Candidate'),'-'))," +
-        "equals(length(split(outputs('Requisition_Number_Unverified'),'-')),2)," +
-        "isInt(last(split(outputs('Requisition_Number_Unverified'),'-')))," +
-        "not(contains(outputs('Source_File_Name_Lower'),concat(outputs('Requisition_Number_Raw_From_File'),' &')))," +
-        "not(contains(outputs('Source_File_Name_Lower'),concat(outputs('Requisition_Number_Raw_From_File'),' and '))))," +
-        "outputs('Requisition_Number_Unverified'),'')"
-    ) "Requisition_Number_Unverified"
 
 $process["Transaction_Metadata"] =
     New-Compose `
@@ -3729,29 +3642,18 @@ $R.PR =
             "new pr form"
         ) `
         -FileStarts @(
-            "pr ",
-            "prq ",
-            "copy of pr "
+            "pr "
         )
-
-$R.RFQ =
-    New-PatternRule `
-        "RFQ" `
-        "RFQ" `
-        "Matched request-for-quotation filename" `
-        -FileContains @("request for quotation", "request for quote") `
-        -Tokens @("rfq")
 
 $R.Quote =
     New-PatternRule `
         "Quote_RFQ" `
-        "QUOTATION" `
-        "Matched supplier quotation filename" `
+        "QUOTE_RFQ" `
+        "Matched quote/RFQ naming pattern" `
         -FileContains @(
             "quotation",
             "quote",
-            "nessco_qt-",
-            "nessco_qt_",
+            "rfq",
             " qt0",
             " qt2"
         ) `
@@ -3795,39 +3697,14 @@ $R.Transmittal =
     New-PatternRule `
         "Transmittal" `
         "TRANSMITTAL" `
-        "Matched transmittal cover-sheet filename" `
+        "Matched transmittal filename/folder" `
         -FileContains @(
             "transmittal"
         ) `
-        -Tokens @("trn")
-
-$R.TransmittalSupport =
-    New-PatternRule `
-        "Transmittal_Support" `
-        "TRANSMITTAL_SUPPORT" `
-        "File in a transmittal package; exact document type requires review" `
         -PathContains @(
             "/transmittals/",
-            "/transmittal/",
-            "/_transmittals/"
+            "/transmittal/"
         )
-
-$R.ReviewComments =
-    New-PatternRule `
-        "Review_Comments" `
-        "REVIEW_COMMENTS" `
-        "Matched document review comments or comments-response sheet" `
-        -FileContains @("reviewcomments", "review comments", "comments response", "comment response") `
-        -Tokens @("crs")
-
-$R.Register =
-    New-PatternRule `
-        "Document_Register" `
-        "DOCUMENT_REGISTER" `
-        "Matched supplier document register" `
-        -FileContains @("supplier document register") `
-        -Tokens @("sdr", "smdr") `
-        -PathContains @("/_supplier document register (sdr)/")
 
 $R.Clarification =
     New-PatternRule `
@@ -3991,13 +3868,6 @@ $R.Drawing =
             "dwg"
         )
 
-$R.Workpack =
-    New-PatternRule `
-        "Workpack" `
-        "WORKPACK" `
-        "Matched workpack filename (not proof of an issued work order)" `
-        -FileContains @("workpack", "work pack")
-
 $R.Change =
     New-PatternRule `
         "Change_Order" `
@@ -4009,64 +3879,19 @@ $R.Change =
             "variation"
         )
 
-$R.Shipping =
+$R.Logistics =
     New-PatternRule `
-        "Shipping" `
-        "SHIPPING" `
-        "Matched shipping or dispatch evidence (not proof of receipt)" `
+        "Logistics_Receiving" `
+        "LOGISTICS_RECEIVING" `
+        "Matched logistics/receiving record" `
         -FileContains @(
-            "packing list",
+            "packing slip",
+            "delivery note",
             "bill of lading",
-            "waybill",
+            "receiving",
             "shipment",
             "shipping"
         )
-
-$R.Receiving =
-    New-PatternRule `
-        "Receiving" `
-        "RECEIVING" `
-        "Matched goods-received or delivery evidence; quantities require extraction" `
-        -FileContains @("goods received", "goods receipt", "packing slip", "delivery note", "proof of delivery") `
-        -Tokens @("grn")
-
-$R.Expense =
-    New-PatternRule `
-        "Expense_Support" `
-        "EXPENSE_SUPPORT" `
-        "Matched expense or receipt evidence; no amount or paid status inferred" `
-        -FileContains @("expense report", "combined receipts", "hotel charges") `
-        -Extra @(
-            (New-And @(
-                (New-Contains "Source_Path_Lower" "/commercial/invoicing/"),
-                (New-Or @(
-                    (New-Contains "Source_Path_Lower" " expenses"),
-                    (New-Contains "Source_File_Name_Lower" "receipt")
-                ))
-            ))
-        )
-
-$R.Credit =
-    New-PatternRule `
-        "Credit_Note" `
-        "CREDIT_NOTE" `
-        "Matched credit note or credit request; approval and amount not inferred" `
-        -FileContains @("credit note", "credit request")
-
-$R.Contract =
-    New-PatternRule `
-        "Contract" `
-        "CONTRACT" `
-        "Matched commercial contract folder or contract filename" `
-        -FileContains @("contract", "mutual nda") `
-        -PathContains @("/commercial/contract/")
-
-$R.AFE =
-    New-PatternRule `
-        "AFE" `
-        "AFE" `
-        "Matched authorization-for-expenditure context; approval and spend not inferred" `
-        -Tokens @("afe")
 
 $R.Invoice =
     New-PatternRule `
@@ -4131,12 +3956,9 @@ $R.Photo =
 $globalClassificationRules = @(
     $R.PO,
     $R.PR,
-    $R.RFQ,
     $R.Quote,
     $R.BOM,
     $R.TBE,
-    $R.ReviewComments,
-    $R.Register,
     $R.Transmittal,
     $R.Clarification,
     $R.Bid,
@@ -4150,19 +3972,12 @@ $globalClassificationRules = @(
     $R.Manual,
     $R.Submittal,
     $R.Drawing,
-    $R.Workpack,
     $R.Change,
-    $R.Receiving,
-    $R.Shipping,
-    $R.Expense,
-    $R.Credit,
+    $R.Logistics,
     $R.Invoice,
-    $R.Contract,
-    $R.AFE,
     $R.Schedule,
     $R.Certificate,
-    $R.Photo,
-    $R.TransmittalSupport
+    $R.Photo
 )
 
 $process["Global_Document_Classifier"] = [ordered]@{
@@ -4178,6 +3993,39 @@ $process["Global_Document_Classifier"] = [ordered]@{
             "GLOBAL"
 }
 
+$process["CLASSIFY_Default_Unknown"] = [ordered]@{
+    runAfter =
+        New-RunAfter "Global_Document_Classifier"
+
+    type =
+        "If"
+
+    expression =
+        New-Equals `
+            "@variables('Document Family')" `
+            "UNCLASSIFIED"
+
+    actions =
+        [ordered]@{
+            "Set_Family_Unknown" =
+                New-SetVariable `
+                    "Document Family" `
+                    "OTHER"
+
+            "Set_Reason_Unknown" =
+                New-SetVariable `
+                    "Classification Reason" `
+                    "No verified filename/path classification rule matched" `
+                    "Set_Family_Unknown"
+        }
+
+    else =
+        [ordered]@{
+            actions =
+                [ordered]@{}
+        }
+}
+
 $process["Classification_Result"] =
     New-Compose `
         ([ordered]@{
@@ -4191,12 +4039,12 @@ $process["Classification_Result"] =
                 "@variables('Classification Reason')"
 
             classifierMode =
-                "GLOBAL_BULK_ORDERED_RULE_LIBRARY"
+                "GLOBAL_ORDERED_RULE_LIBRARY"
 
             ruleExecutionPolicy =
-                "EVALUATE_CANDIDATES_ONCE_FIRST_MATCH_WINS"
+                "EACH_VERIFIED_RULE_EXECUTES_ONCE"
         }) `
-        "Global_Document_Classifier"
+        "CLASSIFY_Default_Unknown"
 
 # ============================================================
 # MAINTENANCE ROUTING CONTRACT
@@ -4226,7 +4074,7 @@ $process["Maintenance_Routing_Decision"] =
             policy =
                 "MAINTENANCE_INDEXING_IS_INDEPENDENT_OF_FAMILY_SPECIFIC_PRODUCTION_PROCESSORS"
         }) `
-        "Global_Document_Classifier"
+        "CLASSIFY_Default_Unknown"
 
 # ============================================================
 # FILE HANDLING HINT
@@ -4561,7 +4409,7 @@ $maintenanceActions["Project_Maintenance_Upsert"] = [ordered]@{
 #
 # Every eligible source file gets an idempotent maintenance row,
 # regardless of whether a family-specific production processor exists.
-# Title (display name Source Record Key) MUST be UNIQUE in the SharePoint list.
+# SourceRecordKey MUST be UNIQUE in the SharePoint list.
 #
 # v1.0.7A MONOTONICITY CONTRACT
 # ----------------------------
@@ -4584,14 +4432,14 @@ $maintenanceActions["Project_Maintenance_Upsert"] = [ordered]@{
 $maintenanceActions["Find_ERP_Source_Document"] =
     New-SPGetItems `
         $erpSourceDocumentsListId `
-        "Title eq '@{outputs('Source_Record_Key')}'" `
+        "SourceRecordKey eq '@{outputs('Source_Record_Key')}'" `
         1 `
         "Project_Maintenance_Upsert"
 
 $sourceDocumentFindAfterCreate =
     New-SPGetItems `
         $erpSourceDocumentsListId `
-        "Title eq '@{outputs('Source_Record_Key')}'" `
+        "SourceRecordKey eq '@{outputs('Source_Record_Key')}'" `
         1
 
 $sourceDocumentFindAfterCreate["runAfter"] =
@@ -4616,11 +4464,12 @@ $maintenanceActions["Source_Document_Maintenance_Upsert"] = [ordered]@{
             New-SPCreateItem `
                 $erpSourceDocumentsListId `
                 ([ordered]@{
-                    "Title" = "@outputs('Source_Record_Key')"
+                    "Title" = "@outputs('Source_File_Name')"
+                    "SourceRecordKey" = "@outputs('Source_Record_Key')"
                     "SourceEventKey" = "@outputs('Source_Event_Key')"
                     "ProjectNumber" = "@variables('Project Number Candidate')"
                     "DocumentFamily" = "@variables('Document Family')"
-                    "FunctionArea" = "@variables('Functional Area')"
+                    "FunctionalArea" = "@variables('Functional Area')"
                     "ClassificationReason" = "@variables('Classification Reason')"
                     "SourceDocumentURL" = "@outputs('Source_Link')"
                     "SourceProjectURL" = "@outputs('Source_Project_URL')"
@@ -4655,7 +4504,7 @@ $maintenanceActions["Source_Document_Maintenance_Upsert"] = [ordered]@{
                     ),
                     (
                         New-Equals `
-                            "@coalesce(first(body('Find_ERP_Source_Document_After_Create')?['value'])?['Title'],'')" `
+                            "@coalesce(first(body('Find_ERP_Source_Document_After_Create')?['value'])?['SourceRecordKey'],'')" `
                             "@outputs('Source_Record_Key')"
                     )
                 )
@@ -4755,7 +4604,7 @@ $maintenanceActions["Source_Document_Event_Order_Gate"] = [ordered]@{
 
     # Incoming SourceModified strictly newer than persisted state.
     expression =
-        "@greater(ticks(formatDateTime(outputs('Source_Modified'),'yyyy-MM-ddTHH:mm:00Z')),ticks(if(empty(variables('Persisted Source Document Modified')),'1900-01-01T00:00:00Z',variables('Persisted Source Document Modified'))))"
+        "@greater(ticks(outputs('Source_Modified')),ticks(if(empty(variables('Persisted Source Document Modified')),'1900-01-01T00:00:00Z',variables('Persisted Source Document Modified'))))"
 
     actions = [ordered]@{
         "Set_Source_Document_Event_Relation_Newer" =
@@ -4768,11 +4617,12 @@ $maintenanceActions["Source_Document_Event_Order_Gate"] = [ordered]@{
                 $erpSourceDocumentsListId `
                 "@variables('ERP Source Document ID')" `
                 ([ordered]@{
-                    "Title" = "@outputs('Source_Record_Key')"
+                    "Title" = "@outputs('Source_File_Name')"
+                    "SourceRecordKey" = "@outputs('Source_Record_Key')"
                     "SourceEventKey" = "@outputs('Source_Event_Key')"
                     "ProjectNumber" = "@variables('Project Number Candidate')"
                     "DocumentFamily" = "@variables('Document Family')"
-                    "FunctionArea" = "@variables('Functional Area')"
+                    "FunctionalArea" = "@variables('Functional Area')"
                     "ClassificationReason" = "@variables('Classification Reason')"
                     "SourceDocumentURL" = "@outputs('Source_Link')"
                     "SourceProjectURL" = "@outputs('Source_Project_URL')"
@@ -4823,7 +4673,7 @@ $maintenanceActions["Source_Document_Event_Order_Gate"] = [ordered]@{
                         (
                             New-Equals `
                                 "@ticks(if(empty(variables('Persisted Source Document Modified')),'1900-01-01T00:00:00Z',variables('Persisted Source Document Modified')))" `
-                                "@ticks(formatDateTime(outputs('Source_Modified'),'yyyy-MM-ddTHH:mm:00Z'))"
+                                "@ticks(outputs('Source_Modified'))"
                         )
                     )
 
@@ -5560,7 +5410,7 @@ $try["Persist_Intake_Log_Final_State"] = [ordered]@{
                     "FileName" = "@outputs('Source_File_Name')"
                     "SourceDocumentURL" = "@outputs('Source_Link')"
                     "SourceProjectURL" = "@coalesce(outputs('Source_Project_URL'),'')"
-                    "ProjectNumer" = "@variables('Project Number Candidate')"
+                    "ProjectNumber" = "@variables('Project Number Candidate')"
                     "DocumentFamily" = "@variables('Document Family')"
                     "FunctionalArea" = "@variables('Functional Area')"
                     "IntakeStatus" = "@variables('Intake Status')"
@@ -5683,7 +5533,7 @@ $root["CATCH_Intake_Error"] = [ordered]@{
                             "SourceSystem" = "Systems Integration Projects"
                             "SourceItemID" = "@string(coalesce(triggerOutputs()?['body/ID'],triggerOutputs()?['body/ItemId'],''))"
                             "FileName" = "@coalesce(triggerOutputs()?['body/{FilenameWithExtension}'],'')"
-                            "SourceDocumentURL" = "@outputs('Source_Link')"
+                            "SourceDocumentURL" = "@coalesce(triggerOutputs()?['body/{Link}'],'')"
                             "SourcePath" = "@coalesce(triggerOutputs()?['body/{Path}'],'')"
                             "IntakeStatus" = "@if(greaterOrEquals(variables('Intake Retry Count'),$maxIntakeRetries),'RETRY_EXHAUSTED','ERROR')"
                             "WriteDisposition" = "@if(greaterOrEquals(variables('Intake Retry Count'),$maxIntakeRetries),'NEEDS_ATTENTION_RETRY_EXHAUSTED','RETRY_REQUIRED')"
@@ -5962,7 +5812,7 @@ $definition.actions =
     [PSCustomObject]$root
 
 $definition.contentVersion =
-    "1.0.8.0"
+    "1.0.7.1"
 
 if ($flow.properties) {
     $flow.properties.displayName =
@@ -5997,8 +5847,8 @@ $null =
     ConvertFrom-Json
 
 Write-Host ""
-Write-Host "Running v1.0.8 regression audit..."
-Write-Host "Monotonic + same-event recovery checks: enabled" -ForegroundColor Cyan
+Write-Host "Running v1.0.7A regression audit..."
+Write-Host "v1.0.7A monotonic + same-event recovery checks: enabled" -ForegroundColor Cyan
 
 # Office Script / Excel regression.
 if ($flowJson -match "RunScriptProd") {
@@ -6529,11 +6379,11 @@ if ($null -eq $intakeTitleContract -or $intakeTitleContract.Unique -ne "YES") {
 
 $sourceRecordContract =
     $erpSourceDocumentsSchemaContract |
-    Where-Object { $_.InternalName -eq "Title" } |
+    Where-Object { $_.InternalName -eq "SourceRecordKey" } |
     Select-Object -First 1
 
 if ($null -eq $sourceRecordContract -or $sourceRecordContract.Unique -ne "YES") {
-    throw "SCHEMA REGRESSION: ERP Source Documents Title (Source Record Key) uniqueness contract is missing."
+    throw "SCHEMA REGRESSION: ERP Source Documents SourceRecordKey uniqueness contract is missing."
 }
 
 $projectLookupContract =
@@ -6575,19 +6425,6 @@ $expectedSourceItemIdExpression =
 
 if ($try["Source_Item_ID"].inputs -ne $expectedSourceItemIdExpression) {
     throw "REGRESSION: Source Item ID is not normalized to string."
-}
-
-if (
-    $try["Source_Link"].inputs -ne $sourceLinkExpression -or
-    (Test-ObjectContainsLiteral $sourceLinkExpression "DispForm.aspx") -or
-    -not (Test-ObjectContainsLiteral $sourceLinkExpression "SOURCE_FILE_GUID_NOT_RESOLVED") -or
-    $try["Source_Link"].runAfter.Keys -notcontains "Source_File_GUID" -or
-    $try["Resolve_Source_File_Identity"].actions["Read_Source_File_Identity"].inputs.parameters["parameters/method"] -ne "GET" -or
-    -not (Test-ObjectContainsLiteral $try["Source_Link_GUID_Candidate"].inputs "outputs('Source_Unique_ID')") -or
-    -not (Test-ObjectContainsLiteral $try["Source_Link_GUID_Candidate"].inputs "Source_Link_GUID_From_Raw_Link") -or
-    (Test-ObjectContainsLiteral $catchAction "triggerOutputs()?['body/{Link}']")
-) {
-    throw "REGRESSION: Source-document links must open the verified file, never its display form."
 }
 
 if (!($flowJson -match "SI_PROJECTS\|600000_PROJECTS\|")) {
@@ -6734,7 +6571,7 @@ $requisitionTitleContract =
 
 $sourceRecordKeyContract =
     $erpSourceDocumentsSchemaContract |
-    Where-Object { $_.InternalName -eq "Title" } |
+    Where-Object { $_.InternalName -eq "SourceRecordKey" } |
     Select-Object -First 1
 
 if ($projectNumberContract.Unique -ne "YES") {
@@ -6746,7 +6583,7 @@ if ($requisitionTitleContract.Unique -ne "YES") {
 }
 
 if ($sourceRecordKeyContract.Unique -ne "YES") {
-    throw "IDEMPOTENCY REGRESSION: ERP Source Documents Title (Source Record Key) is not declared unique."
+    throw "IDEMPOTENCY REGRESSION: ERP Source Documents SourceRecordKey is not declared unique."
 }
 
 $projectPatchParameters =
@@ -7223,8 +7060,7 @@ if (
     @($intakeCreateDateFields | Where-Object {
         $_["FieldValue"] -notmatch "^@formatDateTime\(convertTimeZone\(" -or
         $_["FieldValue"] -notmatch "Central Standard Time" -or
-        $_["FieldValue"] -notmatch "M/d/yyyy h:mm tt" -or
-        $_["FieldValue"] -match "M/d/yyyy h:mm:ss tt"
+        $_["FieldValue"] -notmatch "M/d/yyyy h:mm:ss tt"
     }).Count -gt 0
 ) {
     throw "SCHEMA REGRESSION: ERP Intake Log create date fields must use site-local date/time values."
@@ -7340,7 +7176,7 @@ $sourceDocumentCreateValidation =
     $maintenanceActions["Source_Document_Maintenance_Upsert"]["actions"]["Validate_ERP_Source_Document_After_Create"]
 
 if (
-    -not (Test-ObjectContainsLiteral $sourceDocumentCreateValidation "Title") -or
+    -not (Test-ObjectContainsLiteral $sourceDocumentCreateValidation "SourceRecordKey") -or
     -not (Test-ObjectContainsLiteral $sourceDocumentCreateValidation "Source_Record_Key") -or
     -not (Test-ObjectContainsLiteral $sourceDocumentCreateValidation "Fail_ERP_Source_Document_Create_Claim")
 ) {
@@ -7499,7 +7335,7 @@ Write-Host "Verified Source Project URL internal field used: PASS" -ForegroundCo
 Write-Host "Project find-existing/create-or-update: PASS" -ForegroundColor Green
 Write-Host "Requisition conservative find-existing/create-or-update: PASS" -ForegroundColor Green
 Write-Host "Material Demand handling: DEFERRED TO REAL PR/MATERIAL PROCESSOR" -ForegroundColor Yellow
-Write-Host "Material Demand actions in Flow 1: NONE" -ForegroundColor Green
+Write-Host "Material Demand actions in v1.0.7A: NONE" -ForegroundColor Green
 Write-Host "New-list writes use Compose + SharePoint HttpRequest: PASS" -ForegroundColor Green
 Write-Host "REST HasException + ErrorMessage validation: PASS" -ForegroundColor Green
 Write-Host "Replay/noise finalization branch safety: PASS" -ForegroundColor Green
@@ -7510,7 +7346,7 @@ Write-Host "Stable SharePoint item identity: PASS" -ForegroundColor Green
 Write-Host "Stable source/event keys: PASS" -ForegroundColor Green
 Write-Host "Project folder -> filename priority: PASS" -ForegroundColor Green
 Write-Host "Functional Area context: PASS" -ForegroundColor Green
-Write-Host "Ordered bulk classifier (four actions): PASS" -ForegroundColor Green
+Write-Host "Global single-pass classifier: PASS" -ForegroundColor Green
 Write-Host "SAT/SATCOM protection: PASS" -ForegroundColor Green
 Write-Host "Production processor protection: PASS" -ForegroundColor Green
 Write-Host "Generic maintenance processor independence: PASS" -ForegroundColor Green
@@ -7614,9 +7450,16 @@ foreach (
     $resource =
         $property.Value
 
-    $resourceJson =
-        $resource |
-        ConvertTo-Json -Depth 40 -Compress
+    $resourceJson = ""
+
+    try {
+        $resourceJson =
+            $resource |
+            ConvertTo-Json -Depth 40 -Compress
+    }
+    catch {
+        $resourceJson = ""
+    }
 
     if (
         $property.Name -match "excelonlinebusiness" -or
@@ -7695,22 +7538,16 @@ $null =
 # BUILD LOCAL AUDIT FILE
 # ============================================================
 
-$desktop = $OutputDirectory
-if ([string]::IsNullOrWhiteSpace($desktop)) {
-    $desktop = [Environment]::GetFolderPath("Desktop")
-}
-if (-not (Test-Path -LiteralPath $desktop -PathType Container)) {
-    throw "Output directory does not exist: $desktop"
-}
-$desktop = (Resolve-Path -LiteralPath $desktop).Path
+$desktop =
+    [Environment]::GetFolderPath("Desktop")
 
 $auditPath =
     Join-Path `
         $desktop `
-        "ERP_Intake_v1.0.8_Build_Audit.txt"
+        "ERP_Intake_v1.0.7A_Build_Audit.txt"
 
 $auditText = @"
-ERP Intake - SI Projects v1.0.8
+ERP Intake - SI Projects v1.0.7A
 Build Regression Audit
 Release ID: $releaseId
 
@@ -7723,11 +7560,7 @@ Generated build metrics:
 - runAfter reference/cycle audit: PASS
 - SetVariable self-reference audit: PASS
 
-v1.0.8 Increment (retains v1.0.7A persistence protections):
-- Source links use a validated file GUID; when absent, a read-only lookup resolves it by library item ID.
-- No properties-page URL is published as a document link. Missing file identity fails explicitly.
-- Ordered classification uses four actions, retaining the first matching family and its reason.
-- Use the verified SharePoint file UniqueId as a fallback for GUID-based navigation when a long sharing link does not expose a parseable GUID.
+v1.0.7A Increment:
 - Fix Power Automate import blocker in Set_Live_Write_Disposition.
 - SetVariable no longer reads its own Write Disposition target while updating it.
 - SUPERSEDED_NO_WRITE preservation now keys from Source Document Event Relation = SUPERSEDED.
@@ -7742,10 +7575,10 @@ v1.0.8 Increment (retains v1.0.7A persistence protections):
 7. Allow UNKNOWN / uncommon file types into maintenance Needs Mapping.
 8. ERP Source Documents:
    - Persistent generic document registry for every eligible source file.
-   - Find existing by stable SourceRecordKey (stored in the Title column).
+   - Find existing by stable SourceRecordKey.
    - Create only when not found.
    - Update SourceEventKey, classification, URLs, version, modified, review state, and Last Source Sync.
-   - Title (display name Source Record Key) MUST be unique in the SharePoint list.
+   - SourceRecordKey MUST be unique in the SharePoint list.
    - Live-created documents enter NEW / UNRESOLVED.
    - Changed SourceEventKey enters UPDATED / UNRESOLVED.
    - Exact-event replay preserves the existing review state.
@@ -7801,12 +7634,12 @@ Safety:
 
 Known prerequisite / runtime validation:
 - A generic SharePoint list named "ERP Source Documents" MUST exist in Houston Operations ERP.
-- Its Title column (display name Source Record Key) MUST enforce unique values.
+- Its SourceRecordKey column MUST enforce unique values.
 - Live internal names/types must match the v1.0.7A schema contract displayed by the builder.
 - Builder requires the VERIFIED ERP Source Documents list GUID.
 - Builder requires the VERIFIED ERP Intake Log list GUID.
 - ERP Intake Log display name SourceEventKey maps to internal field Title; Title MUST enforce unique values.
-- ERP Source Documents Title (display name Source Record Key) MUST enforce unique values.
+- ERP Source Documents SourceRecordKey MUST enforce unique values.
 - Builder requires the VERIFIED ERP Projects -> Source Project URL internal field name.
 - Operator must separately verify Projects, Requisitions, Intake Log, and Source Documents InternalName/type/required compatibility.
 - Operator must type UNIQUE VERIFIED after confirming all required unique constraints.
@@ -7855,49 +7688,22 @@ if ($innerZip) {
 $outputZip =
     Join-Path `
         $desktop `
-        "ERP_Intake_SI_Projects_v1.0.8.zip"
+        "ERP_Intake_SI_Projects_v1.0.7A.zip"
 
-$stagedOutputZip =
-    Join-Path `
-        $desktop `
-        ("ERP_Intake_SI_Projects_v1.0.8." + [guid]::NewGuid() + ".tmp.zip")
+if (Test-Path $outputZip) {
 
-$backupOutputZip =
-    Join-Path `
-        $desktop `
-        ("ERP_Intake_SI_Projects_v1.0.8." + [guid]::NewGuid() + ".bak.zip")
-
-Write-Host ""
-Write-Host "Building ERP Intake v1.0.8..."
-
-Compress-Archive `
-    -Path (Join-Path $outerDir "*") `
-    -DestinationPath $stagedOutputZip `
-    -Force
-
-if (Test-Path -LiteralPath $outputZip -PathType Leaf) {
-    [System.IO.File]::Replace(
-        $stagedOutputZip,
-        $outputZip,
-        $backupOutputZip
-    )
-}
-else {
-    [System.IO.File]::Move(
-        $stagedOutputZip,
-        $outputZip
-    )
-}
-
-$stagedOutputZip = $null
-
-if (Test-Path -LiteralPath $backupOutputZip -PathType Leaf) {
     Remove-Item `
-        -LiteralPath $backupOutputZip `
+        $outputZip `
         -Force
 }
 
-$backupOutputZip = $null
+Write-Host ""
+Write-Host "Building ERP Intake v1.0.7A..."
+
+Compress-Archive `
+    -Path (Join-Path $outerDir "*") `
+    -DestinationPath $outputZip `
+    -Force
 
 Remove-Item `
     $tempRoot `
@@ -7906,7 +7712,7 @@ Remove-Item `
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " ERP INTAKE v1.0.8 BUILD COMPLETE" -ForegroundColor Green
+Write-Host " ERP INTAKE v1.0.7A BUILD COMPLETE" -ForegroundColor Green
 Write-Host (" RELEASE ID: " + $releaseId) -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
 Write-Host ""
@@ -7982,38 +7788,7 @@ Write-Host ""
 Write-Host "Import using:"
 Write-Host "  Power Automate > Import > Import Package (Legacy)"
 Write-Host "  Setup = UPDATE"
-Write-Host "  Target = existing ERP Intake - SI Projects (UPDATE to v1.0.8)"
+Write-Host "  Target = existing ERP Intake - SI Projects v1.0.6 (UPDATE to v1.0.7A)"
 Write-Host ""
 
-if (-not $SchemaContractVerified) {
-    Read-Host "Press Enter to close"
-}
-
-}
-finally {
-
-    if (
-        $stagedOutputZip -and
-        (Test-Path -LiteralPath $stagedOutputZip)
-    ) {
-        Remove-Item `
-            -LiteralPath $stagedOutputZip `
-            -Force
-    }
-
-    if (
-        $backupOutputZip -and
-        (Test-Path -LiteralPath $backupOutputZip)
-    ) {
-        Remove-Item `
-            -LiteralPath $backupOutputZip `
-            -Force
-    }
-
-    if (Test-Path -LiteralPath $tempRoot) {
-        Remove-Item `
-            -LiteralPath $tempRoot `
-            -Recurse `
-            -Force
-    }
-}
+Read-Host "Press Enter to close"

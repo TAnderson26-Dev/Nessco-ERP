@@ -39,7 +39,7 @@
       },
       "runAfter": {}
     },
-    "List_Queued_Jobs": {
+    "Read_Result_Cursor": {
       "runAfter": {
         "Initialize_Worker_Failures": [
           "Succeeded"
@@ -55,7 +55,7 @@
         "parameters": {
           "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
           "parameters/method": "GET",
-          "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Queue')/items?$filter=JobState eq 'Queued'&$orderby=Id asc&$top=3",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Control')/items?$filter=Title eq '_ResultsCursor'&$top=2",
           "parameters/headers": {
             "Accept": "application/json;odata=nometadata",
             "Content-Type": "application/json;odata=nometadata"
@@ -64,9 +64,128 @@
         "authentication": "@parameters('$authentication')"
       }
     },
-    "Import_Jobs": {
+    "Check_Result_Cursor": {
+      "runAfter": {
+        "Read_Result_Cursor": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@lessOrEquals(length(body('Read_Result_Cursor')?['value']),1)",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Duplicate_Result_Cursor": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int('ERP PDF STOP: Duplicate Results cursor; repair control identity.')"
+          }
+        }
+      }
+    },
+    "List_Queued_Jobs": {
+      "runAfter": {
+        "Check_Result_Cursor": [
+          "Succeeded"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "GET",
+          "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Queue')/items?$filter=JobState eq 'Queued' and Id gt @{int(coalesce(first(body('Read_Result_Cursor')?['value'])?['LastId'],0))}&$orderby=Id asc&$top=3",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+          }
+        },
+        "authentication": "@parameters('$authentication')"
+      }
+    },
+    "Next_Result_Cursor": {
       "runAfter": {
         "List_Queued_Jobs": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(less(length(body('List_Queued_Jobs')?['value']),3),0,int(coalesce(last(body('List_Queued_Jobs')?['value'])?['Id'],0)))"
+    },
+    "Advance_Result_Cursor": {
+      "runAfter": {
+        "Next_Result_Cursor": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@empty(body('Read_Result_Cursor')?['value'])",
+      "actions": {
+        "Create_Result_Cursor": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+            },
+            "parameters": {
+              "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Control')/items",
+              "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": {
+                "Title": "_ResultsCursor",
+                "LastId": "@outputs('Next_Result_Cursor')"
+              }
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Update_Result_Cursor": {
+            "runAfter": {},
+            "type": "OpenApiConnection",
+            "inputs": {
+              "host": {
+                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                "connectionName": "shared_sharepointonline",
+                "operationId": "HttpRequest"
+              },
+              "parameters": {
+                "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                "parameters/method": "POST",
+                "parameters/uri": "_api/web/lists/getbytitle('ERP PDF Control')/items(@{first(body('Read_Result_Cursor')?['value'])?['Id']})",
+                "parameters/headers": {
+                  "Accept": "application/json;odata=nometadata",
+                  "Content-Type": "application/json;odata=nometadata",
+                  "IF-MATCH": "*",
+                  "X-HTTP-Method": "MERGE"
+                },
+                "parameters/body": {
+                  "LastId": "@outputs('Next_Result_Cursor')"
+                }
+              },
+              "authentication": "@parameters('$authentication')"
+            }
+          }
+        }
+      }
+    },
+    "Import_Jobs": {
+      "runAfter": {
+        "Advance_Result_Cursor": [
           "Succeeded"
         ]
       },

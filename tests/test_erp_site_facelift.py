@@ -17,7 +17,7 @@ import build_erp_portal as portal
 
 class FaceliftContractTests(unittest.TestCase):
     def test_installer_is_self_contained_and_matches_source(self):
-        script = (ROOT / "ERP Site Facelift.ps1").read_text()
+        script = (ROOT / "powershell" / "ERP Site Facelift.ps1").read_text()
         self.assertEqual(script, facelift.installer())
         self.assertNotIn("__CONTRACT__", script)
         spec = facelift.contract()
@@ -43,7 +43,7 @@ class FaceliftExecutionTests(unittest.TestCase):
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="))
             result = subprocess.run([
                 "pwsh", "-NoProfile", "-File", str(ROOT / "tests/harness/site_facelift_simulator.ps1"),
-                "-Installer", str(ROOT / "ERP Site Facelift.ps1"),
+                "-Installer", str(ROOT / "powershell" / "ERP Site Facelift.ps1"),
                 "-WorkingDirectory", tmp, "-Scenario", scenario,
             ], text=True, capture_output=True, timeout=90)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

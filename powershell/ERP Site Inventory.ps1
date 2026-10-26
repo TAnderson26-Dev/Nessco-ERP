@@ -27,7 +27,8 @@ import copy, json, sys, uuid, zipfile
 from pathlib import Path
 SP='shared_sharepointonline'
 NAME='ERP Site Inventory'
-def build_package(starter, output, contract):
+def build_package(starter, output, contract, *, name=None, description=None):
+    display_name = NAME if name is None else name
     if Path(starter).resolve() == Path(output).resolve():
         raise ValueError("Output must not replace the starter export.")
     with zipfile.ZipFile(starter) as archive:
@@ -44,14 +45,15 @@ def build_package(starter, output, contract):
         dependencies = [api[SP], connections[SP]]
         resource = copy.deepcopy(manifest["resources"][original_id])
         resource.update(suggestedCreationType="New", dependsOn=dependencies)
-        resource["details"]["displayName"] = NAME
+        resource["details"]["displayName"] = display_name
         manifest["resources"] = {identity: resource, **{
             key: manifest["resources"][key] for key in dependencies}}
-        manifest["details"].update(displayName=NAME,
-                                   description="Manual ERP-only inventory; sensitive business record export.")
+        manifest["details"].update(
+            displayName=display_name, description=description if description is not None else
+            "Manual ERP-only inventory; sensitive business record export.")
         old["name"] = identity
         old["id"] = f"/providers/Microsoft.Flow/flows/{identity}"
-        old["properties"]["displayName"] = NAME
+        old["properties"]["displayName"] = display_name
         old["properties"]["definition"] = contract
         old["properties"]["connectionReferences"] = {
             SP: copy.deepcopy(old["properties"]["connectionReferences"][SP])}

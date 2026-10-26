@@ -1460,11 +1460,11 @@ def powershell_builder(donor):
 
 
 def main():
-    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "ERPReporting_20261016160410.zip"
-    donor_path = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "ERPPOTracker_20261015163615.zip"
+    starter = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "packages/exports/ERPReporting_20261016160410.zip"
+    donor_path = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "packages/exports/ERPPOTracker_20261015163615.zip"
     donor = donor_settings(donor_path)
-    flow = build_package(starter, ROOT / ZIP_NAME, donor)
-    (ROOT / PS_NAME).write_text(powershell_builder(donor), encoding="ascii")
+    flow = build_package(starter, ROOT / "packages/releases" / ZIP_NAME, donor)
+    (ROOT / "powershell" / PS_NAME).write_text(powershell_builder(donor), encoding="ascii")
     (ROOT / "Flow4_Reporting.definition.json").write_text(json.dumps(flow, indent=2), encoding="utf-8")
     print(f"Built {PS_NAME} and {ZIP_NAME}. Manual only; no email.")
 

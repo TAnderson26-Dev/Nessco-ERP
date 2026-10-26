@@ -193,7 +193,7 @@ class BackfillTests(unittest.TestCase):
         for mode in (True, False):
             directory = Path(cls.temp.name) / str(mode)
             directory.mkdir()
-            shutil.copy2(ROOT / "ERPReconciliationStarter_20261013183727.zip", directory)
+            shutil.copy2(ROOT / "packages/exports/ERPReconciliationStarter_20261013183727.zip", directory)
             script = directory / "Reconciliation-Intake.ps1"
             text = re.sub(
                 r"(?m)^\$backfillValidationOnly = \$(true|false)",
@@ -408,20 +408,19 @@ class BackfillTests(unittest.TestCase):
         self.assertEqual(self.actions["Claim_Backfill_Run"]["runAfter"], {"Backfill_Lock_Token": ["Succeeded"]})
         self.assertEqual(self.evaluate("Backfill_Lock_Token", "inputs"), "this-run|" + NOW)
 
-    def test_expired_lock_is_taken_over_and_fresh_lock_blocks(self):
-        # Fresh lock: claimed 11h59m ago, inside the 12-hour expiry.
+    def test_nonempty_owner_blocks_regardless_of_age_or_format(self):
         self.assertFalse(self.checkpoint_available("old-run|2026-10-16T19:31:00.0000000Z"))
-        # Expired lock: an abandoned or cancelled run from more than 12 hours ago.
-        self.assertTrue(self.checkpoint_available("old-run|2026-10-16T19:29:00.0000000Z"))
-        # Legacy v0.3.0 lock (run name only) has no claim time and is treated as abandoned.
-        self.assertTrue(self.checkpoint_available("08584640713150283412045373442CU17"))
+        self.assertFalse(self.checkpoint_available("old-run|2026-10-16T19:29:00.0000000Z"))
+        self.assertFalse(self.checkpoint_available("08584640713150283412045373442CU17"))
+        self.assertFalse(self.checkpoint_available("active-run|not-a-timestamp"))
+        self.assertTrue(self.checkpoint_available(""))
         self.context["outputs"]["Backfill_Next_Cursor"] = 5000
         summary = self.actions["Backfill_Summary"]["inputs"]
-        self.assertTrue(Expression(summary["expiredLockTakenOver"]).evaluate(self.context))
-        self.assertEqual(summary["lockExpiryHours"], 12)
+        self.assertFalse(summary["expiredLockTakenOver"])
+        self.assertNotIn("lockExpiryHours", summary)
         self.assertEqual(summary["runDeadlineMinutes"], 180)
 
-    def test_run_deadline_stops_each_file_before_lock_expiry(self):
+    def test_run_deadline_stops_new_file_work(self):
         loop = self.actions["For_each_Repair_Pilot_Record"]["actions"]
         self.assertEqual(next(iter(loop)), "Check_Backfill_Run_Deadline")
         self.assertEqual(loop["Check_Backfill_Run_Deadline"]["runAfter"], {})

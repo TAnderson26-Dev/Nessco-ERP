@@ -18,13 +18,14 @@ import build_erp_facelift_flow as flow
 import build_erp_facelift_restore as restore
 import build_erp_portal as portal
 from test_erp_portal import PortalSimulator, deployed, walk
-from flow4_simulator import ActionFailed, Expression
+from flow4_simulator import ActionFailed, Expression, wdl_substring
 
 
 def environment():
     data = deployed()
     data["calls"] = []
-    data["web"] = {"Url": portal.ERP_SITE, "Title": "Houston Operations ERP",
+    data["site_id"] = portal.gid("facelift-site")
+    data["web"] = {"Id": portal.gid("facelift-web"), "Url": portal.ERP_SITE, "Title": "Houston Operations ERP",
         "SiteLogoUrl": "old-logo", "HeaderLayout": 1, "HeaderEmphasis": 0,
         "HorizontalQuickLaunch": False, "QuickLaunchEnabled": True}
     data["backup_files"] = {}
@@ -58,9 +59,36 @@ def environment():
 
 
 class FaceliftSimulator(PortalSimulator):
+    STRICT_PROPERTIES = True
+
+    def run_group(self, actions):
+        pending, status = dict(actions), {}
+        while pending:
+            ready = [name for name, action in pending.items()
+                     if all(dependency in status for dependency in action.get("runAfter", {}))]
+            if not ready:
+                raise RuntimeError(f"Unresolvable runAfter: {sorted(pending)}")
+            for name in ready:
+                action = pending.pop(name)
+                allowed = all(status[dependency] in states
+                              for dependency, states in action.get("runAfter", {}).items())
+                status[name] = self.run_action(name, action) if allowed else "Skipped"
+        # A successful failure-handler completes its branch; retain failed actions in the
+        # diagnostic history, but do not fail a scope solely for a handled exception.
+        unhandled = [name for name, outcome in status.items() if outcome in ("Failed", "TimedOut") and not any(
+            status[successor] == "Succeeded" and outcome in action.get("runAfter", {}).get(name, [])
+            for successor, action in actions.items())]
+        return "Failed" if unhandled else "Succeeded"
+
     def call(self, name, values):
         if name == "triggerBody":
             return self.payload
+        if name in ("contains", "first", "last") and values and values[0] is None:
+            raise ActionFailed(f"{name}() expects an array, string or object; the provided value is null")
+        if name == "substring":
+            return wdl_substring(*values)
+        if name == "indexOf":
+            return values[0].lower().find(values[1].lower())
         return super().call(name, values)
 
     def condition_value(self, expression):
@@ -80,6 +108,10 @@ class FaceliftSimulator(PortalSimulator):
         return self.run_group(branch)
 
     def run_action(self, name, action):
+        if self.store.get("timeout_action") == name:
+            self.results[name] = {"outputs": None, "body": None, "status": "TimedOut"}
+            self.failed.append(name + ": injected timeout")
+            return "TimedOut"
         if action["type"] == "ParseJson":
             try:
                 jsonschema.validate(self.evaluate(action["inputs"]["content"]), action["inputs"]["schema"])
@@ -113,13 +145,39 @@ class FaceliftSimulator(PortalSimulator):
             row = state["lists"]["Site Pages"][1]
             row[state.get("edit_field", "Title")] = "human edit"
             row["odata.etag"] = '"99"'
-        if state.get("fail_action") == name:
+        if state.get("fail_action") == name or name in state.get("fail_actions", ()):
             state["calls"].append((method, url, copy.deepcopy(body)))
             raise ActionFailed("Injected connector failure")
         if name == "Read_Current_Workspace" and state.get("concurrent_edit"):
             row = state["lists"]["Site Pages"][1]
             row["CanvasContent1"] = "new human edit"
             row["odata.etag"] = '"99"'
+        if method == "POST" and url.endswith("/ValidateUpdateListItem"):
+            identity = int(re.search(r"items\((\d+)\)", url)[1])
+            row = next(r for r in state["lists"]["Site Pages"] if r["Id"] == identity)
+            state["calls"].append((method, url, copy.deepcopy(body)))
+            if not body.get("bNewDocumentUpdate"):
+                raise AssertionError("Description sync must be a no-version system update")
+            if state.get("description_field_error"):
+                return {"value": [dict(value, HasException=True, ErrorMessage="Field update refused")
+                                  for value in body["formValues"]]}
+            if not state.get("description_update_ignored"):
+                for value in body["formValues"]:
+                    row[value["FieldName"]] = value["FieldValue"]
+            if state.get("description_update_drafts"):
+                row["File"]["Level"] = 2
+            if state.get("description_update_checkout"):
+                row["File"]["CheckOutType"] = 0
+            if state.get("description_update_corrupts"):
+                row["CanvasContent1"] = "unexpected content after metadata repair"
+            head, _, count = row["odata.etag"].strip('"').rpartition(",")
+            row["odata.etag"] = '"' + (head + "," if head else "") + str(int(count) + 1) + '"'
+            values = [dict(value, HasException=False, ErrorMessage=None) for value in body["formValues"]]
+            if state.get("description_response_verbose"):
+                return {"d": {"ValidateUpdateListItem": {"results": values}}}
+            if state.get("description_response_missing"):
+                return {}
+            return {"value": values}
         if method == "POST" and "getbytitle('Site Pages')/items(" in url:
             identity = int(re.search(r"items\((\d+)\)", url)[1])
             row = next(r for r in state["lists"]["Site Pages"] if r["Id"] == identity)
@@ -139,8 +197,16 @@ class FaceliftSimulator(PortalSimulator):
         elif url == "_api/web" or url.startswith("_api/web?$select="):
             if method == "POST":
                 state["web"].update(body)
+                # Tenant readback variants: lowercased path or a group-site image URL.
+                if state.get("logo_readback") == "lower" and "SiteLogoUrl" in body:
+                    state["web"]["SiteLogoUrl"] = flow.SITE_ORIGIN.lower() + body["SiteLogoUrl"].lower()
+                elif state.get("logo_readback") == "group" and "SiteLogoUrl" in body:
+                    state["web"]["SiteLogoUrl"] = ("/sites/houstonoperationserp/_api/groupservice/"
+                                                   "getgroupimage?id='1b657069'&hash=1")
             else:
                 result = copy.deepcopy(state["web"])
+        elif url == "_api/site?$select=Id":
+            result = {"Id": state["site_id"]}
         elif url == "_api/thememanager/ApplyTheme":
             state["theme"] = json.loads(body["themeJson"])
         elif method == "GET" and "getbytitle('Site Pages')/items(" in url:
@@ -216,7 +282,10 @@ class FaceliftSimulator(PortalSimulator):
                 state["navigation"] = [n for n in state["navigation"] if n["Id"] != identity]
                 state["child_links"] = []
             elif method == "POST":
-                state["child_links"].append(dict(body, Id=len(state["child_links"]) + 100))
+                link = dict(body, Id=len(state["child_links"]) + 100)
+                if state.get("nav_readback_lower"):
+                    link["Url"] = link["Url"].lower().replace(" ", "%20")
+                state["child_links"].append(link)
             elif "/Children" in url:
                 result = {"value": copy.deepcopy(state["child_links"])}
                 if state.get("bad_nav_url"):
@@ -235,8 +304,10 @@ class FaceliftSimulator(PortalSimulator):
                 selected = re.search(r"\$select=([^&]+)", url)[1].split(",")
                 keys = {s.split("/")[0] for s in selected}
                 def project(row):
+                    # SharePoint's nometadata responses omit selected fields whose value is null.
                     return {k: v for k, v in row.items()
-                            if k in keys or k in ("odata.nextLink", "@odata.nextLink", "@odata.etag")}
+                            if (k in keys or k in ("odata.nextLink", "@odata.nextLink", "@odata.etag"))
+                            and not (state.get("omit_nulls") and v is None)}
                 if "value" in result:
                     result["value"] = [project(r) for r in result["value"]]
                 else:
@@ -255,6 +326,16 @@ class FaceliftSimulator(PortalSimulator):
                 page["CanvasContent1"] = re.sub(
                     r'href="([^"]*)"', lambda match: 'href="' + match[1].replace(" ", "%20") + '"',
                     page["CanvasContent1"])
+            if state.get("publish_encodes_urls"):
+                # SharePoint also %20-encodes site URLs stored inside web-part JSON.
+                page["CanvasContent1"] = re.sub(
+                    r"/sites/[^\"&<]*", lambda match: match[0].replace(" ", "%20"), page["CanvasContent1"])
+            if state.get("publish_reserializes") and 'data-sp-rte=""' not in page["CanvasContent1"]:
+                page["CanvasContent1"] = page["CanvasContent1"].replace("<div", '<div data-sp-rte=""', 1)
+            if state.get("publish_bumps_etag"):
+                row_etag = page["odata.etag"].strip('"')
+                head, _, count = row_etag.rpartition(",")
+                page["odata.etag"] = '"' + (head + "," if head else "") + str(int(count) + 1) + '"'
             if state.get("publish_normalizes"):
                 page["CanvasContent1"] = page["CanvasContent1"].replace(
                     'style="color:#f26d32"', 'style="color:#f26d32;"').replace(
@@ -262,8 +343,26 @@ class FaceliftSimulator(PortalSimulator):
                     ":", "&#58;").replace("{", "&#123;").replace("}", "&#125;")
             if state.get("publish_corrupts"):
                 page[state["publish_corrupts"]] = "unexpected published content"
+            if page.pop("_description_stale", False):
+                # SharePoint re-derives a set Description from page text when the canvas changed
+                # without one, as a separate system update.
+                page["Description"] = "Derived from page text"
+                head, _, count = page["odata.etag"].strip('"').rpartition(",")
+                page["odata.etag"] = '"' + (head + "," if head else "") + str(int(count) + 1) + '"'
+            if "_page_description" in page:
+                # Live tenant: publish re-syncs Description from the stored page description,
+                # discarding a Description sent in the list-item MERGE.
+                page["Description"] = page.pop("_page_description")
         if method == "POST" and "getbytitle('Site Pages')/items(" in url:
-            row["odata.etag"] = '"' + str(int(row["odata.etag"].strip('"')) + 1) + '"'
+            if isinstance(body, dict) and "Description" in body:
+                row.pop("_description_stale", None)
+                if state.get("publish_resyncs_description") and "_page_description" not in row:
+                    row["_page_description"] = state["publish_resyncs_description"]
+            elif (state.get("publish_regenerates_description") and isinstance(body, dict)
+                    and "CanvasContent1" in body and row.get("Description")):
+                row["_description_stale"] = True
+            head, _, count = row["odata.etag"].strip('"').rpartition(",")
+            row["odata.etag"] = '"' + (head + "," if head else "") + str(int(count) + 1) + '"'
         return result
 
 
@@ -287,7 +386,7 @@ class ConnectorFaceliftTests(unittest.TestCase):
         self.assertEqual({t: data["lists"][t] for t in portal.EXISTING}, rows)
         self.assertFalse(any(r["Title"] == "PortalRunLock" for r in data["lists"][portal.CONTROL]))
         self.assertEqual(len(data["child_links"]), 6)
-        self.assertEqual(data["web"]["HeaderEmphasis"], 3)
+        self.assertEqual(data["web"]["HeaderEmphasis"], 1)
         self.assertTrue(data["web"]["HorizontalQuickLaunch"])
         view = copy.deepcopy(data["views"]["Documents"][0])
         self.assertTrue(view.pop("CustomFormatter"))
@@ -307,11 +406,20 @@ class ConnectorFaceliftTests(unittest.TestCase):
         for page in data["lists"]["Site Pages"][1:]:
             self.assertNotIn("__PORTAL_", page["CanvasContent1"])
             self.assertNotIn("__FACELIFT_", page["CanvasContent1"])
-            self.assertIn("Explore your ERP", page["CanvasContent1"])
+            self.assertNotIn("<script", page["CanvasContent1"].lower())
             self.assertEqual(page["PageLayoutType"], "Home")
         overview = next(p for p in data["lists"]["Site Pages"] if p["FileLeafRef"] == "ERP-Overview.aspx")
         self.assertIn("/Documents/Forms/AllItems.aspx", overview["CanvasContent1"])
         self.assertNotIn("/ERP Staging/Forms", overview["CanvasContent1"])
+        overview_parts = [json.loads(unescape(raw)) for raw in
+            re.findall(r'data-sp-webpartdata="([^"]+)"', overview["CanvasContent1"])]
+        quick_links = [part for part in overview_parts if part.get("id") == flow.QUICK_LINKS_ID]
+        self.assertEqual(len(quick_links), 9)
+        for part in quick_links:
+            self.assertEqual(part["properties"]["siteId"], data["site_id"])
+            self.assertEqual(part["properties"]["webId"], data["web"]["Id"])
+            self.assertNotIn("__FACELIFT_", json.dumps(part))
+            self.assertTrue(part["serverProcessedContent"]["links"])
 
     def test_preflight_failures_never_change_presentation(self):
         for mode in ("logo", "draft", "checkout", "ownership", "approval", "paging", "lock"):
@@ -414,11 +522,126 @@ class ConnectorFaceliftTests(unittest.TestCase):
                         re.findall(r'data-sp-controldata="([^"]+)"', markup)]
             self.assertEqual(controls[0]["emphasis"], {"zoneEmphasis": 3})
             self.assertNotIn("zoneEmphasis", controls[0]["position"])
-            for column in (1, 2, 3):
-                self.assertIn(f'"sectionIndex": {column}, "sectionFactor": 4', text)
+            self.assertNotIn("<script", text.lower())
+            webparts = [json.loads(unescape(raw)) for raw in
+                re.findall(r'data-sp-webpartdata="([^"]+)"', markup)]
+            self.assertTrue(all(part["id"] in {flow.QUICK_LINKS_ID, portal.LIST_WEBPART}
+                                for part in webparts))
+            if spec["list"] in portal.PRIVATE:
+                self.assertFalse(any(part["id"] == portal.LIST_WEBPART for part in webparts))
+                self.assertIn("does not enforce separate restrictions", text)
+            quick_links = [part for part in webparts if part["id"] == flow.QUICK_LINKS_ID]
+            directory_page = spec["name"] in {"ERP-Documents.aspx", "ERP-Readiness.aspx"}
+            self.assertEqual(len(quick_links), 9 if spec["overview"] else 2 if directory_page else 1)
+            self.assertTrue(all(part["properties"]["layoutId"] in flow.QUICK_LINKS_LAYOUTS
+                                for part in quick_links))
+            icons = flow.facelift.contract()["icons"]
+            for part in quick_links:
+                for item in part["properties"]["items"]:
+                    self.assertTrue(item["fabricReactIcon"]["iconName"])
+            zone_emphasis = {}
+            for control in controls:
+                zone_emphasis.setdefault(control["position"]["zoneIndex"], set()).add(
+                    control.get("emphasis", {}).get("zoneEmphasis", 0))
+            self.assertTrue(all(len(values) == 1 for values in zone_emphasis.values()), zone_emphasis)
+            self.assertTrue(set(icons) >= {page["name"] for page in flow.facelift.contract()["pages"]
+                                           if not page["overview"]})
+            if spec["overview"]:
+                self.assertTrue(all(part["properties"]["webId"] == "__FACELIFT_WEB_ID__"
+                    and part["properties"]["siteId"] == "__FACELIFT_SITE_ID__"
+                    for part in quick_links))
+            else:
+                positions = [json.loads(unescape(raw))["position"] for raw in
+                    re.findall(r'data-sp-controldata="([^"]+)"', markup)]
+                self.assertIn({"layoutIndex": 1, "zoneIndex": 2, "sectionIndex": 1,
+                               "sectionFactor": 8, "controlIndex": 4}, positions)
+                self.assertTrue(any(position["zoneIndex"] == 2 and position["sectionIndex"] == 2
+                                    and position["sectionFactor"] == 4 for position in positions))
+                list_parts = [part for part in webparts if part["id"] == portal.LIST_WEBPART]
+                slug = spec["name"].removeprefix("ERP-").removesuffix(".aspx")
+                companion = slug in {"Requisitions", "Receiving", "Documents", "Procurement"}
+                self.assertEqual(len(list_parts), 0 if spec["list"] in portal.PRIVATE else 1 + companion)
+                if list_parts:
+                    self.assertTrue(any(position["zoneIndex"] == 2 and position["sectionIndex"] == 1
+                                        and position["sectionFactor"] == 8 for position in positions))
+                if spec["name"].removeprefix("ERP-").removesuffix(".aspx") in {
+                    "Requisitions", "Receiving", "Documents", "Procurement"
+                }:
+                    self.assertTrue(any(position["zoneIndex"] == 3 and position["sectionIndex"] == 1
+                                        and position["sectionFactor"] == 12 for position in positions))
+            for part in quick_links:
+                self.assertTrue(part["serverProcessedContent"]["links"])
+                for key, url in part["serverProcessedContent"]["links"].items():
+                    if key.endswith("sourceItem.url") and "/SitePages/" in url:
+                        self.assertIn(url.rsplit("/", 1)[-1],
+                            {page["name"] for page in flow.facelift.contract()["pages"]})
+
+    def test_definitions_respect_power_automate_limits(self):
+        # https://learn.microsoft.com/power-automate/limits-and-config (flow definition limits)
+        def expressions(text):
+            if text.startswith("@@"):
+                return []
+            if text.startswith("@") and not text.startswith("@{"):
+                return [text[1:]]
+            found, start = [], 0
+            while (begin := text.find("@{", start)) >= 0:
+                index, depth, quoted = begin + 2, 1, False
+                while index < len(text) and depth:
+                    char = text[index]
+                    if quoted:
+                        if char == "'":
+                            if text[index + 1:index + 2] == "'":
+                                index += 1
+                            else:
+                                quoted = False
+                    elif char == "'":
+                        quoted = True
+                    elif char == "{":
+                        depth += 1
+                    elif char == "}":
+                        depth -= 1
+                    index += 1
+                self.assertEqual(depth, 0, text[begin:begin + 80])
+                found.append(text[begin + 2:index - 1])
+                start = index
+            return found
+
+        def strings(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict):
+                for key, item in value.items():
+                    yield key
+                    yield from strings(item)
+            elif isinstance(value, list):
+                for item in value:
+                    yield from strings(item)
+
+        def actions(block, depth):
+            for name, action in block.items():
+                yield name, action, depth
+                nested = [action.get("actions"), (action.get("else") or {}).get("actions"),
+                          (action.get("default") or {}).get("actions")]
+                nested += [case.get("actions") for case in (action.get("cases") or {}).values()]
+                for child in nested:
+                    if isinstance(child, dict):
+                        yield from actions(child, depth + 1)
+
+        active = re.compile(r"<\s*(script|iframe|object|embed|style)\b|javascript\s*:|<[^>]+\son[a-z]+\s*=", re.I)
+        for label, definition in (("facelift", flow.definition()), ("restore", restore.definition())):
+            with self.subTest(definition=label):
+                listed = list(actions(definition["actions"], 1))
+                self.assertLessEqual(len(listed), 500)
+                self.assertLessEqual(max(depth for _, _, depth in listed), 8)
+                self.assertLessEqual(sum(a.get("type") == "InitializeVariable" for _, a, _ in listed), 250)
+                self.assertTrue(all(len(name) <= 80 for name, _, _ in listed))
+                for text in strings(definition):
+                    self.assertIsNone(active.search(text), text[:120])
+                    for expression in expressions(text):
+                        self.assertLessEqual(len(expression), 8192, expression[:120])
 
     def test_prepared_package_matches_generator(self):
-        with zipfile.ZipFile(ROOT / f"ERP_Site_Facelift_v{flow.VERSION}.zip") as archive:
+        with zipfile.ZipFile(ROOT / "packages/releases" / f"ERP_Site_Facelift_v{flow.VERSION}.zip") as archive:
             path = next(n for n in archive.namelist() if n.endswith("/definition.json"))
             packaged = json.loads(archive.read(path))
             self.assertEqual(packaged["properties"]["definition"], flow.definition())

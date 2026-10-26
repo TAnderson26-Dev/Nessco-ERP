@@ -328,7 +328,7 @@ class LiveIntakeTests(unittest.TestCase):
         self.assertEqual(self.actions["Read_Source_File_Identity"]["inputs"]["retryPolicy"]["count"], 2)
 
     def test_standalone_builder_matches_canonical_source(self):
-        standalone = ROOT / "ERP Live Intake.ps1"
+        standalone = ROOT / "powershell" / "ERP Live Intake.ps1"
         self.assertTrue(standalone.read_bytes().startswith(b"\xef\xbb\xbf"),
                         "Windows PowerShell 5.1 needs a BOM for the inherited Unicode text")
         self.assertEqual(standalone.read_text(encoding="utf-8-sig"),
@@ -339,7 +339,7 @@ class LiveIntakeTests(unittest.TestCase):
         directory = Path(self.temp.name) / "Windows escaping"
         directory.mkdir()
         script = directory / "ERP Live Intake.ps1"
-        script.write_text((ROOT / "ERP Live Intake.ps1").read_text().replace(
+        script.write_text((ROOT / "powershell" / "ERP Live Intake.ps1").read_text().replace(
             "ConvertTo-Json", "ConvertTo-Json -EscapeHandling EscapeHtml"))
         command = list(self.command)
         command[command.index("-File") + 1] = str(script)

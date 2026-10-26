@@ -131,6 +131,24 @@ def wdl_int(value):
         raise ActionFailed(f"int() could not convert {value!r}") from exc
 
 
+def wdl_substring(text, start, length=None):
+    """Power Automate rejects any range outside the string."""
+    start = wdl_int(start)
+    length = len(text) - start if length is None else wdl_int(length)
+    if start < 0 or length < 0 or start + length > len(text):
+        raise ValueError(f"substring range {start}+{length} outside length {len(text)}")
+    return text[start:start + length]
+
+
+def wdl_json(value):
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError as exc:
+        raise ActionFailed(f"json() The provided value '{value}' cannot be parsed") from exc
+
+
 def compare(a, b):
     if isinstance(a, str) and isinstance(b, str):
         return (a > b) - (a < b)
@@ -180,12 +198,13 @@ class Expression:
             self.pop(")")
             node = ("call", token, args)
         while self.pos < len(self.tokens) and self.tokens[self.pos] in ("?", "["):
-            if self.tokens[self.pos] == "?":
+            safe = self.tokens[self.pos] == "?"
+            if safe:
                 self.pop("?")
             self.pop("[")
             key = self.parse()
             self.pop("]")
-            node = ("prop", node, key)
+            node = ("prop", node, key, safe)
         return node
 
     def complete(self):
@@ -239,6 +258,8 @@ class Simulator:
             return node[1]
         if kind == "prop":
             obj, key = self.visit(node[1]), self.visit(node[2])
+            if self.STRICT_PROPERTIES:
+                return self.strict_property(obj, key, node[3])
             if isinstance(obj, dict):
                 return obj.get(key)
             if isinstance(obj, list) and isinstance(key, int):
@@ -250,6 +271,28 @@ class Simulator:
             cond, yes, no = (self.visit(a) for a in args)
             return yes if cond else no
         return self.call(name, [self.visit(a) for a in args])
+
+    # Power Automate: x['k'] fails when x is null, not a container, or lacks k;
+    # x?['k'] yields null for a null x or missing k. Array indexes must be in range.
+    STRICT_PROPERTIES = False
+
+    @staticmethod
+    def strict_property(obj, key, safe):
+        if obj is None:
+            if safe:
+                return None
+            raise ActionFailed(f"Cannot select property {key!r} of null (use ?[ ])")
+        if isinstance(obj, dict):
+            if key in obj:
+                return obj[key]
+            if safe:
+                return None
+            raise ActionFailed(f"Property {key!r} doesn't exist; available: {sorted(obj)[:12]}")
+        if isinstance(obj, list) and isinstance(key, int) and not isinstance(key, bool):
+            if 0 <= key < len(obj):
+                return obj[key]
+            raise ActionFailed(f"Array index {key} out of range (length {len(obj)})")
+        raise ActionFailed(f"Cannot select {key!r} from {type(obj).__name__}")
 
     def call(self, name, v):
         r = self.results
@@ -263,7 +306,7 @@ class Simulator:
             "concat": lambda *a: "".join(to_string(x) for x in a),
             "string": to_string, "int": wdl_int,
             "float": lambda x: float(str(x)),
-            "json": lambda x: json.loads(x) if isinstance(x, str) else x,
+            "json": wdl_json,
             "length": lambda x: len(x), "empty": lambda x: x is None or len(x) == 0,
             "equals": wdl_equals, "not": lambda x: not x,
             "and": lambda *a: all(a), "or": lambda *a: any(a),
@@ -289,6 +332,7 @@ class Simulator:
             "div": lambda a, b: (number(a) // number(b) if isinstance(a, int) and isinstance(b, int)
                                  else number(a) / number(b)),
             "setProperty": lambda o, k, x: {**o, k: x},
+            "removeProperty": lambda o, k: {key: x for key, x in o.items() if key != k},
             "formatNumber": lambda x, fmt, loc="en-US": format_number(number(x), fmt),
             "formatDateTime": lambda t, fmt=None: format_time(parse_time(t), fmt),
             "convertFromUtc": lambda t, tz, fmt=None: format_time(
@@ -301,6 +345,9 @@ class Simulator:
             "ticks": lambda t: (parse_time(t) - EPOCH) // dt.timedelta(microseconds=1) * 10,
             "xml": lambda o: {"xml": o}, "xpath": xpath_sum,
             "base64ToString": lambda s: base64.b64decode(s).decode("utf-8"),
+            "indexOf": lambda s, x: s.lower().find(x.lower()),
+            "substring": wdl_substring,
+            "skip": lambda a, n: a[max(0, n):],
         }
         if name not in f:
             raise ActionFailed(f"Unsupported function {name}")
