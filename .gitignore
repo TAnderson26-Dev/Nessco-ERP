@@ -29,3 +29,5 @@ __pycache__/
 # SharePoint queue exports contain private business records.
 /ERP PDF Queue.csv
 /ERP Processing Queue.csv
+# Diagnostic packages contain private business data; only sanitized fixtures under tests/fixtures/diagnostics are committed.
+/diagnostics/

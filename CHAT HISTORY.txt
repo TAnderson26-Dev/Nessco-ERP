@@ -3314,3 +3314,62 @@ automatically in this workspace. It contains the session-start routine (read
 the top and latest entries of this file and the relevant README sections),
 the standing project rules, the record-keeping rule (append dated entries;
 do not delete except wrong or duplicate content), and the repository layout.
+
+13:08 UTC — Committing the current project
+------------------------------------------
+
+USER: "lets go ahead and commit the current project"
+
+USER DECISIONS: Exclude the SharePoint queue CSV exports (ERP PDF Queue.csv,
+ERP Processing Queue.csv) from git as private business data; push after
+committing.
+
+ACTION: Secret scan of all changed files found nothing. Added both CSVs to
+.gitignore (local copies kept). Committed 113 files as a306486 on main
+("Facelift restore hardening, mockups, project history and assistant
+instructions") and pushed to origin (private repository
+TAnderson26-Dev/Nessco-ERP). This entry was added after the commit and is
+not yet committed.
+
+13:10 UTC — Briefing on facelift and Diagnostic Engine; Addendum A
+--------------------------------------------------------------------
+
+USER: Asked whether the assistant was adequately caught up; chose the
+Diagnostic Engine (higher priority) and facelift as focus areas. Then
+re-pasted the Diagnostic Engine requirements (identical to
+docs/ERP_Diagnostic_Engine_Requirements.md) asking whether it is acceptable
+and stating: "this diagnostic engine is built soley for you, so if you feel
+that there are things you need to add or trim, please do so at your
+discretion." Goal: "give you eyes where you dont have them."
+
+FACELIFT STATE CONFIRMED: v1.1.3-r2 Restore recovered the Oct 20 v1.1.2
+partial apply (optional Overview Description warning). The first v1.1.7
+Preflight-only run stopped safely at Overview ownership. The ownership check
+was then fixed locally and the rebuilt v1.1.7 Facelift/Restore ZIPs have not
+yet been tenant-tested. Next user step: import the rebuilt v1.1.7 ZIPs and
+run Preflight only = Yes; full apply needs owner approval. Minor discrepancy:
+README dates the successful r2 run Oct 23; one chat summary says "Oct 24 r2
+iteration".
+
+DECISION/ACTION: Assessed the requirements as an acceptable foundation and
+wrote docs/ERP_Diagnostic_Engine_Addendum_A.md (original unchanged). Key
+points:
+- Flows only collect evidence; a repository Python analyzer does the
+  analysis.
+- Builders generate component manifests at build time (version, commit,
+  expressions, internal names, layered provenance; e.g. intake v1.2.0 =
+  processors v1.2.0 overlay over paired v1.1.1).
+- Additions: file-integrity checkpoints (byte length, hash, signature) and
+  persisted-state snapshots.
+- Coverage for the worker, PowerShell and Office Scripts.
+- Synthetic tests never placed in source libraries.
+- Partial-apply step journals.
+- Operator capture procedure, plus an interim manual template.
+- Packages are git-ignored (/diagnostics/).
+- Analyzer must reproduce 4 past incidents.
+- Removed numeric confidence scores.
+- Deferred concurrency/idempotency, the canary, UI diagnostics and most test
+  modes.
+- Releases 0–3.
+README Diagnostic Engine section updated with a dated status note.
+Design (Phases 1–25) is the next step; nothing built or deployed.

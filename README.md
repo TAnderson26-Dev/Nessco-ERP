@@ -3838,6 +3838,25 @@ confirmed. No email-to-ticket flow is implemented.
 The owner's full requirements are kept verbatim in
 [docs/ERP_Diagnostic_Engine_Requirements.md](./docs/ERP_Diagnostic_Engine_Requirements.md).
 
+**Update (October 26, 2026): Addendum A adopted; design still not started.**
+The owner delegated additions/trims to the assistant.
+[docs/ERP_Diagnostic_Engine_Addendum_A.md](./docs/ERP_Diagnostic_Engine_Addendum_A.md)
+amends the original, which is preserved unchanged. Main changes:
+- Flows only collect evidence; a repository Python analyzer does the
+  analysis.
+- Builders generate component manifests at build time.
+- Adds file-integrity checkpoints, persisted-state snapshots and coverage of
+  the worker, PowerShell and Office Scripts.
+- Synthetic tests are never placed in source libraries.
+- Defines an operator capture procedure and private package storage.
+- Removes numeric confidence scores.
+- Defers concurrency testing, the canary and UI diagnostics.
+- Delivery is in Releases 0–3; Release 0 is repository-only.
+
+Until Release 1 exists, report failures with the interim manual capture
+template in Addendum A §A3.6: the failed action's raw Inputs/Outputs, not
+screenshots alone.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
