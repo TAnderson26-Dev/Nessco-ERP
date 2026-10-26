@@ -1,0 +1,11 @@
+{
+  "overallStatus": "WARN",
+  "outcome": "SAFE_STOP",
+  "failureCode": "Workspace_Ownership_Unverified",
+  "lastKnownGoodCheckpoint": null,
+  "firstKnownBadCheckpoint": "CP-080",
+  "failureBoundary": "FACELIFT",
+  "searchTargets": [
+    "tools/build_erp_facelift_flow.py"
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/error-code.schema.json",
+  "title": "registry/error_codes.json",
+  "type": "object",
+  "required": [
+    "diagnosticSchemaVersion",
+    "codes"
+  ],
+  "properties": {
+    "diagnosticSchemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "note": {
+      "type": "string"
+    },
+    "codes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operatorAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "history": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "FLOW",
+              "DIAGNOSTIC_ENGINE",
+              "HISTORICAL"
+            ]
+          },
+          "safeStop": {
+            "type": "boolean"
+          },
+          "rootCauseClass": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "INT_LITERAL",
+                "READABLE_STOP",
+                "TERMINATE"
+              ]
+            }
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -500,6 +500,14 @@ these specific values.
    error code.
 4. It points to `LIve intake flow` near `Source_Link` and to the registry
    entry for the assertion.
+
+> **Note (2026-10-26, Release 0):** `LIve intake flow` is the older v1.0.7A
+> builder, where `Source_Link` is a plain `coalesce`. The current builder,
+> `powershell/ERP Live Intake.ps1` (v1.0.8), guards `Source_Link` with
+> `int('SOURCE_FILE_GUID_NOT_RESOLVED')`; the October 13 failure came from the
+> earlier guard `int('SOURCE_DOCUMENT_URL_TOO_LONG_WITHOUT_VERIFIED_GUID')`.
+> The analyzer already lists both as candidate codes for an uncaptured
+> `int()` stop at `Source_Link` (fixture `flow1-source-link`).
 5. The owner's only action is running `DIAG — Export` and dropping the ZIP
    in the inbox.
 
@@ -541,7 +549,94 @@ Every step follows the README change-control gates. Release 0 delivers
 value immediately (drift diffs, schema audits, incident replay) with zero
 tenant risk.
 
-## Open questions for the owner
+> **As built (2026-10-26):** steps 1–5 are done; see *Release 0 — as built*
+> below. Step 2 differs from the table: per Decision 6, manifests are generated
+> from the release ZIPs (`python -m tools.diag manifest`), not by editing the
+> builders, and the component registry is `tools/diag/registry/components.json`
+> rather than `registry.json`.
+
+## Decisions (2026-10-26, delegated by owner)
+
+The owner gave the assistant design autonomy: "I want you to have autonomy in
+the design ... If you have suggestions, I lean on your expertise." The open
+questions are resolved as follows. Tenant creation and imports still follow
+the README change-control gates; the owner performs all tenant actions.
+
+1. **Diagnostic lists (Release 1):** create on HOU ERP only:
+   - `ERP Diagnostic Runs` (list);
+   - `ERP Diagnostics` (library);
+   - `ERP Diagnostic Config` (list).
+
+   `ERP Diagnostic Source` is added in Release 3. A generated Setup flow will
+   create them, with an install checklist for the owner.
+2. **Retention:**
+   - run records: 90 days;
+   - evidence packages: 30 days;
+   - baselines: until superseded.
+
+   Pruning is done by `DIAG — Self-Test` and touches diagnostic lists only.
+3. **Default level:** L1. A run record is written only on WARN or FAIL;
+   L2 is enabled per component while investigating.
+4. **Pilot component:** this is a tenant fact, not a design choice. Which
+   600000 intake variant is enabled must be read from the tenant. The design
+   no longer depends on it:
+   - Release 0 analyzes both variants offline.
+   - Release 1 instruments the variant the owner confirms is live at the
+     time of import.
+5. **Power Automate Management connector:** not required. Definition drift
+   uses owner-exported ZIPs. The connector remains an optional future
+   enhancement if IT permits it.
+6. **Manifest generation:** generated from the built release ZIPs by
+   `python -m tools.diag manifest`, instead of editing all 11 builders.
+   - It works for historical ZIPs too.
+   - It cannot disagree with what was actually packaged.
+   - Builder provenance comes from a mapping in the component registry.
+
+## Release 0 — as built (2026-10-26)
+
+Repository-only; no tenant changes. Package `tools/diag/` (engine 0.1.0,
+`diagnosticSchemaVersion` 1.0), run as `python -m tools.diag <command>`:
+
+| Command | Does | Phase |
+|---|---|---|
+| `manifest <zip…> [--out packages/manifests]` | Per-flow data access (lists, fields written, `$filter`s), stops in all three idioms (`int('…')` literal, readable `PORTAL STOP:` Compose, Terminate), `NON_ERP_SITE_WRITE` warnings | 3, Decision 6 |
+| `flow-diff <built.zip> <export.zip>` | Deployed vs built definition after normalizing connection names, metadata and empty `runAfter` | 14 |
+| `schema-baseline <inventory.zip>` / `schema-audit <inventory.zip> [package.zip…] [--check-packages]` | Schema-only baseline (never opens `*-items-*` files); compares inventories and checks every ERP-site field a package writes | 7 |
+| `error-codes [zip…]` | Refreshes `registry/error_codes.json` from builder sources and packages; hand-written `meaning`, `operatorAction`, `safeStop`, `rootCauseClass`, `actions` survive regeneration | 3 |
+| `analyze <folder|zip> [--out …]` | Timeline, last-known-good / first-known-bad, gaps, field lineage (`VALUE_LOST`, `TRUNCATED`, `ENCODING_DIFFERENCE`, `CASE_MISMATCH`, …), PDF content checks, outcome `PASS`/`SAFE_STOP`/`PARTIAL_APPLY`/`DEFECT`/`UNKNOWN`, version drift; writes `summary.json`, `ai-analysis.md` (§50), `human-summary.txt` (§49) and supporting JSON | 17, 18 |
+
+Design choices made while building (assistant, under the delegated authority):
+
+- **Outcome before class.** Every run first gets an outcome. A deliberate stop
+  with no writes is `SAFE_STOP` (overall `WARN`), the same stop after writes is
+  `PARTIAL_APPLY`, and the recommended action then forbids a blind rerun.
+- **Uncaptured `int()` stops.** Power Automate's message hides the stop text.
+  The analyzer reports `DELIBERATE_GUARD_CODE_NOT_CAPTURED` and lists candidate
+  codes from the builder lines around the action's definition plus registry
+  entries linked to that action (`actions`), tagged `INFERRED`.
+- **Content checks accept outcome-only facts.** When only "signature invalid"
+  or "byte count differs" was recorded (as on October 20), fixtures use
+  `SignatureValid: false` / `ByteCountMatches: false` instead of inventing bytes.
+- **Fixtures carry `expected.json`** (the recorded diagnosis) and
+  `reconstructionSources`; `tests/test_diag_incidents.py` asserts both and runs
+  the sanitizer gate.
+- **Schemas** in `tools/diag/schemas/` describe the formats the code emits;
+  `tests/test_diag_tools.py` validates fixtures, analyzer summaries, the
+  registry and generated manifests against them (skipped if `jsonschema` is
+  absent). All 43 local release/export ZIP manifests validate.
+- **Manual capture** until Release 1:
+  [ERP_Diagnostic_Manual_Capture.md](./ERP_Diagnostic_Manual_Capture.md).
+
+First finding from the schema audit [VERIFIED-REPO against the October 20
+inventory]: Site Pages `Description` is `ReadOnlyField: true`, yet four
+packages write it directly (Portal Deploy `Write_Page`; facelift v1.1.7
+`Write_Workspace_Canvas_With_Description` and `Keep_Workspace_Description_Update`;
+Restore r2/v1.1.7 `Write_Restore_Page_With_Description` and
+`Restore_Page_Description_Update`). This matches the October 23 r2 run that
+restored Overview except its Description. Whether the tenant ignores or rejects
+these writes is [VERIFY-TENANT].
+
+## Open questions for the owner (superseded by Decisions above)
 
 1. Approve creating, on HOU ERP only:
    - `ERP Diagnostic Runs` (list);

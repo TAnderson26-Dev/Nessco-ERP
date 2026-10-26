@@ -1,0 +1,200 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "note": "Component registry (design Phase 2). 'packagePattern' is a regex matched against release/export ZIP file names. Edges marked UNKNOWN are not assumed.",
+  "components": [
+    {
+      "componentId": "INTAKE-<root>",
+      "name": "Live intake watcher",
+      "packagePattern": "^ERP_Intake_(?P<root>\\d{6})_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_document_processors.py", "tools/build_paired_intake.py"],
+      "provenance": "v1.2.0 = processors overlay (build_document_processors.py) over paired intake v1.1.1 (build_paired_intake.py)",
+      "dependsOn": ["SRC-<root>"],
+      "outputsTo": ["ERP Intake Log", "ERP Source Documents", "ERP Processing Queue"],
+      "tests": ["tests/test_paired_intake.py", "tests/test_document_processors.py"],
+      "searchTokens": ["Build_Create_ERP_Intake_Event_Body", "SourceRecordKey", "SourceEventKey", "ProjectNumer"]
+    },
+    {
+      "componentId": "INTAKE-SETUP",
+      "name": "Intake setup",
+      "packagePattern": "^ERP_Intake_Setup_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_paired_intake.py"],
+      "dependsOn": [],
+      "outputsTo": ["ERP Intake Log schema", "ERP Reconciliation Control"],
+      "tests": ["tests/test_paired_intake.py"],
+      "searchTokens": ["SourceEditorName", "SI_PROJECTS_"]
+    },
+    {
+      "componentId": "INTAKE-CONTRACT-CHECK",
+      "name": "Intake contract check (read-only)",
+      "packagePattern": "^ERP_Intake_Contract_Check_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_intake_preflight.py"],
+      "dependsOn": ["SRC-*"],
+      "outputsTo": ["ERP Staging export"],
+      "tests": ["tests/test_intake_preflight.py"],
+      "searchTokens": ["contract", "Editor"]
+    },
+    {
+      "componentId": "INTAKE-LEGACY-600000",
+      "name": "Flow 1 SI Projects live intake (PowerShell-built)",
+      "packagePattern": "^(ERP Live Intake|ERPLiveIntake).*\\.zip$",
+      "builders": ["powershell/ERP Live Intake.ps1", "LIve intake flow"],
+      "provenance": "powershell/ERP Live Intake.ps1 is the current v1.0.8 builder (Source_Link guard int('SOURCE_FILE_GUID_NOT_RESOLVED')); 'LIve intake flow' is the older v1.0.7A builder. Which 600000 intake variant is enabled is a tenant fact (design Decision 4).",
+      "dependsOn": ["SRC-600000"],
+      "outputsTo": ["ERP Intake Log", "ERP Source Documents", "ERP Projects", "ERP Requisitions"],
+      "tests": ["tests/test_flow1_intake.py"],
+      "searchTokens": ["Source_Link", "Source_Unique_ID", "SHAREPOINT_FIELD_VALIDATION_FAILED", "SOURCE_FILE_GUID_NOT_RESOLVED"]
+    },
+    {
+      "componentId": "RECON",
+      "name": "Reconciliation (manual)",
+      "packagePattern": "^ERP_Reconciliation_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_document_processors.py", "tools/build_paired_intake.py"],
+      "dependsOn": ["SRC-*", "ERP Reconciliation Control"],
+      "outputsTo": ["ERP Intake Log", "ERP Source Documents", "ERP Processing Queue"],
+      "tests": ["tests/test_paired_intake.py", "tests/test_document_processors.py"],
+      "searchTokens": ["LastItemID", "RunOwner", "SI_PROJECTS_"]
+    },
+    {
+      "componentId": "RECON-R15-PILOT",
+      "name": "Flow 2 SI Projects reconciliation/repair pilot",
+      "packagePattern": "^ERP_Reconciliation_SI_Projects_v(?P<version>[\\d.]+).*\\.zip$",
+      "builders": ["Reconciliation flow", "powershell/ERP Reconciliation.ps1"],
+      "dependsOn": ["SRC-600000"],
+      "outputsTo": ["ERP Source Documents", "ERP Intake Log"],
+      "tests": ["tests/test_flow2_backfill.py"],
+      "searchTokens": ["REPAIR_PILOT_PREFLIGHT_FAILED", "LastItemID"]
+    },
+    {
+      "componentId": "STARTER-RECON",
+      "name": "Verified reconciliation starter export (template input, not deployed)",
+      "packagePattern": "^ERPReconciliationStarter_\\d+\\.zip$",
+      "builders": [],
+      "provenance": "Live export from Oct 13. powershell/ERP Reconciliation.ps1 and tools/build_paired_intake.py read it for connection references and resolved identifiers (README: never fabricate these).",
+      "consumedBy": ["powershell/ERP Reconciliation.ps1", "tools/build_paired_intake.py"],
+      "dependsOn": [],
+      "outputsTo": [],
+      "tests": [],
+      "searchTokens": []
+    },
+    {
+      "componentId": "PROC-SETUP",
+      "name": "Processors setup",
+      "packagePattern": "^ERP_Processors_Setup_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_document_processors.py"],
+      "dependsOn": [],
+      "outputsTo": ["ERP business schema", "ERP Staging folders"],
+      "tests": ["tests/test_document_processors.py"],
+      "searchTokens": ["Processor Setup Complete"]
+    },
+    {
+      "componentId": "PROC-DISPATCH",
+      "name": "Processors dispatch (router)",
+      "packagePattern": "^ERP_Processors_Dispatch_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_document_processors.py"],
+      "dependsOn": ["ERP Processing Queue"],
+      "outputsTo": ["PROC-HANDOFFS", "PROC-TRACKER"],
+      "tests": ["tests/test_document_processors.py"],
+      "searchTokens": ["Process_Document", "ProcessorMessage", "PENDING", "WAITING_CONTENT"]
+    },
+    {
+      "componentId": "PROC-HANDOFFS",
+      "name": "Processor handoffs (PR, invoice)",
+      "packagePattern": "^ERP_Processor_Handoffs_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_document_processors.py"],
+      "dependsOn": ["PROC-DISPATCH"],
+      "outputsTo": ["ERP Requisitions", "ERP Material Demand Lines", "ERP Source Documents"],
+      "tests": ["tests/test_document_processors.py", "tests/test_document_content.py"],
+      "searchTokens": ["Requisition", "Invoice"]
+    },
+    {
+      "componentId": "PROC-TRACKER",
+      "name": "Procurement tracker importer",
+      "packagePattern": "^(ERP_Procurement_Tracker_Only_v(?P<version>[\\d.]+)\\.zip|ERPProcurement(export)?_\\d+\\.zip|ERPPOTracker_\\d+\\.zip)$",
+      "builders": ["tools/build_procurement_import_flow.py", "office-scripts/PO-Tracker-Import.ts"],
+      "dependsOn": ["PROC-DISPATCH", "OS-TRACKER"],
+      "outputsTo": ["ERP PO Lines", "ERP Import Runs", "ERP Import Exceptions"],
+      "tests": ["tests/test_flow3_procurement_import.py", "tests/test_po_tracker_import.py"],
+      "searchTokens": ["Import_Project", "RowHash", "LastWrittenRun"]
+    },
+    {
+      "componentId": "PDF-STAGE",
+      "name": "Procurement PDF staging",
+      "packagePattern": "^ERP_Procurement_PDF_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_po_automation.py"],
+      "dependsOn": ["SRC-*"],
+      "outputsTo": ["ERP Staging", "ERP PDF Queue"],
+      "tests": ["tests/test_po_automation.py"],
+      "searchTokens": ["CreateFile", "UpdateFile", "SourceBytes", "JobFolder"]
+    },
+    {
+      "componentId": "PDF-RESULTS",
+      "name": "PDF results import",
+      "packagePattern": "^ERP_PDF_Results_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_po_automation.py"],
+      "dependsOn": ["WORKER"],
+      "outputsTo": ["ERP PDF Reviews", "ERP PDF Review Lines"],
+      "tests": ["tests/test_po_automation.py", "tests/test_po_pdf_review.py"],
+      "searchTokens": ["ResultMessage", "WorkerFailed"]
+    },
+    {
+      "componentId": "WORKER",
+      "name": "Windows PDF/content worker",
+      "packagePattern": null,
+      "builders": ["po_automation_worker.py", "document_content.py", "powershell/ERP PDF Automation.ps1"],
+      "dependsOn": ["ERP PDF Queue", "ERP Staging"],
+      "outputsTo": ["PDF-RESULTS"],
+      "tests": ["tests/test_po_automation.py", "tests/test_document_content.py"],
+      "searchTokens": ["PyMuPDF", "JobState"]
+    },
+    {
+      "componentId": "REPORTING",
+      "name": "Weekly reporting",
+      "packagePattern": "^(ERP_Reporting_v(?P<version>[\\d.]+)\\.zip|ERPReporting_\\d+\\.zip)$",
+      "builders": ["tools/build_reporting_flow.py"],
+      "dependsOn": ["ERP lists"],
+      "outputsTo": ["ERP Reports"],
+      "tests": ["tests/test_flow4_reporting.py"],
+      "searchTokens": ["Report"]
+    },
+    {
+      "componentId": "INVENTORY",
+      "name": "ERP site inventory (also the schema probe)",
+      "packagePattern": "^ERP_Site_Inventory_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_site_inventory_flow.py"],
+      "dependsOn": [],
+      "outputsTo": ["ERP Staging export"],
+      "tests": ["tests/test_site_inventory.py"],
+      "searchTokens": ["INVENTORY STOP", "COMPLETE.json"]
+    },
+    {
+      "componentId": "PORTAL-<part>",
+      "name": "ERP portal",
+      "packagePattern": "^ERP_Portal_(?P<part>Deploy|Refresh|Maintenance)_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_erp_portal.py"],
+      "dependsOn": ["ERP lists"],
+      "outputsTo": ["Portal pages", "Portal support lists"],
+      "tests": ["tests/test_erp_portal.py"],
+      "searchTokens": ["PORTAL STOP", "PortalRunLock"]
+    },
+    {
+      "componentId": "FACELIFT",
+      "name": "Site facelift",
+      "packagePattern": "^ERP_Site_Facelift_v(?P<version>[\\d.]+)\\.zip$",
+      "builders": ["tools/build_erp_facelift_flow.py", "tools/build_erp_site_facelift.py"],
+      "dependsOn": ["ERP pages", "ERP views"],
+      "outputsTo": ["Presentation backups", "Journals"],
+      "tests": ["tests/test_erp_facelift_flow.py", "tests/test_erp_facelift_downstream.py", "tests/test_erp_site_facelift.py"],
+      "searchTokens": ["Workspace_Ownership_Details", "PresentationWarnings", "Preflight"]
+    },
+    {
+      "componentId": "RESTORE",
+      "name": "Site facelift restore",
+      "packagePattern": "^ERP_Site_Facelift_Restore_v(?P<version>[\\d.\\-r]+)\\.zip$",
+      "builders": ["tools/build_erp_facelift_restore.py", "tools/build_erp_facelift_restore_v113r1.py", "tools/build_erp_facelift_restore_v113r2.py", "tools/facelift_restore_hardening.py"],
+      "dependsOn": ["Presentation backups"],
+      "outputsTo": ["ERP pages", "ERP views"],
+      "tests": ["tests/test_erp_facelift_recovery.py", "tests/test_erp_facelift_legacy.py"],
+      "searchTokens": ["Restore", "Description", "CustomFormatter"]
+    }
+  ]
+}

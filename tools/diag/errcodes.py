@@ -1,0 +1,128 @@
+"""Error-code registry (design Phase 6).
+
+Scans repository sources for ``int('...')`` stops and built packages for every stop
+idiom, then merges into ``registry/error_codes.json`` without touching hand-written
+``meaning``/``operatorAction`` text.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from .flowpkg import ASSERT_RE, extract_stops, load_package
+
+ROOT = Path(__file__).resolve().parents[2]
+REGISTRY_FILE = Path(__file__).parent / "registry" / "error_codes.json"
+SOURCE_GLOBS = ["tools/*.py", "powershell/*.ps1", "LIve intake flow", "Reconciliation flow"]
+# Literals that look like stops but are not (status text compared elsewhere, templates).
+NOT_A_CODE = {"PyMuPDF ready"}
+_TEMPLATE_MARKERS = ("$", "{", "\" +", "' +", "+ \"")
+
+ENGINE_CODES = {
+    "INCOMPLETE_PACKAGE": "Evidence or inventory package has no COMPLETE.json; collection stopped part-way.",
+    "SHAREPOINT_SCHEMA_MISMATCH": "A package writes a field InternalName that the live schema does not have.",
+    "SHAREPOINT_FIELD_READ_ONLY": "A package writes a field the inventory marks ReadOnlyField.",
+    "SHAREPOINT_LIST_NOT_IN_INVENTORY": "A referenced list is absent from the inventory (hidden or created later).",
+    "SHAREPOINT_LIST_MISSING": "A list in the baseline is absent from the current inventory.",
+    "SHAREPOINT_FIELD_MISSING": "A field in the baseline is absent from the current inventory.",
+    "SHAREPOINT_FIELD_CHANGED": "A tracked field attribute differs from the baseline.",
+    "DEPLOYED_DEFINITION_DRIFT": "The exported (running) flow differs from the built release package.",
+    "DEPLOYED_MATCHES_BUILT": "The exported flow matches the built release package after normalization.",
+    "EVIDENCE_GAP": "Expected checkpoint/evidence is absent; the analyzer cannot see that step.",
+    "UNREGISTERED_ERROR_CODE": "A run reported a code that is not in this registry.",
+    "CONTENT_SIGNATURE_INVALID": "Stored file content does not start with the expected signature (e.g. %PDF-).",
+    "CONTENT_LENGTH_MISMATCH": "Stored byte length differs from the source byte length.",
+    "DELIBERATE_GUARD_CODE_NOT_CAPTURED": "A deliberate int()/json() stop fired but its code text was not captured.",
+    "METADATA_LOSS": "A field value present at an earlier checkpoint is empty or truncated later.",
+    "SCHEMA_VERSION_MISMATCH": "Evidence diagnosticSchemaVersion major differs from the analyzer's; not analyzed.",
+}
+
+
+def _is_template(code: str) -> bool:
+    return any(m in code for m in _TEMPLATE_MARKERS)
+
+
+def scan_sources(root: Path = ROOT) -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {}
+    for pattern in SOURCE_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for code in ASSERT_RE.findall(text):
+                if code in NOT_A_CODE or _is_template(code):
+                    continue
+                found.setdefault(code, set()).add(str(path.relative_to(root)))
+    return found
+
+
+def scan_packages(paths: list[Path]) -> dict[str, dict[str, Any]]:
+    found: dict[str, dict[str, Any]] = {}
+    for path in paths:
+        try:
+            package = load_package(path)
+        except (ValueError, OSError):
+            continue
+        for flow in package.flows:
+            for stop in extract_stops(flow):
+                code = stop["code"]
+                if code in NOT_A_CODE or _is_template(code):
+                    continue
+                entry = found.setdefault(code, {"kinds": set(), "packages": set(), "messages": set()})
+                entry["kinds"].add(stop["kind"])
+                entry["packages"].add(re.sub(r"_v[\d.]+(-r\d+)?\.zip$", "", path.name))
+                if stop.get("message") and stop["message"] != code:
+                    entry["messages"].add(stop["message"])
+    return found
+
+
+def merge_registry(existing: dict[str, Any], sources: dict[str, set[str]],
+                   packages: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    codes = dict(existing.get("codes", {}))
+    for code, meaning in ENGINE_CODES.items():
+        entry = codes.setdefault(code, {})
+        entry.setdefault("meaning", meaning)
+        entry["origin"] = "DIAGNOSTIC_ENGINE"
+    for code in set(sources) | set(packages):
+        entry = codes.setdefault(code, {})
+        entry.setdefault("meaning", None)
+        entry.setdefault("operatorAction", None)
+        if code in sources:
+            entry["sources"] = sorted(sources[code])
+        if code in packages:
+            entry["kinds"] = sorted(packages[code]["kinds"])
+            entry["packages"] = sorted(packages[code]["packages"])
+            if packages[code]["messages"]:
+                entry["messages"] = sorted(packages[code]["messages"])[:5]
+        entry["origin"] = "FLOW"
+    return {
+        "diagnosticSchemaVersion": "1.0",
+        "note": ("Generated by `python -m tools.diag error-codes`. Keys are the exact text a run shows. "
+                 "Fill in 'meaning'/'operatorAction' by hand; regeneration keeps them."),
+        "codes": dict(sorted(codes.items())),
+    }
+
+
+def update_registry(package_paths: list[Path], registry_file: Path = REGISTRY_FILE) -> dict[str, Any]:
+    existing = json.loads(registry_file.read_text()) if registry_file.exists() else {}
+    merged = merge_registry(existing, scan_sources(), scan_packages(package_paths))
+    registry_file.write_text(json.dumps(merged, indent=2) + "\n")
+    return merged
+
+
+def load_registry(registry_file: Path = REGISTRY_FILE) -> dict[str, Any]:
+    return json.loads(registry_file.read_text()).get("codes", {}) if registry_file.exists() else {}
+
+
+def lookup(code: str, registry: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Find a code exactly, then by the leading stop prefix (e.g. 'PORTAL STOP: ...')."""
+    registry = registry if registry is not None else load_registry()
+    if code in registry:
+        return {"code": code, **registry[code]}
+    for key, entry in registry.items():
+        if len(key) > 12 and (code.startswith(key) or key.startswith(code)):
+            return {"code": key, **entry}
+    return None

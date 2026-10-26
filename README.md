@@ -10,7 +10,11 @@
   uploaded evidence ZIPs. Preserve these as build/recovery inputs.
 - `powershell/`: standalone PowerShell builders and Windows launchers.
 - `docs/`: requirements and design records, including the
-  [ERP Diagnostic Engine requirements](./docs/ERP_Diagnostic_Engine_Requirements.md).
+  [ERP Diagnostic Engine requirements](./docs/ERP_Diagnostic_Engine_Requirements.md),
+  [design](./docs/ERP_Diagnostic_Engine_Design.md) and
+  [manual capture checklist](./docs/ERP_Diagnostic_Manual_Capture.md).
+- `tools/diag/`: offline Diagnostic Engine (Release 0), run as
+  `python -m tools.diag <command>`.
 
 ZIP filenames are unchanged. Historical instructions may mention only the
 basename; use the corresponding folder above. ZIPs remain ignored by Git
@@ -3863,6 +3867,35 @@ covers Phases 1–25. Release 0 is repository-only. Release 1 needs
 approval for three HOU ERP diagnostic lists/libraries and answers to the
 design's open questions. Nothing is built or deployed.
 
+**Update (October 26, 2026): design decisions made; Release 0 built (offline,
+no tenant changes).** The owner delegated the design ("I lean on your
+expertise"); the open questions are answered in the design's *Decisions*
+section, and its *Release 0 — as built* section records what was built.
+Superseding two statements above: the design is no longer only a draft,
+and component manifests are generated from the built ZIPs rather than by
+the builders (Decision 6). Release 0 is the `tools/diag/` package:
+- `python -m tools.diag analyze <package>`: finds the first failing
+  checkpoint, last known good, evidence gaps, field lineage, PDF content
+  problems and version drift. Classifies the run as `SAFE_STOP`,
+  `PARTIAL_APPLY`, `DEFECT`, `UNKNOWN` or `PASS` and writes `summary.json`,
+  `ai-analysis.md` and `human-summary.txt`.
+- `manifest`, `flow-diff`, `schema-baseline` / `schema-audit` and
+  `error-codes` work on the release ZIPs, owner exports and the October 20
+  site inventory (schema only; list items are never read).
+- Four recorded incidents are replayed as tests (corrupted PDFs, v1.1.2
+  partial apply, v1.1.7 ownership safe stop, Flow 1 `Source_Link`): 29 tests
+  in `tests/test_diag_tools.py` and `tests/test_diag_incidents.py`.
+- Until Release 1, report failures using
+  [docs/ERP_Diagnostic_Manual_Capture.md](./docs/ERP_Diagnostic_Manual_Capture.md).
+
+First schema-audit finding: Site Pages `Description` is read-only
+(`ReadOnlyField`) in the October 20 inventory, yet Portal Deploy, facelift
+v1.1.7 and Restore r2/v1.1.7 write it directly. This is consistent with the
+October 23 r2 result where only Overview's Description was not retained.
+Whether SharePoint ignores or rejects those writes is unverified in the
+tenant; review it before the v1.1.7 apply. Release 1 (tenant lists and flow
+instrumentation) still needs owner approval.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
@@ -3934,6 +3967,15 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
+- **October 26, 2026 - ERP Diagnostic Engine Release 0 built.** Addendum A,
+  the Phase 1–25 design and its Decisions were recorded; then the offline
+  `tools/diag/` package was built (analyzer, manifests, flow diff, schema
+  baseline/audit, error-code registry, sanitizer, JSON schemas) with the four
+  seed incidents as sanitized `RECONSTRUCTED` fixtures. 29 diagnostic tests
+  pass locally; all 43 local release/export manifests validate. Finding: Site
+  Pages `Description` is read-only in the October 20 inventory but written by
+  Portal Deploy, facelift v1.1.7 and Restore r2/v1.1.7 [tenant behavior
+  unverified]. No tenant changes.
 - **October 23, 2026 - ERP Diagnostic Engine requirements recorded.** The
   owner's AI-first diagnostic/observability requirements were added under
   `docs/` and summarized in "ERP Diagnostic Engine (planned)". Next deliverable:
@@ -4229,3 +4271,5 @@ above.
 13. Produce the ERP Diagnostic Engine engineering design (Phases 1–25 in
     [docs/ERP_Diagnostic_Engine_Requirements.md](./docs/ERP_Diagnostic_Engine_Requirements.md))
     for owner review before building any diagnostic flow.
+    **October 26: design done and Release 0 (offline) built.** Next: Release 1
+    (HOU ERP diagnostic lists and Flow 1 instrumentation) after owner approval.

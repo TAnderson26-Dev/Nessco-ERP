@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/manifest.schema.json",
+  "title": "Package manifest (python -m tools.diag manifest)",
+  "type": "object",
+  "required": [
+    "diagnosticSchemaVersion",
+    "package",
+    "componentId",
+    "flows"
+  ],
+  "properties": {
+    "diagnosticSchemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "engineVersion": {
+      "type": "string"
+    },
+    "generatedUtc": {
+      "type": "string"
+    },
+    "manifestGenerationCommit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commitNote": {
+      "type": "string"
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      }
+    },
+    "componentId": {
+      "type": "string"
+    },
+    "packageVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "builders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependsOn": {
+      "type": "array"
+    },
+    "outputsTo": {
+      "type": "array"
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "flowId",
+          "displayName",
+          "dataAccess",
+          "stops",
+          "nonErpSiteWrites"
+        ],
+        "properties": {
+          "flowId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dataAccess": {
+            "type": "array"
+          },
+          "listsReferenced": {
+            "type": "object"
+          },
+          "fieldsWritten": {
+            "type": "object"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "code",
+                "path"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "INT_LITERAL",
+                    "READABLE_STOP",
+                    "TERMINATE"
+                  ]
+                }
+              }
+            }
+          },
+          "nonErpSiteWrites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

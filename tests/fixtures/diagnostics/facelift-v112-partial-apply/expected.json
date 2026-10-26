@@ -1,0 +1,15 @@
+{
+  "overallStatus": "FAIL",
+  "outcome": "PARTIAL_APPLY",
+  "failureCode": "FACELIFT_PARTIAL_OR_FAILED",
+  "rootCauseClassification": "READBACK_MISMATCH",
+  "lastKnownGoodCheckpoint": "CP-100",
+  "firstKnownBadCheckpoint": "CP-110",
+  "failureBoundary": "FACELIFT",
+  "lineage": {
+    "LibraryHref": "ENCODING_DIFFERENCE"
+  },
+  "searchTargets": [
+    "tools/build_erp_facelift_flow.py"
+  ]
+}

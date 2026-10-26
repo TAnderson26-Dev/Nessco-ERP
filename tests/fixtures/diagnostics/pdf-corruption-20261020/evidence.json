@@ -1,0 +1,79 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "packageId": "FIXTURE-pdf-corruption-20261020",
+  "provenance": "RECONSTRUCTED",
+  "reconstructionSources": [
+    "README.md work log 'October 20, 2026 - Binary snapshot corruption v1.0.6'",
+    "docs/ERP_Diagnostic_Engine_Design.md Phase 19 (expected CP-045.PDF_STAGED)"
+  ],
+  "environment": "production (Nessco tenant)",
+  "repositoryCommit": null,
+  "deployed": [
+    {
+      "componentId": "PDF-STAGE",
+      "version": null
+    }
+  ],
+  "missingEvidence": [
+    "Exact source and staged byte lengths (README records only 'incorrect byte count')",
+    "Exact staged content signature (README records only 'binary-to-text corruption')",
+    "Deployed PDF-STAGE version (pre-v1.0.6; exact build not recorded)",
+    "Upload action raw inputs"
+  ],
+  "downstreamSymptoms": [
+    "Scheduled worker rejected all 51 staged PDF/manifest pairs (correct behavior)"
+  ],
+  "runs": [
+    {
+      "runId": "RECON-PDF-STAGE-1",
+      "componentId": "PDF-STAGE",
+      "flowName": "ERP PDF Stage",
+      "version": null,
+      "mode": "scheduled",
+      "runtimeStatus": "SUCCEEDED",
+      "writesPerformed": true,
+      "expectedCheckpoints": [
+        "CP-040",
+        "CP-045.PDF_STAGED",
+        "CP-050"
+      ],
+      "errors": [],
+      "checkpoints": [
+        {
+          "cp": "CP-040",
+          "seq": 1,
+          "comp": "PDF-STAGE",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "obs": {
+            "ContentType": "application/pdf"
+          }
+        },
+        {
+          "cp": "CP-045.PDF_STAGED",
+          "seq": 2,
+          "comp": "PDF-STAGE",
+          "rt": "SUCCEEDED",
+          "bv": "NOT_EVALUATED",
+          "mut": true,
+          "obs": {
+            "ContentType": "application/pdf",
+            "SignatureValid": false,
+            "ByteCountMatches": false
+          }
+        },
+        {
+          "cp": "CP-050",
+          "seq": 3,
+          "comp": "WORKER",
+          "rt": "SUCCEEDED",
+          "bv": "FAIL",
+          "err": {
+            "code": "WORKER_REJECTED_STAGED_PDF",
+            "message": "Staged PDF failed validation"
+          }
+        }
+      ]
+    }
+  ]
+}

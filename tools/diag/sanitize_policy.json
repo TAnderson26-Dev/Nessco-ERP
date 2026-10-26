@@ -1,0 +1,16 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "note": "Design Phase 20. Applied by the analyzer on import, before anything is written to analysis output or fixtures. Key rules match JSON object keys case-insensitively by regex; value rules match string contents.",
+  "redactKeys": ["^authorization$", "token", "password", "secret", "^cookie$", "^x-ms-.*sig", "connectionId", "^\\$connections$", "apikey", "sasurl"],
+  "redactValuePatterns": [
+    "(?i)bearer\\s+[a-z0-9._\\-]+",
+    "(?i)([?&](sig|se|sp|sv|skoid|sktid|skt|ske|sks|skv)=)[^&\"'\\s]+",
+    "(?i)eyJ[a-z0-9_\\-]{10,}\\.[a-z0-9_\\-]{10,}\\.[a-z0-9_\\-]+"
+  ],
+  "hashKeys": ["^SourceEditor", "^Editor$", "^Author$", "^Modified ?By$", "^Created ?By$", "email", "^RunOwner$", "^Claims$", "^(User|Person|Editor|Author)DisplayName$", "^UserPrincipalName$", "^ContactName$", "^SupplierContact"],
+  "hashValuePatterns": [
+    "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}",
+    "i:0#\\.f\\|membership\\|[^\"'\\s]+"
+  ],
+  "allowNote": "Project numbers, list/field GUIDs, internal names, error codes, action names and site URLs are kept."
+}

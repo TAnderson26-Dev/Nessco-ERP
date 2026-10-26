@@ -31,3 +31,5 @@ __pycache__/
 /ERP Processing Queue.csv
 # Diagnostic packages contain private business data; only sanitized fixtures under tests/fixtures/diagnostics are committed.
 /diagnostics/
+# Package manifests are derived from git-ignored ZIPs (python -m tools.diag manifest) and change on every run.
+/packages/manifests/

@@ -1,0 +1,16 @@
+{
+  "overallStatus": "FAIL",
+  "outcome": "DEFECT",
+  "failureCode": "CONTENT_SIGNATURE_INVALID",
+  "rootCauseClassification": "DATA_TRANSFORMATION_FAILURE",
+  "lastKnownGoodCheckpoint": "CP-040",
+  "firstKnownBadCheckpoint": "CP-045.PDF_STAGED",
+  "failureBoundary": "PDF-STAGE",
+  "contentCodes": [
+    "CONTENT_SIGNATURE_INVALID",
+    "CONTENT_LENGTH_MISMATCH"
+  ],
+  "searchTargets": [
+    "tools/build_po_automation.py"
+  ]
+}

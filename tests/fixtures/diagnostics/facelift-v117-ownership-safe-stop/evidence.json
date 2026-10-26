@@ -1,0 +1,55 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "packageId": "FIXTURE-facelift-v117-ownership-safe-stop",
+  "provenance": "RECONSTRUCTED",
+  "reconstructionSources": [
+    "README.md status table row 'ERP site facelift / restore' (first v1.1.7 Preflight-only run, October 23)",
+    "packages: ERP_Site_Facelift v1.1.7 readable stop Workspace_Ownership_Unverified"
+  ],
+  "environment": "production (Nessco tenant)",
+  "repositoryCommit": null,
+  "deployed": [
+    {
+      "componentId": "FACELIFT",
+      "version": "v1.1.7"
+    }
+  ],
+  "missingEvidence": [
+    "Full Workspace_Ownership_Details output for ERP-Overview"
+  ],
+  "downstreamSymptoms": [],
+  "runs": [
+    {
+      "runId": "RECON-FACELIFT-117-PREFLIGHT",
+      "componentId": "FACELIFT",
+      "flowName": "ERP Site Facelift",
+      "version": "v1.1.7",
+      "mode": "preflight-only",
+      "runtimeStatus": "FAILED",
+      "writesPerformed": false,
+      "expectedCheckpoints": [
+        "CP-080"
+      ],
+      "errors": [
+        {
+          "action": "Preflight_Workspaces",
+          "code": "Workspace_Ownership_Unverified",
+          "message": "PORTAL STOP: No ownership marker and no original ERP canvas/title/layout match. See Workspace_Ownership_Details."
+        }
+      ],
+      "checkpoints": [
+        {
+          "cp": "CP-080",
+          "seq": 1,
+          "comp": "FACELIFT",
+          "rt": "FAILED",
+          "bv": "FAIL",
+          "obs": {
+            "Workspace": "ERP-Overview",
+            "Iteration": "1 of 26"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/evidence-package.schema.json",
+  "title": "evidence.json inside a diagnostic package (with COMPLETE.json alongside)",
+  "type": "object",
+  "required": [
+    "diagnosticSchemaVersion",
+    "runs"
+  ],
+  "properties": {
+    "diagnosticSchemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "packageId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provenance": {
+      "enum": [
+        "CAPTURED",
+        "RECONSTRUCTED",
+        "MANUAL"
+      ]
+    },
+    "reconstructionSources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Required in practice for RECONSTRUCTED fixtures: where each fact came from"
+    },
+    "environment": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repositoryCommit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deployed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "componentId"
+        ],
+        "properties": {
+          "componentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "missingEvidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "downstreamSymptoms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "run-record.schema.json"
+      }
+    }
+  }
+}

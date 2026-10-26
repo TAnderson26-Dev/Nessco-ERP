@@ -31,6 +31,9 @@ Recurring user instructions and boundaries recovered from the available history
 - Preserve historical project decisions in the README/history record. Correct
   or annotate superseded statements rather than deleting valid history.
 - For the Diagnostic Engine, design first; build only after review.
+  (2026-10-26: design written; the owner then delegated design decisions to
+  the assistant and Release 0, offline tooling only, was built. Tenant changes
+  in Release 1+ still need owner approval.)
 
 History format and chronology
 -----------------------------
@@ -55,11 +58,18 @@ to it rather than presenting a summary as verbatim history.
 ACTIVE TASK
 -----------
 
-Started: 2026-10-26 12:51:22 UTC
-Task: Reorder CHAT HISTORY.txt chronologically, with scope, rules, and format
-first; remove only the verified duplicate snapshot.
-Status: Complete. Unique source lines were preserved; the duplicate attachment
-snapshot was removed and its export action retained below.
+Started: 2026-10-26 13:25 UTC
+Task: ERP Diagnostic Engine Release 0 (offline tooling in tools/diag/, no
+tenant changes).
+Status: Built and tested locally (see the 13:47 UTC entry at the end).
+Next owner step (unchanged): import the rebuilt v1.1.7 Facelift/Restore ZIPs
+and run Preflight only = Yes. Review the Site Pages Description read-only
+finding before any v1.1.7 apply. Release 1 needs owner approval.
+
+Previous active task (complete): 2026-10-26 12:51:22 UTC — Reorder CHAT
+HISTORY.txt chronologically, with scope, rules, and format first; remove only
+the verified duplicate snapshot. Unique source lines were preserved; the
+duplicate attachment snapshot was removed and its export action retained below.
 
 HISTORICAL CONVERSATIONS — CHRONOLOGICAL
 ----------------------------------------
@@ -3415,3 +3425,66 @@ OPEN QUESTIONS FOR OWNER:
 - which 600000 intake variant is enabled;
 - whether the Power Automate Management connector is permitted.
 Nothing built or deployed.
+
+13:25 UTC — Diagnostic Engine design decisions (delegated)
+-----------------------------------------------------------
+
+USER: "This diagnostic tool is to give you the most power possible in solving
+problems. I want you to have autonomy in the design ... If you have
+suggestions, I lean on your expertise."
+
+DECISIONS (recorded in docs/ERP_Diagnostic_Engine_Design.md "Decisions"):
+1. Release 1 lists on HOU ERP only: ERP Diagnostic Runs, ERP Diagnostics,
+   ERP Diagnostic Config (Source library deferred to Release 3).
+2. Retention: run records 90 days, packages 30 days, baselines until
+   superseded.
+3. Default level L1 (write a run record only on WARN/FAIL).
+4. Which 600000 intake variant is live is a tenant fact; Release 0 analyzes
+   both, Release 1 instruments the one the owner confirms.
+5. Power Automate Management connector not required (owner-exported ZIPs).
+6. Manifests generated from built ZIPs by tools/diag, not by editing all
+   builders.
+
+2026-10-26 13:47 UTC — Building Diagnostic Engine Release 0
+------------------------------------------------------------
+
+WORK DONE (repository only; no tenant actions):
+- tools/diag/ package, run as `python -m tools.diag <command>`:
+  - analyze: LKG/FKB checkpoints, evidence gaps, field lineage, PDF content
+    checks, outcome (SAFE_STOP / PARTIAL_APPLY / DEFECT / UNKNOWN / PASS),
+    version drift; writes summary.json, ai-analysis.md, human-summary.txt.
+  - manifest, flow-diff, schema-baseline, schema-audit, error-codes.
+  - registry/components.json (20 components), registry/error_codes.json
+    (generated; key codes given meanings by hand),
+    registry/schema_baseline_20261020.json (schema only, no list items).
+  - sanitize_policy.json + sanitizer; schemas/*.schema.json (6 files).
+- Seed incident fixtures (RECONSTRUCTED, with sources cited) under
+  tests/fixtures/diagnostics/: pdf-corruption-20261020 (DEFECT,
+  CONTENT_SIGNATURE_INVALID at CP-045.PDF_STAGED), facelift-v112-partial-apply
+  (PARTIAL_APPLY, READBACK_MISMATCH, %20 encoding difference),
+  facelift-v117-ownership-safe-stop (WARN / SAFE_STOP), flow1-source-link
+  (DELIBERATE_GUARD_CODE_NOT_CAPTURED). Values the sources never recorded
+  (exact byte counts, signatures, action names) are listed as missing
+  evidence rather than invented.
+- docs/ERP_Diagnostic_Manual_Capture.md: interim capture checklist.
+- .github/copilot-instructions.md: diagnosis workflow. README, design doc
+  (as-built section, dated notes) updated. .gitignore: /packages/manifests/.
+
+EVIDENCE: 29 diagnostic tests pass locally (tests.test_diag_tools,
+tests.test_diag_incidents); manifests from all 43 local release/export ZIPs
+validate against the manifest schema. Local only — not tenant acceptance.
+
+FINDINGS:
+- Site Pages `Description` is ReadOnlyField in the October 20 inventory, yet
+  Portal Deploy (Write_Page), facelift v1.1.7 and Restore r2/v1.1.7 write it
+  directly. Consistent with the October 23 r2 run that restored Overview
+  except its Description. Tenant behavior (ignored vs rejected) unverified.
+- Flow 1: `LIve intake flow` is the older v1.0.7A builder (Source_Link is a
+  plain coalesce); the current builder powershell/ERP Live Intake.ps1 (v1.0.8)
+  guards Source_Link with int('SOURCE_FILE_GUID_NOT_RESOLVED'). The October 13
+  failure used int('SOURCE_DOCUMENT_URL_TOO_LONG_WITHOUT_VERIFIED_GUID').
+  Design Phase 23 annotated.
+
+OPEN: which 600000 intake variant is live (tenant fact); Release 1 approval;
+README dates the r2 success October 23 in one place and October 24 in
+another (not changed; needs confirmation).

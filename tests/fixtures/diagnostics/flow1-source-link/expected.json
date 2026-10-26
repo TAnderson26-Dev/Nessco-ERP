@@ -1,0 +1,17 @@
+{
+  "overallStatus": "FAIL",
+  "outcome": "DEFECT",
+  "failureCode": "DELIBERATE_GUARD_CODE_NOT_CAPTURED",
+  "rootCauseClassification": "INPUT_SCHEMA_MISMATCH",
+  "lastKnownGoodCheckpoint": "CP-010",
+  "firstKnownBadCheckpoint": "CP-020",
+  "failureBoundary": "INTAKE-LEGACY-600000",
+  "candidateCodes": [
+    "SOURCE_FILE_GUID_NOT_RESOLVED",
+    "SOURCE_DOCUMENT_URL_TOO_LONG_WITHOUT_VERIFIED_GUID"
+  ],
+  "searchTargets": [
+    "powershell/ERP Live Intake.ps1",
+    "Source_Link"
+  ]
+}

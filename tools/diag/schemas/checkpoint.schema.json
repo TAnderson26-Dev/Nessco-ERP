@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/checkpoint.schema.json",
+  "title": "Checkpoint record (design Phase 4)",
+  "type": "object",
+  "required": [
+    "cp"
+  ],
+  "properties": {
+    "cp": {
+      "type": "string",
+      "pattern": "^CP-[0-9]{3}(\\.[A-Z0-9_]+)?$",
+      "description": "Requirements \u00a73 ID; component-local extensions use CP-045.PDF_STAGED form"
+    },
+    "seq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Ordering key; timestamps are never used for ordering"
+    },
+    "comp": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ts": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^DIAG-[0-9]{8}-[0-9]{6}-[0-9A-Fa-f]{8}$"
+    },
+    "rt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "TIMEDOUT",
+        "CANCELLED",
+        "PASS",
+        "FAIL",
+        "OK",
+        "ERROR",
+        "NOT_EVALUATED",
+        "",
+        null
+      ]
+    },
+    "bv": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "TIMEDOUT",
+        "CANCELLED",
+        "PASS",
+        "FAIL",
+        "OK",
+        "ERROR",
+        "NOT_EVALUATED",
+        "",
+        null
+      ]
+    },
+    "obs": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Observed field values. Truncated values use {truncated, length, sha256, value}."
+    },
+    "trunc": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "mut": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "A write happened at or before this checkpoint"
+    },
+    "err": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -30,11 +30,35 @@ over between sessions; use the repository records below as project memory.
   rather than fixing one late failure at a time.
 - **Facelift:** mockups may show only feasible native SharePoint behavior, and
   the native preview must be generated from the facelift package code only.
-- **Diagnostic Engine:** design first (see
-  [docs/ERP_Diagnostic_Engine_Requirements.md](../docs/ERP_Diagnostic_Engine_Requirements.md));
-  build nothing large until the design is reviewed.
+- **Diagnostic Engine:** the design is
+  [docs/ERP_Diagnostic_Engine_Design.md](../docs/ERP_Diagnostic_Engine_Design.md)
+  (requirements: [docs/ERP_Diagnostic_Engine_Requirements.md](../docs/ERP_Diagnostic_Engine_Requirements.md),
+  governed by Addendum A). Release 0 (offline tooling, `tools/diag/`) is
+  built; Release 1+ changes the tenant and needs owner approval.
 - **Follow the change-control gates** in the README before any new flow or
   significant modification.
+
+## Diagnosing a failure (Diagnostic Engine, design Phase 24)
+
+1. If the owner has a package, it goes in `diagnostics/inbox/` (git-ignored).
+   Until Release 1 exists, ask for the interim manual capture in
+   [docs/ERP_Diagnostic_Manual_Capture.md](../docs/ERP_Diagnostic_Manual_Capture.md)
+   and write it up as a `"provenance": "MANUAL"` `evidence.json`.
+2. Run `python -m tools.diag analyze diagnostics/inbox/<package>`; read
+   `summary.json`, then `ai-analysis.md`. Check `drift` first: on
+   `SOURCE_RUNTIME_MISMATCH`, resolve the deployed version before changing code.
+3. A `SAFE_STOP` is not a defect by itself; a `PARTIAL_APPLY` means writes
+   happened, so never advise a blind rerun.
+4. Open only the `repositorySearchTargets`. Treat `INFERRED` items (e.g.
+   candidate stop codes) as hypotheses; confirm in code or tests.
+5. Make the smallest fix, then add a regression: a sanitized fixture under
+   `tests/fixtures/diagnostics/<incident>/` (with `expected.json`) and a
+   builder test.
+6. Other offline tools: `manifest` (what a package reads/writes),
+   `flow-diff` (deployed export vs built ZIP), `schema-audit` (inventory vs
+   `tools/diag/registry/schema_baseline_20261020.json`, plus package field
+   writes), `error-codes` (refresh the registry after builder changes).
+   Tests: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents`.
 
 ## Keeping the project record
 

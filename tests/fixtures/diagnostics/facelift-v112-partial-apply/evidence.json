@@ -1,0 +1,94 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "packageId": "FIXTURE-facelift-v112-partial-apply",
+  "provenance": "RECONSTRUCTED",
+  "reconstructionSources": [
+    "README.md 'Observed v1.1.2 apply failure (October 20)'",
+    "README.md status table row 'ERP site facelift / restore'"
+  ],
+  "environment": "production (Nessco tenant)",
+  "repositoryCommit": null,
+  "deployed": [
+    {
+      "componentId": "FACELIFT",
+      "version": "v1.1.2"
+    }
+  ],
+  "missingEvidence": [
+    "Name of the failing verification action and its exact error text",
+    "Exact href values compared (only 'spaces encoded as %20' is recorded)"
+  ],
+  "downstreamSymptoms": [
+    "Facelift lock retained; recovered later with v1.1.3-r2 Restore (October 23/24)"
+  ],
+  "runs": [
+    {
+      "runId": "RECON-FACELIFT-112",
+      "componentId": "FACELIFT",
+      "flowName": "ERP Site Facelift",
+      "version": "v1.1.2",
+      "mode": "apply",
+      "runtimeStatus": "FAILED",
+      "writesPerformed": true,
+      "expectedCheckpoints": [
+        "CP-080",
+        "CP-090",
+        "CP-100",
+        "CP-110"
+      ],
+      "errors": [
+        {
+          "action": "Terminate",
+          "code": "FACELIFT_PARTIAL_OR_FAILED",
+          "message": "Canvas verification failed after write/publish"
+        }
+      ],
+      "checkpoints": [
+        {
+          "cp": "CP-080",
+          "seq": 1,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS"
+        },
+        {
+          "cp": "CP-090",
+          "seq": 2,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "mut": true,
+          "obs": {
+            "Pages": "Overview, Document Control"
+          }
+        },
+        {
+          "cp": "CP-100",
+          "seq": 3,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "mut": true,
+          "obs": {
+            "LibraryHref": "/sites/HoustonOperationsERP/Document Control"
+          }
+        },
+        {
+          "cp": "CP-110",
+          "seq": 4,
+          "comp": "FACELIFT",
+          "rt": "FAILED",
+          "bv": "FAIL",
+          "obs": {
+            "LibraryHref": "/sites/HoustonOperationsERP/Document%20Control"
+          },
+          "err": {
+            "code": "FACELIFT_PARTIAL_OR_FAILED",
+            "message": "Canvas verification failed after write/publish",
+            "action": null
+          }
+        }
+      ]
+    }
+  ]
+}

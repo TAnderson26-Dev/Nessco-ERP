@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/run-record.schema.json",
+  "title": "One flow run inside an evidence package",
+  "type": "object",
+  "required": [
+    "runId",
+    "componentId",
+    "checkpoints"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "componentId": {
+      "type": "string"
+    },
+    "flowName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runtimeStatus": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "TIMEDOUT",
+        "CANCELLED",
+        "PASS",
+        "FAIL",
+        "OK",
+        "ERROR",
+        "NOT_EVALUATED",
+        "",
+        null
+      ]
+    },
+    "writesPerformed": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "expectedCheckpoints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "expectedTransforms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "field -> ['CP-a->CP-b' | '*'] mutations that are by design"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "checkpoints": {
+      "type": "array",
+      "items": {
+        "$ref": "checkpoint.schema.json"
+      }
+    }
+  }
+}

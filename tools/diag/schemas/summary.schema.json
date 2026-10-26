@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nessco-erp.local/tools/diag/schemas/summary.schema.json",
+  "title": "summary.json produced by the analyzer",
+  "type": "object",
+  "required": [
+    "diagnosticSchemaVersion",
+    "engineVersion",
+    "overallStatus",
+    "outcome",
+    "failureCode",
+    "lastKnownGoodCheckpoint",
+    "firstKnownBadCheckpoint",
+    "evidence",
+    "missingEvidence",
+    "drift",
+    "repositorySearchTargets",
+    "recommendedNextActions"
+  ],
+  "properties": {
+    "diagnosticSchemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "engineVersion": {
+      "type": "string"
+    },
+    "packageId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provenance": {
+      "enum": [
+        "CAPTURED",
+        "RECONSTRUCTED",
+        "MANUAL",
+        null
+      ]
+    },
+    "overallStatus": {
+      "enum": [
+        "PASS",
+        "WARN",
+        "FAIL",
+        "UNKNOWN"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "PASS",
+        "SAFE_STOP",
+        "PARTIAL_APPLY",
+        "DEFECT",
+        "UNKNOWN"
+      ]
+    },
+    "runtimeStatus": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "businessValidationStatus": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastKnownGoodCheckpoint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "firstKnownBadCheckpoint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failureBoundary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failedAction": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failureCode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rootCauseClassification": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "tag",
+          "fact"
+        ],
+        "properties": {
+          "tag": {
+            "enum": [
+              "OBSERVED",
+              "DERIVED",
+              "INFERRED",
+              "UNKNOWN"
+            ]
+          },
+          "fact": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "missingEvidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drift": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "componentId",
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "enum": [
+              "MATCH",
+              "SOURCE_RUNTIME_MISMATCH",
+              "DEPLOYED_VERSION_UNKNOWN",
+              "REPOSITORY_VERSION_UNKNOWN"
+            ]
+          }
+        }
+      }
+    },
+    "repositorySearchTargets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recommendedNextActions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

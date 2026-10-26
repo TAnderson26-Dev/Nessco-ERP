@@ -1,0 +1,66 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "packageId": "FIXTURE-flow1-source-link",
+  "provenance": "RECONSTRUCTED",
+  "reconstructionSources": [
+    "CHAT HISTORY.txt 2026-10-13 'Fixing Source_Link conversion failures' (lines ~251-345)",
+    "CHAT HISTORY.txt later recurrence note 'every fail was due to a source link url' (lines ~3240-3262)"
+  ],
+  "environment": "production (Nessco tenant)",
+  "repositoryCommit": null,
+  "deployed": [
+    {
+      "componentId": "INTAKE-LEGACY-600000",
+      "version": null
+    }
+  ],
+  "missingEvidence": [
+    "Exact deployed intake build (v1.0.7A builder era; not recorded per run)",
+    "Source_Raw_Link value (screenshot only: long path-style URL with no GUID)"
+  ],
+  "downstreamSymptoms": [
+    "Most intake runs failed; no ERP record written for affected files"
+  ],
+  "runs": [
+    {
+      "runId": "RECON-FLOW1-SOURCE-LINK",
+      "componentId": "INTAKE-LEGACY-600000",
+      "flowName": "ERP Intake - SI Projects",
+      "version": null,
+      "mode": "trigger",
+      "runtimeStatus": "FAILED",
+      "writesPerformed": false,
+      "expectedCheckpoints": [
+        "CP-010",
+        "CP-020"
+      ],
+      "errors": [
+        {
+          "action": "Source_Link",
+          "code": null,
+          "message": "Unable to process template language expressions in action 'Source_Link' inputs at line '0' and column '0': 'The template language function 'int' was invoked with a parameter that is not valid. The value cannot be converted to the target type.'."
+        }
+      ],
+      "checkpoints": [
+        {
+          "cp": "CP-010",
+          "seq": 1,
+          "comp": "INTAKE-LEGACY-600000",
+          "rt": "SUCCEEDED",
+          "bv": "PASS"
+        },
+        {
+          "cp": "CP-020",
+          "seq": 2,
+          "comp": "INTAKE-LEGACY-600000",
+          "rt": "FAILED",
+          "bv": "FAIL",
+          "obs": {
+            "SourceUniqueId": "",
+            "SourceLinkGuidCandidate": ""
+          }
+        }
+      ]
+    }
+  ]
+}
