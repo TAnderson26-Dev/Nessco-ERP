@@ -58,7 +58,14 @@ over between sessions; use the repository records below as project memory.
    `flow-diff` (deployed export vs built ZIP), `schema-audit` (inventory vs
    `tools/diag/registry/schema_baseline_20261020.json`, plus package field
    writes), `error-codes` (refresh the registry after builder changes).
-   Tests: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents`.
+   Tests: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents tests.test_diag_pipeline`.
+7. Look at the whole chain, not just the failed run: `python -m tools.diag
+   pipeline` (or [docs/ERP_Pipeline_Map.md](../docs/ERP_Pipeline_Map.md) when
+   the release ZIPs are absent) shows who writes what each flow reads.
+   `analyze` includes `pipelineContext` and `recordFindings`; when they point
+   upstream, fix the producer, not the symptom. Ask the owner for the item's
+   rows in every list along the chain (`records/<n> <List>.csv`) and the
+   deployed export; anything supplied is taken in.
 
 ## Keeping the project record
 

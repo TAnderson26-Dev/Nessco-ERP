@@ -81,6 +81,52 @@
       "items": {
         "$ref": "run-record.schema.json"
       }
+    },
+    "records": {
+      "type": "array",
+      "description": "List rows along the chain, in chain order (upstream first). More files may be supplied under records/ as <n> <List>.csv or .json.",
+      "items": {
+        "type": "object",
+        "required": [
+          "list",
+          "fields"
+        ],
+        "properties": {
+          "list": {
+            "type": "string"
+          },
+          "itemId": {},
+          "componentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "chain": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "List titles in chain order; overrides file prefixes and pipeline depth."
+    },
+    "correlationKeys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Values identifying the item (file name, item id, key); rows from files not containing one are ignored."
     }
   }
 }

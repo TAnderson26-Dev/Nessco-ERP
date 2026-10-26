@@ -14,7 +14,8 @@
   [design](./docs/ERP_Diagnostic_Engine_Design.md) and
   [manual capture checklist](./docs/ERP_Diagnostic_Manual_Capture.md).
 - `tools/diag/`: offline Diagnostic Engine (Release 0), run as
-  `python -m tools.diag <command>`.
+  `python -m tools.diag <command>`; `python -m tools.diag pipeline` maps the
+  whole flow chain ([docs/ERP_Pipeline_Map.md](./docs/ERP_Pipeline_Map.md)).
 
 ZIP filenames are unchanged. Historical instructions may mention only the
 basename; use the corresponding folder above. ZIPs remain ignored by Git
@@ -3896,6 +3897,20 @@ Whether SharePoint ignores or rejects those writes is unverified in the
 tenant; review it before the v1.1.7 apply. Release 1 (tenant lists and flow
 instrumentation) still needs owner approval.
 
+**Update (October 26, 2026) - whole chain, not one run.** The engine now maps
+the entire system and takes in everything it is given:
+`python -m tools.diag pipeline` maps every flow's list reads and writes,
+field value expressions, triggers, named routes and the hand-offs between
+intakes, processors and routers (snapshot:
+[docs/ERP_Pipeline_Map.md](./docs/ERP_Pipeline_Map.md)). `analyze` reads list
+rows (`records/<n> <List>.csv`), deployed export ZIPs and site inventories
+from the evidence package and names the upstream writer when a value is lost
+between lists. New static findings: intake v1.2.0, PROC-HANDOFFS and RECON
+write ERP Intake Log `SourceEditor*` fields that only the prepared paired
+Setup v1.1.0 provisions (Setup must run first); nine ERP lists postdate the
+October 20 baseline (a fresh Site Inventory is recommended); no package
+writes outside the ERP site. 40 diagnostic tests.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
@@ -3967,6 +3982,16 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
+- **October 26, 2026 - Diagnostic Engine sees the whole chain.** Owner
+  requirement: the engine must not be limited to the failed run. Added
+  `tools/diag/pipeline.py` (system map: lists, fields and value expressions,
+  routes, hand-offs, static findings), `tools/diag/ingest.py` (list rows,
+  deployed exports, inventories, any other file) and analyzer
+  `pipelineContext` / `recordFindings`; `docs/ERP_Pipeline_Map.md` snapshot;
+  manual capture now asks for the item's rows in every list along the chain.
+  Findings: `SourceEditor*` fields need paired Setup v1.1.0 before intake
+  v1.2.0; nine lists missing from the October 20 baseline; Site Pages
+  `Description` read-only. 40 diagnostic tests pass. No tenant changes.
 - **October 26, 2026 - ERP Diagnostic Engine Release 0 built.** Addendum A,
   the Phase 1–25 design and its Decisions were recorded; then the offline
   `tools/diag/` package was built (analyzer, manifests, flow diff, schema

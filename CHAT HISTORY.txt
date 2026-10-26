@@ -58,10 +58,15 @@ to it rather than presenting a summary as verbatim history.
 ACTIVE TASK
 -----------
 
-Started: 2026-10-26 13:25 UTC
-Task: ERP Diagnostic Engine Release 0 (offline tooling in tools/diag/, no
-tenant changes).
-Status: Built and tested locally (see the 13:47 UTC entry at the end).
+Started: 2026-10-26 13:57 UTC
+Task: Diagnostic Engine whole-chain intake — owner: "NOT LIMITED, I do not
+want it to be limited to what information it takes in"; it must see intakes
+=> processors => routers => list logic.
+Status: Built and tested locally (see the 14:20 UTC entry at the end).
+
+Previous active task (complete): 2026-10-26 13:25 UTC — ERP Diagnostic Engine
+Release 0 (offline tooling in tools/diag/, no tenant changes). Built and
+tested locally (see the 13:47 UTC entry).
 Next owner step (unchanged): import the rebuilt v1.1.7 Facelift/Restore ZIPs
 and run Preflight only = Yes. Review the Site Pages Description read-only
 finding before any v1.1.7 apply. Release 1 needs owner approval.
@@ -3488,3 +3493,58 @@ FINDINGS:
 OPEN: which 600000 intake variant is live (tenant fact); Release 1 approval;
 README dates the r2 success October 23 in one place and October 24 in
 another (not changed; needs confirmation).
+
+2026-10-26 14:20 UTC — Diagnostic Engine: whole chain, not limited intake
+-------------------------------------------------------------------------
+OWNER: "I just want to make sure the diagnostic tool is [not] limited to what
+information it can receive, it doesnt help me if you only have a small view
+into the site and intakes => processors => routers => list logics." Then:
+"NOT LIMITED, I do not want it to be limited to what information it takes in."
+
+GAP FOUND: Release 0 saw one failed run. Its manifests left 908 HttpRequest
+and 29 file operations without a resolved list (concat URIs with doubled
+quotes, Compose-built bodies, getbytitle, Source_Contract), so hand-offs
+between flows were invisible.
+
+WORK DONE (repository only; no tenant actions):
+- tools/diag/pipeline.py + `python -m tools.diag pipeline`: system map of the
+  latest package per component (27 packages, 44 flows, 1,465 data
+  operations): list targets, fields written with value expressions, fields
+  read/filtered, triggers, named routes (Route_Content_Processor,
+  Route_Sampled_Content, Route_Content_Writes, Route_Invoice_Writes) and the
+  fields they test, value derivation, hand-offs (e.g. INTAKE -> PROC-DISPATCH
+  via ERP Processing Queue; PROC-DISPATCH -> PDF-RESULTS via ERP PDF Queue).
+  Snapshot committed as docs/ERP_Pipeline_Map.md.
+- tools/diag/ingest.py: an evidence package may now carry list rows
+  (records/<n> <List>.csv|.json or evidence "records"), deployed export ZIPs
+  (auto flow-diff vs built), site inventories (auto schema-audit) and any
+  other file (inventoried with size + sha256). Chain order: evidence "chain",
+  numbered file names, then pipeline hand-off depth.
+- analyze: pipelineContext (upstream/downstream, lists, field producers,
+  routes, nearby static findings), recordFindings (RECORD_VALUE_LOST /
+  CHANGED naming the writing flow/action/expression, RECORD_STATUS,
+  RECORD_FIELD_NOT_IN_SCHEMA), deployedExports, siteInventories, attachments;
+  `--pipeline auto|none|<json>`. A value lost between lists with no run
+  evidence => DEFECT / RECORD_VALUE_LOST / METADATA_LOSS.
+- Docs: manual capture "Send everything along the chain"; design doc
+  "Release 0.1" as-built; README update + work log; copilot-instructions
+  step 7; schemas extended (records, chain, correlationKeys; summary keys).
+
+EVIDENCE: 40 diagnostic tests pass (tests.test_diag_tools,
+tests.test_diag_incidents, tests.test_diag_pipeline). Local only — not
+tenant acceptance.
+
+FINDINGS [VERIFIED-REPO, tenant unverified]:
+- FIELD_NOT_IN_SCHEMA: intake v1.2.0, PROC-HANDOFFS and RECON write six ERP
+  Intake Log SourceEditor* fields absent from the October 20 baseline; only
+  the prepared paired Setup v1.1.0 provisions them => Setup must run first.
+- LIST_NOT_IN_BASELINE (9): ERP Processing Queue, ERP Invoices, ERP Document
+  Register, ERP Portal Audit/Control/Maintenance/Metrics/Modules, GUID
+  5c747d95… (INVOICE_ID in build_paired_intake.py; maybe ERP Invoices,
+  unproven). A fresh Site Inventory would close this.
+- READONLY_FIELD_WRITE: Site Pages Description (reproduces the earlier finding).
+- No package writes outside the ERP site.
+
+OPEN: run a fresh ERP Site Inventory and add it as a new baseline; confirm
+5c747d95 list title; earlier open items unchanged.
+

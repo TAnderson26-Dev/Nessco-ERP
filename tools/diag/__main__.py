@@ -84,9 +84,28 @@ def cmd_analyze(args) -> int:
     from .analyze import render_human, run_analysis
     source = Path(args.package)
     out = Path(args.out) if args.out else ROOT / "diagnostics" / "analysis" / source.stem
-    result = run_analysis(source, out)
+    pipeline = {"auto": "auto", "none": None}.get(args.pipeline, args.pipeline)
+    result = run_analysis(source, out, pipeline=pipeline)
     print(render_human(result))
     print(f"Analysis written to {out}")
+    return 0
+
+
+def cmd_pipeline(args) -> int:
+    from .pipeline import write_pipeline
+    packages = _zips(args.packages) if args.packages else None
+    out, p = write_pipeline(args.out, packages, args.baseline)
+    flows = [f for f in p["flows"] if "error" not in f]
+    ops = [a for f in flows for a in f["access"]]
+    resolved = sum(1 for a in ops if any(not (l["title"] or "").startswith("<") for l in a["lists"]))
+    print(f"{len(p['packages'])} packages, {len(flows)} flows, {len(p['lists'])} list targets, "
+          f"{len(p['handoffs'])} hand-offs; {resolved}/{len(ops)} data operations resolved to a list")
+    by_code: dict[str, int] = {}
+    for x in p["findings"]:
+        by_code[f"{x['severity']} {x['code']}"] = by_code.get(f"{x['severity']} {x['code']}", 0) + 1
+    for code, n in sorted(by_code.items()):
+        print(f"  {code}: {n}")
+    print(f"Pipeline map written to {out} (pipeline.json, pipeline.md)")
     return 0
 
 
@@ -127,7 +146,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("analyze", help="Analyze an evidence package (folder or ZIP)")
     p.add_argument("package")
     p.add_argument("--out", help="Output folder (default: diagnostics/analysis/<package>)")
+    p.add_argument("--pipeline", default="auto",
+                   help="auto (build from packages/releases), none, or a pipeline.json path")
     p.set_defaults(func=cmd_analyze)
+
+    p = sub.add_parser("pipeline", help="Map every flow's list reads/writes, hand-offs, routes and findings")
+    p.add_argument("packages", nargs="*", help="ZIPs or folders (default: latest of each component)")
+    p.add_argument("--out", default=str(ROOT / "diagnostics" / "pipeline"))
+    p.add_argument("--baseline", default=str(DEFAULT_BASELINE))
+    p.set_defaults(func=cmd_pipeline)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -164,6 +164,53 @@
       "items": {
         "type": "string"
       }
+    },
+    "pipelineContext": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "DERIVED upstream/downstream hand-offs, lists, field producers, routes and static findings around the failure (tools/diag/pipeline.py)."
+    },
+    "recordFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "tag",
+          "fact"
+        ]
+      }
+    },
+    "deployedExports": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "siteInventories": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "bytes",
+          "sha256"
+        ]
+      }
+    },
+    "intakeErrors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   }
 }

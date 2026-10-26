@@ -4,7 +4,12 @@ Input folder (or ZIP) layout::
 
     evidence.json   run records + checkpoints + captured errors (schemas/evidence-package.schema.json)
     COMPLETE.json   written last by the collector; absence => INCOMPLETE_PACKAGE
-    rows/, attachments/  optional, passed through untouched
+    anything else   taken in by tools/diag/ingest.py: list rows (records/*.csv|*.json or evidence
+                    "records"), deployed flow export ZIPs, site inventories, and an inventory of
+                    every other file (nothing supplied is ignored)
+
+With the pipeline map (tools/diag/pipeline.py) the result also names the upstream writers,
+downstream consumers, routes and field producers around the failure.
 
 The analyzer only reports what the evidence supports. Every finding is tagged
 OBSERVED (read from evidence), DERIVED (computed from observed facts),
@@ -322,7 +327,10 @@ _SEVERITY = {"PARTIAL_APPLY": 4, "DEFECT": 3, "UNKNOWN": 2, "SAFE_STOP": 1, "PAS
 
 
 def analyze(evidence: dict[str, Any], complete: dict[str, Any] | None,
-            repo_versions: dict[str, str] | None = None) -> dict[str, Any]:
+            repo_versions: dict[str, str] | None = None, pipeline: dict[str, Any] | None = None,
+            intake: dict[str, Any] | None = None) -> dict[str, Any]:
+    """pipeline: output of pipeline.build_pipeline (None = no system map).
+    intake: output of run_analysis' ingest step (records, export/inventory results, attachments)."""
     version = str(evidence.get("diagnosticSchemaVersion", ""))
     if version.split(".")[0] != DIAGNOSTIC_SCHEMA_VERSION.split(".")[0]:
         # Never guess at an unknown format (design Phase 15).
@@ -393,6 +401,15 @@ def analyze(evidence: dict[str, Any], complete: dict[str, Any] | None,
         if primary_run["builders"]:
             next_actions.append("Open: " + ", ".join(primary_run["builders"]))
 
+    whole = _whole_system(evidence, runs, pipeline, intake or {})
+    record_loss = [f for f in whole["recordFindings"] if f["code"] == "RECORD_VALUE_LOST"]
+    record_failure = None
+    if record_loss and (not primary_run or outcome == "UNKNOWN"):
+        # No run evidence pins the failure, but the rows show where a value disappeared.
+        record_failure = record_loss[0]
+        outcome, overall = "DEFECT", "FAIL"
+    next_actions += whole["nextActions"]
+
     summary = {
         "diagnosticSchemaVersion": DIAGNOSTIC_SCHEMA_VERSION, "engineVersion": ENGINE_VERSION,
         "packageId": evidence.get("packageId"), "provenance": evidence.get("provenance", "CAPTURED"),
@@ -413,9 +430,110 @@ def analyze(evidence: dict[str, Any], complete: dict[str, Any] | None,
             ([primary_run["failedAction"]] if primary_run and primary_run["failedAction"] else []) +
             [c["code"] for c in (primary_run or {}).get("candidateStopCodes", [])] +
             (primary_run or {}).get("searchTokens", []))),
-        "recommendedNextActions": next_actions,
+        "recommendedNextActions": list(dict.fromkeys(next_actions)),
     }
-    return {"summary": summary, "runs": runs, "evidence": evidence, "complete": complete}
+    if record_failure:
+        writers = record_failure["writers"]
+        summary.update({
+            "failureBoundary": ", ".join(sorted({w["family"] for w in writers})) or
+                               f"between {record_failure['from']} and {record_failure['to']}",
+            "failedAction": writers[0]["action"] if len(writers) == 1 else summary["failedAction"],
+            "failureCode": "RECORD_VALUE_LOST", "rootCauseClassification": "METADATA_LOSS"})
+    summary["evidence"] = summary["evidence"] + whole["evidence"]
+    summary["missingEvidence"] = summary["missingEvidence"] + whole["missingEvidence"]
+    summary["repositorySearchTargets"] = list(dict.fromkeys(summary["repositorySearchTargets"] +
+                                                            whole["searchTargets"]))
+    for key in ("pipelineContext", "recordFindings", "deployedExports", "siteInventories", "attachments",
+                "intakeErrors"):
+        summary[key] = whole[key]
+    return {"summary": summary, "runs": runs, "evidence": evidence, "complete": complete,
+            "records": whole["records"], "exportDetail": whole["exportDetail"],
+            "inventoryDetail": whole["inventoryDetail"]}
+
+
+def _whole_system(evidence: dict[str, Any], runs: list[dict[str, Any]], pipeline: dict[str, Any] | None,
+                  intake: dict[str, Any]) -> dict[str, Any]:
+    """Records, deployed exports, inventories, attachments and the pipeline neighbourhood."""
+    from .ingest import analyze_records
+    from .pipeline import context_for, load_lists
+    facts, missing, targets, actions = [], [], [], []
+    records = intake.get("records")
+    if records is None:
+        records = [dict(r, source="evidence.json") for r in evidence.get("records", []) or []]
+    else:
+        records = sanitize(records)
+    records = [dict(r, order=i) if r.get("source") == "evidence.json" and r.get("order") is None else r
+               for i, r in enumerate(records)]  # evidence.json rows are listed in chain order
+    baseline = (pipeline or {}).get("baselinePath")
+    lists_meta = load_lists(baseline) if baseline and Path(baseline).exists() else load_lists()
+    rec = analyze_records(records, lists_meta, pipeline, evidence.get("correlationKeys"), evidence.get("chain")) \
+        if records else {"records": [], "findings": [], "orderBasis": None}
+    if rec["orderBasis"] == "as supplied" and len({r["list"] for r in rec["records"]}) > 1:
+        missing.append("List rows have no chain order (add \"chain\" to evidence.json or prefix the CSV names "
+                       "1 , 2 , ...): upstream/downstream direction of record differences is uncertain")
+    for f in rec["findings"]:
+        facts.append({"tag": f["tag"], "fact": f["fact"]})
+        for w in f.get("writers", []):
+            targets += [w["action"].rsplit("/", 1)[-1], w["componentId"]]
+    lost = [f for f in rec["findings"] if f["code"] == "RECORD_VALUE_LOST"]
+    for f in lost[:5]:
+        where = "; ".join(f"{w['family']} {w['action']} sets it to {str(w['value'])[:160]}" for w in f["writers"])
+        actions.append(f"{f['field']} lost between {f['from']} and {f['to']}: "
+                       + (f"check {where}" if where else "no packaged flow writes it there - find who does"
+                          if pipeline else "load the pipeline map to name the writer"))
+
+    exports = intake.get("exportResults", [])
+    for x in exports:
+        facts.append({"tag": x["tag"], "fact": x["fact"]})
+        if x["code"] == "DEPLOYED_DEFINITION_DRIFT":
+            actions.append(f"Deployed {x['componentId']} differs from {x['built']}: read deployedExports detail "
+                           f"before debugging the built package")
+    inventories = intake.get("inventoryResults", [])
+    for x in inventories:
+        facts.append({"tag": x["tag"], "fact": x["fact"]})
+
+    context = None
+    if pipeline:
+        mapped = {f["componentId"] for f in pipeline["flows"] if "error" not in f}
+        comps = [c for c in dict.fromkeys([r["componentId"] for r in runs]
+                                          + [d.get("componentId") for d in evidence.get("deployed", [])]
+                                          + [r.get("componentId") for r in rec["records"]]) if c]
+        for c in comps:
+            if c not in mapped:
+                missing.append(f"{c} has no built package in the pipeline map (not in packages/releases or not "
+                               f"the latest version); its own reads/writes are not mapped")
+        if not any(c in mapped for c in comps):
+            comps += [w["componentId"] for f in rec["findings"] for w in f.get("writers", [])]
+        fields = [l["field"] for r in runs for l in r.get("lineage", []) if l["mutation"]] \
+            + [f["field"] for f in rec["findings"] if f.get("field")]
+        context = context_for(pipeline, list(dict.fromkeys(comps)), list(dict.fromkeys(fields)))
+        bad = any(r["outcome"] != "PASS" for r in runs) or lost
+        grouped: dict[tuple[str, str], dict[str, set[str]]] = {}
+        for e in context["upstream"] if bad else []:
+            g = grouped.setdefault((re.sub(r"-\d+$", "", e["from"]), e["via"].split(":", 1)[-1]),
+                                   {"from": set(), "to": set(), "fields": set()})
+            g["from"].add(e["from"]); g["to"].add(e["to"]); g["fields"].update(e["fields"])
+        for (fam, via), g in list(grouped.items())[:6]:
+            actions.append(f"Check upstream: {', '.join(sorted(g['from']))} write {via}"
+                           + (f" ({', '.join(sorted(g['fields'])[:6])})" if g["fields"] else "")
+                           + f", read by {', '.join(sorted(g['to']))}")
+        for x in context["findings"]:
+            facts.append({"tag": "DERIVED", "fact": f"pipeline {x['code']}: {x['fact']}"})
+        chain = sorted({k for k, v in context["listsTouched"].items() if not k.split(":", 1)[-1].startswith("<")})
+        if bad and not records and chain:
+            missing.append("No list rows supplied: export the rows for this item from " + ", ".join(
+                k.split(":", 1)[-1] for k in chain[:12]) + " (records/<List>.csv) so values can be followed "
+                "along the chain")
+        targets += [r["path"].rsplit("/", 1)[-1] for r in context["routes"][:8]]
+    elif any(r["outcome"] != "PASS" for r in runs):
+        missing.append("Pipeline map not available (no local release ZIPs): upstream/downstream not evaluated")
+    return {"records": rec["records"], "recordFindings": rec["findings"], "pipelineContext": context,
+            "deployedExports": [{k: v for k, v in x.items() if k != "detail"} for x in exports],
+            "siteInventories": [{k: v for k, v in x.items() if k != "findings"} | {
+                "findingCount": len(x.get("findings", []))} for x in inventories],
+            "attachments": intake.get("attachments", []), "intakeErrors": intake.get("errors", []),
+            "evidence": facts, "missingEvidence": missing, "searchTargets": targets, "nextActions": actions,
+            "exportDetail": exports, "inventoryDetail": inventories}
 
 
 # ---------------------------------------------------------------- rendering
@@ -448,6 +566,13 @@ def render_human(result: dict[str, Any]) -> str:
         ("EVIDENCE GAPS", "; ".join(s["missingEvidence"]) or "None"),
         ("AI REPAIR TARGET", ", ".join(s["repositorySearchTargets"][:4]) or "UNKNOWN"),
         ("NEXT", " | ".join(s["recommendedNextActions"]) or "-"),
+        ("UPSTREAM", "; ".join(sorted({f"{e['from']} via {e['via'].split(':', 1)[-1]}"
+                                        for e in (s.get("pipelineContext") or {}).get("upstream", [])})[:6])
+                     or ("not mapped" if not s.get("pipelineContext") else "none")),
+        ("LIST RECORDS", f"{len(result.get('records', []))} rows, "
+                         f"{len(s.get('recordFindings', []))} findings"
+                         + (": " + "; ".join(f["fact"] for f in s["recordFindings"][:3])
+                            if s.get("recordFindings") else "")),
         ("DIAGNOSTIC PACKAGE", s["packageId"] or "-"),
     ]
     return "\n".join(f"{k}:\n  {v}\n" for k, v in sections)
@@ -496,6 +621,14 @@ def render_ai_analysis(result: dict[str, Any]) -> str:
         "## Observed Facts", facts("OBSERVED"), "",
         "## Derived Conclusions", facts("DERIVED"), "",
         "## Inferences", facts("INFERRED"), "",
+        "## Upstream / Downstream (pipeline map, DERIVED)", _render_context(s.get("pipelineContext")), "",
+        "## List Records", _render_records(result), "",
+        "## Supplied Files", "\n".join(
+            f"- {a['file']} ({a['bytes']} bytes, {a.get('kind')})" + (f", {a['rows']} rows" if "rows" in a else "")
+            for a in s.get("attachments", [])) or "- only evidence.json", "",
+        "## Deployed Exports and Inventories", "\n".join(
+            f"- {x['fact']}" for x in s.get("deployedExports", []) + s.get("siteInventories", []))
+        or "- none supplied", "",
         "## Repository Search Targets", "\n".join(f"- `{t}`" for t in s["repositorySearchTargets"]) or "- UNKNOWN", "",
         "## Recommended Investigation", "\n".join(f"{i}. {a}" for i, a in
                                                   enumerate(s["recommendedNextActions"], 1)) or "- none", "",
@@ -504,6 +637,48 @@ def render_ai_analysis(result: dict[str, Any]) -> str:
          "`tests/test_diag_incidents.py`" + (f"; add a builder test in {', '.join(run.get('tests', []))}"
                                              if run.get("tests") else "")), "",
     ]
+    return "\n".join(out)
+
+
+def _render_context(ctx: dict[str, Any] | None) -> str:
+    if not ctx:
+        return "- not available (run with local release ZIPs, or `python -m tools.diag pipeline`)"
+    out = [f"Components: {', '.join(ctx['components']) or '-'}", "", "Upstream (writes something these read):"]
+    out += [f"- {e['from']} -> {e['to']} via {e['via']} ({e['kind']})"
+            + (f", fields {', '.join(e['fields'][:8])}" if e["fields"] else "") for e in ctx["upstream"][:20]] \
+        or ["- none"]
+    out += ["", "Downstream (reads what these write):"]
+    out += [f"- {e['from']} -> {e['to']} via {e['via']} ({e['kind']})" for e in ctx["downstream"][:20]] or ["- none"]
+    out += ["", "Lists touched:"]
+    out += [f"- {k}: {'/'.join(v['roles'])}; other writers {', '.join(v['otherWriters']) or '-'}"
+            for k, v in ctx["listsTouched"].items()] or ["- none"]
+    if ctx["fields"]:
+        out += ["", "Field producers/consumers:"]
+        for fld, hits in ctx["fields"].items():
+            out += [f"- {fld} in {h['list']}: written by {', '.join(h['writtenBy']) or '-'}; "
+                    f"read by {', '.join(h['readBy']) or '-'}" for h in hits]
+    if ctx["routes"]:
+        out += ["", "Named routes:"]
+        out += [f"- {r['componentId']} `{r['path']}` tests {', '.join(r['fieldsTested']) or '-'}"
+                for r in ctx["routes"][:12]]
+    if ctx["findings"]:
+        out += ["", "Static findings near this failure:"]
+        out += [f"- {x['severity']} {x['code']}: {x['fact']}" for x in ctx["findings"][:20]]
+    return "\n".join(out)
+
+
+def _render_records(result: dict[str, Any]) -> str:
+    recs = result.get("records", [])
+    if not recs:
+        return "- none supplied (export the item's rows from each list along the chain)"
+    out = [f"- {r['list']} item {r.get('itemId') or '?'} ({r.get('source')}): {len(r['fields'])} fields"
+           for r in recs[:30]]
+    for f in result["summary"].get("recordFindings", []):
+        out.append(f"- **{f['code']}** ({f['tag']}): {f['fact']}")
+        for w in f.get("writers", []):
+            out.append(f"  - {w['componentId']} `{w['action']}` = `{str(w['value'])[:200]}`")
+            for ref, src in w.get("valueSources", {}).items():
+                out.append(f"    - {ref} <- {json.dumps(src)[:240]}")
     return "\n".join(out)
 
 
@@ -528,6 +703,16 @@ def write_outputs(result: dict[str, Any], out_dir: str | Path) -> Path:
         "regression-test.json": {"expect": {k: s[k] for k in ("overallStatus", "outcome", "failureCode",
                                                                "firstKnownBadCheckpoint", "failedAction")}},
     }
+    if s.get("pipelineContext"):
+        files["pipeline-context.json"] = s["pipelineContext"]
+    if result.get("records"):
+        files["records.json"] = {"records": result["records"], "findings": s.get("recordFindings", [])}
+    if result.get("exportDetail") or result.get("inventoryDetail"):
+        files["supplied-artifacts.json"] = {"exports": result.get("exportDetail", []),
+                                            "inventories": result.get("inventoryDetail", [])}
+    for stale in ("pipeline-context.json", "records.json", "supplied-artifacts.json"):
+        if stale not in files and (out / stale).exists():
+            (out / stale).unlink()
     for name, data in files.items():
         (out / name).write_text(json.dumps(data, indent=2, default=str) + "\n")
     (out / "ai-analysis.md").write_text(render_ai_analysis(result) + "\n")
@@ -536,9 +721,23 @@ def write_outputs(result: dict[str, Any], out_dir: str | Path) -> Path:
 
 
 def run_analysis(source: str | Path, out_dir: str | Path | None = None,
-                 repo_versions: dict[str, str] | None = None) -> dict[str, Any]:
+                 repo_versions: dict[str, str] | None = None,
+                 pipeline: str | Path | dict[str, Any] | None = "auto") -> dict[str, Any]:
+    """pipeline: "auto" (build from local release ZIPs when present), None, a pipeline.json path,
+    or an already-built pipeline dict."""
+    import tempfile
+    from .ingest import audit_inventories, collect, compare_exports
+    from .pipeline import DEFAULT_BASELINE, build_pipeline, latest_packages
     evidence, complete = load_evidence(source)
-    result = analyze(evidence, complete, repo_versions)
+    intake = collect(source, evidence)
+    with tempfile.TemporaryDirectory() as tmp:
+        intake["exportResults"] = compare_exports(intake["exports"], Path(tmp) / "exports")
+        intake["inventoryResults"] = audit_inventories(intake["inventories"], Path(tmp) / "inv", DEFAULT_BASELINE)
+    if pipeline == "auto":
+        pipeline = build_pipeline() if latest_packages() else None
+    elif isinstance(pipeline, (str, Path)):
+        pipeline = json.loads(Path(pipeline).read_text(encoding="utf-8-sig"))
+    result = analyze(evidence, complete, repo_versions, pipeline, intake)
     if out_dir:
         write_outputs(result, out_dir)
     return result

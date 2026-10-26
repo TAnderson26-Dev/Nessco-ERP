@@ -34,6 +34,27 @@ From the failed run in Power Automate (**My flows → flow → run**):
 Remove anything you would not want stored: the assistant sanitizes on
 import, but only what is pasted can be checked.
 
+### Send everything along the chain (nothing is rejected)
+
+The engine is not limited to the failed run. Whatever is in the package
+folder or ZIP is taken in, inventoried (size and hash) and, where it can be
+read, analyzed. More is better:
+
+| Supply | How | What the engine does with it |
+|---|---|---|
+| **The item's rows in every list it passed through** (intake log, processing queue, project/requisition/invoice lists, PDF queue, …) | List view → Export → CSV, saved as `records/1 <List title>.csv`, `records/2 <List title>.csv`, … (the number is the chain order, upstream first), or the REST JSON as `records/<n> <List>.json` | Maps display names to internal names via the schema baseline; flags unknown columns and FAIL/ERROR/STOP/BLOCKED status values; follows each value along the chain and reports `RECORD_VALUE_LOST` / `RECORD_VALUE_CHANGED` between two lists, naming the flow, action and expression that writes the downstream value |
+| Upstream and downstream runs (the intake that queued the item, the processor/router that picked it up) | Same checklist as above, one run each | Every run is analyzed; the worst outcome leads |
+| The deployed flow export ZIP | Power Automate → Export → Package (.zip), keep the release file name | Compared with the built package of the same component and version (`DEPLOYED_MATCHES_BUILT` / `DEPLOYED_DEFINITION_DRIFT`) |
+| A fresh `ERP Site Inventory` ZIP | Run the inventory flow, download the folder | Compared with the schema baseline (new lists, changed or missing fields) |
+| Screenshots, notes, logs | Anything | Listed under "Supplied Files"; screenshots are not machine-readable, so type the values they show into the notes |
+
+If only one value is known to identify the item (file name, item ID, key),
+put it in `evidence.json` as `"correlationKeys": ["PO-518123.pdf"]`; rows in
+the CSVs that do not contain it are ignored, so whole-list exports are fine.
+`"chain": ["ERP Intake Log", "ERP Processing Queue"]` sets the order
+explicitly; without it the file prefixes, then the pipeline hand-off map, are
+used.
+
 ## 2. What the assistant does with it
 
 1. Writes `diagnostics/inbox/<yyyyMMdd>-<component>/evidence.json` with
@@ -41,7 +62,10 @@ import, but only what is pasted can be checked.
    Values that were not supplied go in `missingEvidence`; nothing is
    invented.
 2. Runs `python -m tools.diag analyze diagnostics/inbox/<folder>` and reads
-   `summary.json` and `ai-analysis.md` (design Phase 24).
+   `summary.json` and `ai-analysis.md` (design Phase 24). With the local
+   release ZIPs present, the analysis includes the pipeline map: who wrote
+   what the failed flow read (upstream), who reads what it wrote
+   (downstream), its named routes, and every list row finding.
 3. If a fix is made, adds a sanitized copy under
    `tests/fixtures/diagnostics/<incident>/` with an `expected.json`, so
    `tests/test_diag_incidents.py` keeps the diagnosis from regressing.

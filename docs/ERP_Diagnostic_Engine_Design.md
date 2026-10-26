@@ -636,6 +636,52 @@ Restore r2/v1.1.7 `Write_Restore_Page_With_Description` and
 restored Overview except its Description. Whether the tenant ignores or rejects
 these writes is [VERIFY-TENANT].
 
+### Release 0.1 — whole-system intake and pipeline map (2026-10-26)
+
+Owner requirement (2026-10-26): the engine must **not** be limited to the
+failed run; it must see intakes → processors → routers → list logic.
+
+- **`tools/diag/pipeline.py` / `python -m tools.diag pipeline`** maps every
+  flow in the latest package of each component: list targets (GUID URIs
+  including `concat` with doubled quotes, `getbytitle`, `Source_Contract`,
+  entity-type and URL names, runtime-resolved lists), fields written with
+  their value expressions (following Compose-built bodies), fields read and
+  filtered, triggers, named routes (`Route_*`) and the fields they test,
+  value derivation one or two steps back (variables and Composes), and
+  hand-offs (A writes list L, B reads or is triggered by L). Static findings:
+  `FIELD_NOT_IN_SCHEMA`, `READONLY_FIELD_WRITE`, `READ_FIELD_NOT_IN_SCHEMA`,
+  `LIST_NOT_IN_BASELINE`, `CONSUMED_NOT_PRODUCED`, `SHARED_FIELD_WRITERS`.
+  Snapshot: [ERP_Pipeline_Map.md](./ERP_Pipeline_Map.md) (regenerate after
+  builds; `pipeline.json` stays in git-ignored `diagnostics/pipeline/`).
+- **`tools/diag/ingest.py`** takes in everything in an evidence package:
+  list rows (`records` in evidence.json, `records/*.csv|*.json`), deployed
+  export ZIPs (auto `flow-diff` against the built package), site inventories
+  (auto `schema-audit`), and an inventory of every other file.
+- **`analyze`** adds `pipelineContext` (upstream/downstream, lists touched,
+  field producers/consumers, routes, nearby static findings),
+  `recordFindings`, `deployedExports`, `siteInventories`, `attachments`.
+  When no run pins the failure but rows show a value lost between two lists,
+  the outcome is `DEFECT` / `RECORD_VALUE_LOST` / `METADATA_LOSS`, with the
+  writing action as `failedAction`. `--pipeline auto|none|<pipeline.json>`.
+- Chain order of rows: evidence `chain`, else numbered file names, else
+  pipeline hand-off depth; otherwise a coverage gap is reported.
+
+First run against the 27 latest packages (44 flows) [VERIFIED-REPO]: 1,465
+data operations; all but runtime-only file paths and `__next` paging resolve
+to a list, the web, or a named runtime-resolved list. Findings:
+
+- `FIELD_NOT_IN_SCHEMA` (6): intake v1.2.0, PROC-HANDOFFS and RECON write the
+  ERP Intake Log `SourceEditor*` fields, which are absent from the October 20
+  baseline and are provisioned only by the prepared paired Setup v1.1.0.
+  Deployment-order risk: Setup must run before those flows [VERIFY-TENANT].
+- `LIST_NOT_IN_BASELINE` (9): ERP Processing Queue, ERP Invoices, ERP
+  Document Register, the ERP Portal Audit/Control/Maintenance/Metrics/Modules
+  lists, and GUID `5c747d95…` (INVOICE_ID in `build_paired_intake.py`;
+  possibly ERP Invoices, unproven). A fresh Site Inventory would close this.
+- `READONLY_FIELD_WRITE`: Site Pages `Description` (independently reproduces
+  the finding above).
+- No package writes outside the ERP site.
+
 ## Open questions for the owner (superseded by Decisions above)
 
 1. Approve creating, on HOU ERP only:
