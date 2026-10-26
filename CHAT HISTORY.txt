@@ -3616,3 +3616,32 @@ FACTS FOUND:
 
 UNVERIFIED: REST recycle() on ERP lists in this tenant; actions() error output
 of failed reads. A local pass is not live acceptance.
+
+2026-10-26 15:05 UTC — Owner clarification: ERP is a sandbox; source libraries are untouchable
+----------------------------------------------------------------------------------------------
+OWNER: "what isnt expendable is the source libraries from SI projects etc. we
+do not tamper with data on the other side of the flow. that originates from
+people working on active projects."
+OWNER: the ERP is mass-intaking data that may be wrong, stale or unusable.
+Treat the current ERP site as a sandbox. Its data is used to refine import
+and processing logic. Once the ERP is verified to match the project roots,
+the site is sanitized and re-imported. Much of the current problem is that
+information is not coming in clean enough to process and route.
+
+RULES (binding):
+- Expendable: everything on HoustonOperationsERP (rows, probes, staging).
+- Never expendable, never written: SystemsIntegrationProjects source libraries
+  (600000/…/Dubai project roots) and any other source site. Read-only, always.
+- ERP rows are evidence of what the logic did, not truth. The project roots
+  are the truth; ERP accuracy is measured against them.
+
+VERIFIED (assistant, ERP_Health_Check_v1.0.0.zip definition): the source site
+is touched by exactly 2 actions (Source_Meta_Read, Source_Read), both
+HttpRequest GET. Every non-GET request targets HoustonOperationsERP.
+tests/test_health_check.py also enforces source GET-only.
+
+IMPLICATION: the end goal "ERP matches the project roots" is what the health
+analyzer's source -> list chain check measures (files not intaken, files
+stalled before target lists). Field-level fidelity checks (e.g. project number
+in ERP vs the project-root folder the file lives in) are a candidate next step.
+

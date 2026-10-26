@@ -3933,6 +3933,15 @@ item in the 13 source libraries (read only). `python -m tools.diag health
 The flow cannot read run history (no connector action exists); add portal
 run-history CSVs if needed. See the design doc, Release 1a. 50 diagnostic tests.
 
+**Owner rule (October 26, 2026) - sandbox vs. source.** The current ERP site is
+a sandbox. Its data is mass-intaken, may be wrong, stale or unusable, and is
+used to refine import/processing/routing logic. The site will be sanitized and
+re-imported once it is verified against the project roots. The source
+libraries (SystemsIntegrationProjects project roots) hold live project work.
+They are never written, moved or tampered with by any flow or diagnostic. The
+Health Check reads them with GET requests only, and its writes go to
+HoustonOperationsERP only.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
