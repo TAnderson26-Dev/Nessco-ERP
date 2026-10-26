@@ -3687,3 +3687,37 @@ UNVERIFIED: whether import accepts the hand-built Power Automate Management
 connection reference; the AdminGetFlow body shape (properties.definition);
 whether ListMyFlows covers all ERP flows (it lists only flows the run account
 created). Still no run history. A local pass is not live acceptance.
+
+2026-10-26 15:35 UTC — Review of owner-supplied ERP output (screenshots + diagnostics/pipeline/ERP output)
+------------------------------------------------------------------------------------------------------
+OWNER: shared Site Contents screenshots (10/26 ~10:15 local) and list CSVs/ZIPs in
+diagnostics/pipeline/ERP output (git-ignored; not committed).
+
+OBSERVED (from the files; counts are the owner's exports):
+- Intake is running today: Intake Log, Processing Queue, Source Documents and
+  Projects were all modified 10/26 ~8:12-8:14 local; PDF Control/Queue ~7:26.
+- Source Documents CSV is complete (1940 = live count). It covers 8 roots (600000,
+  521-526000, 800000). Project number = project-root folder on 1940/1940 rows.
+  SourceProjectURL is empty on all rows. ReviewState is UNRESOLVED on all 1940.
+  979 rows are DocumentFamily OTHER ("no verified rule matched").
+- Intake Log CSV is a partial slice: 1330 of 2832 rows, 600000 Projects only,
+  nothing after 10/21. It cannot be used for current state.
+- Every LIVE Intake Log row is NEEDS_PROCESSOR_BUILD (204) or NEEDS_MAPPING (195)
+  with WriteDisposition MAINTENANCE_ONLY_NO_PRODUCTION_WRITE (399), or ERROR (12).
+  That is why the target lists are nearly empty: Requisitions 10, Material Demand
+  Lines 5, Invoices 1, PDF Reviews 0, PDF Review Lines 0; the operational lists
+  (Bids, Commercial, Engineering, Work Orders, etc.) are 0.
+- PDF path: the PDF Control library rotation advances hourly (13 libraries).
+  800000 and 518000 have LastId 0. Dubai (900000) has no PDF Control row.
+  PDF Queue CSV (137 of 453): 114 Queued "Manifest published. Awaiting
+  workstation", 23 WorkerFailed "Input is not fully synced: byte count differs
+  from the manifest". No PDF job reaches PDF Reviews. The only worker output is
+  the manual pilot of 10/19 (OneDrive PO Review Results, 3 PDFs of 526008).
+- PO tracker: 16 Import Runs, all 625003. The first success created 654 PO
+  Lines and 360 exceptions. The later 13 runs re-read the same "PO Tracker
+  9-2-26.xlsx" with 0 creates (1 update). There were 2 early failures (schema
+  1 vs 2; page-size template error).
+- Reconciliation Control: only 600000 (1039), 519000 (2242) and 526000 (53)
+  have advanced; the 10 others are at 0.
+NEEDED for a full picture: complete Intake Log and Processing Queue exports
+(or the Health Check run), and the Flow Inventory run.
