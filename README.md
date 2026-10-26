@@ -16,6 +16,10 @@
 - `tools/diag/`: offline Diagnostic Engine (Release 0), run as
   `python -m tools.diag <command>`; `python -m tools.diag pipeline` maps the
   whole flow chain ([docs/ERP_Pipeline_Map.md](./docs/ERP_Pipeline_Map.md)).
+  `python -m tools.diag health <zip>` analyzes an ERP Health Check export.
+- `tools/build_health_check_flow.py`: builds the ERP Health Check flow
+  (`ERP_Health_Check_v1.0.0.zip`; Windows installer
+  `powershell/ERP Health Check.ps1`).
 
 ZIP filenames are unchanged. Historical instructions may mention only the
 basename; use the corresponding folder above. ZIPs remain ignored by Git
@@ -3911,6 +3915,24 @@ Setup v1.1.0 provisions (Setup must run first); nine ERP lists postdate the
 October 20 baseline (a fresh Site Inventory is recommended); no package
 writes outside the ERP site. 40 diagnostic tests.
 
+**Update (October 26, 2026) - ERP Health Check (Release 1a, built, not yet
+run).** A manual, SharePoint-only flow, `ERP Health Check` v1.0.0
+(`powershell/ERP Health Check.ps1` or `ERP_Health_Check_v1.0.0.zip`). It
+exports to `ERP Staging/ERP-Health-<time>-<run>/` the whole ERP site (list
+catalog, every schema, every row; ERP data is expendable in alpha), a
+create/read/update/recycle probe on each ERP list, and the metadata of every
+item in the 13 source libraries (read only). `python -m tools.diag health
+<downloaded zip>` reports:
+- schema drift and fields/lists the flows write but that are missing live;
+- failed and stuck statuses with their error texts;
+- fields never filled;
+- where source files stop in the chain (not intaken / reached only Intake
+  Log and the queues);
+- whether the PO Tracker changed after the last import.
+
+The flow cannot read run history (no connector action exists); add portal
+run-history CSVs if needed. See the design doc, Release 1a. 50 diagnostic tests.
+
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
 diagnostic package, an AI coding agent with no tenant access must be able to
@@ -3982,6 +4004,13 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
+- **October 26, 2026 - ERP Health Check flow built (Release 1a).** Owner
+  request: an in-tenant diagnostic of the SharePoint site and flows with the
+  most information possible; ERP data declared expendable. Added
+  `tools/build_health_check_flow.py`, `powershell/ERP Health Check.ps1`,
+  `tools/diag/health.py` (`python -m tools.diag health`),
+  `tests/test_health_check.py` and `tests/test_diag_health.py`. Local tests
+  only; not imported or run in the tenant.
 - **October 26, 2026 - Diagnostic Engine sees the whole chain.** Owner
   requirement: the engine must not be limited to the failed run. Added
   `tools/diag/pipeline.py` (system map: lists, fields and value expressions,

@@ -66,6 +66,12 @@ over between sessions; use the repository records below as project memory.
    upstream, fix the producer, not the symptom. Ask the owner for the item's
    rows in every list along the chain (`records/<n> <List>.csv`) and the
    deployed export; anything supplied is taken in.
+8. For whole-site health, ask for the ERP Health Check export
+   (`powershell/ERP Health Check.ps1` / `ERP_Health_Check_v1.0.0.zip`) and run
+   `python -m tools.diag health <zip>`. Read `health-report.md`, starting
+   with DEFECTs. The source → list chain table shows where files stop. The flow
+   does not see run history; ask for portal run-history CSVs when needed.
+   Tests: `tests.test_health_check tests.test_diag_health`.
 
 ## Keeping the project record
 

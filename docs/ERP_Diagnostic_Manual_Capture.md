@@ -107,3 +107,18 @@ capture includes `COMPLETE.json` only once the checklist above is satisfied.
 Checkpoint IDs follow Requirements §3 (`CP-010` intake triggered …
 `CP-110` readback verified). `schemas/evidence-package.schema.json` in
 `tools/diag/` is the formal definition.
+
+## 4. ERP Health Check export (preferred whole-site capture, 2026-10-26)
+
+1. Import `packages/releases/ERP_Health_Check_v1.0.0.zip` (or run
+   `powershell/ERP Health Check.ps1` on Windows to build it) with
+   **Create as new** and the SharePoint connection. Turn it on.
+2. Run it manually. It takes several minutes and uses about 270 connector
+   requests. It creates and recycles one `DIAG-PROBE-<run>` item per ERP list
+   (check the site recycle bin if a probe was left).
+3. In HOU ERP `ERP Staging`, download the folder `ERP-Health-<time>-<run>`
+   (SharePoint gives a ZIP). Open `COMPLETE.json`: `COMPLETE` or
+   `COMPLETE_WITH_ERRORS` are both usable; if it is missing, the run stopped.
+4. Put the ZIP in `diagnostics/inbox/` and run
+   `python -m tools.diag health diagnostics/inbox/<zip>`. Optionally add
+   portal run-history CSVs for the flows involved.

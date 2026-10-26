@@ -58,7 +58,14 @@ to it rather than presenting a summary as verbatim history.
 ACTIVE TASK
 -----------
 
-Started: 2026-10-26 13:57 UTC
+Started: 2026-10-26 14:35 UTC
+Task: ERP Health Check — in-tenant flow that diagnoses the SharePoint site and
+the flows ("most robust, most information possible"), plus offline analyzer.
+Status: Built and tested locally (see the 15:00 UTC entry at the end). Next
+owner step: import ERP_Health_Check_v1.0.0.zip (Create as new), run it,
+download the ERP Staging/ERP-Health-… folder and share the ZIP.
+
+Previous active task (complete): 2026-10-26 13:57 UTC
 Task: Diagnostic Engine whole-chain intake — owner: "NOT LIMITED, I do not
 want it to be limited to what information it takes in"; it must see intakes
 => processors => routers => list logic.
@@ -3548,3 +3555,64 @@ FINDINGS [VERIFIED-REPO, tenant unverified]:
 OPEN: run a fresh ERP Site Inventory and add it as a new baseline; confirm
 5c747d95 list title; earlier open items unchanged.
 
+2026-10-26 14:35 UTC — Owner decision: ERP data is expendable (alpha)
+---------------------------------------------------------------------
+OWNER: "all information within the ERP is expendable because we are in alpha
+testing and will probably sanitize the data prior to product launch."
+
+CONTEXT: asked for an in-tenant diagnostic flow ("most robust, most
+information possible into the health of the SharePoint site"). Known
+symptoms: data reaches ERP Intake Log and Source Documents but not the
+individual lists (intake/processor/router issues); procurement import relies
+solely on a manually updated PO tracker. Owner chose design + build.
+
+EFFECT ON DESIGN (assistant):
+- Health check may export ERP list records in full (no sampling/redaction).
+- Health check may run active write probes on the ERP site only (tagged
+  synthetic items, write/readback, end-to-end canary through the chain).
+- Unchanged: source sites stay read-only; the assistant takes no tenant
+  actions; local passes are not live acceptance; before launch the ERP data
+  is to be sanitized.
+
+2026-10-26 15:00 UTC — ERP Health Check flow + analyzer built (Release 1a)
+--------------------------------------------------------------------------
+OWNER: wanted a flow that diagnoses the SharePoint site and the other flows,
+"most robust, most information possible"; chose design + build; ERP data is
+expendable (14:35 entry).
+
+BUILT (local only; nothing imported or run in the tenant):
+- tools/build_health_check_flow.py -> packages/releases/ERP_Health_Check_v1.0.0.zip
+  (git-ignored) and powershell/ERP Health Check.ps1 (self-contained builder).
+  Manual trigger, concurrency 1, SharePoint connector only, new identity.
+  Output folder ERP Staging/ERP-Health-<yyyyMMddTHHmmssZ>-<run>/: START,
+  site/web/currentuser/permissions/timezone, list catalog, every list schema,
+  every row of visible ERP lists, source library item metadata (13 approved
+  libraries, GET only), probe-results (create/read/update/recycle a
+  DIAG-PROBE-<run> item per ERP generic list), errors, COMPLETE
+  (COMPLETE / COMPLETE_WITH_ERRORS). Every step runs after any outcome, so
+  one failure never stops the export. Request budget 996; about 270 requests
+  per run.
+- tools/diag/health.py + `python -m tools.diag health <folder|zip>` ->
+  health-report.md + summary.json. Checks: export completeness, schema vs
+  baseline, flow-written fields/lists missing live, probe failures, failed /
+  stuck statuses with error texts, never-filled fields, source -> list chain
+  (NOT_INTAKEN, STALLED_BEFORE_TARGET_LISTS per library), PO Tracker newer
+  than the last Import Runs record, list activity.
+- Tests: tests/test_health_check.py (5), tests/test_diag_health.py (5); all 50
+  diagnostic tests pass.
+
+FACTS FOUND:
+- Deployed ERPProcurement (Oct 19 export) hardcodes Project_Config 625003;
+  tracker folder .../625003 - Seatrium (SG) PTE Ltd -  BP Kaskida/Procurement/
+  PO Tracker; picks newest "po tracker*.xlsx", copies to /ERP Staging/, runs
+  Office Script RunScriptProd. Repo builder v1.3.0 discovers folders dynamically.
+- No flow is triggered by ERP list items (11 manual, 26 source-file, 7
+  recurrence), so probe items start no flows.
+- Power Automate Management connector has no run-history action; run history
+  is only in the Dataverse flowrun table (Premium, solution-aware flows, 28-day
+  TTL). Decision: rely on ERP list evidence; owner may add portal run-history CSVs.
+- Not built: end-to-end canary (chain starts from source-file triggers;
+  synthetic files are never placed in source libraries).
+
+UNVERIFIED: REST recycle() on ERP lists in this tenant; actions() error output
+of failed reads. A local pass is not live acceptance.

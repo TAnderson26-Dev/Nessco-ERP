@@ -697,3 +697,67 @@ to a list, the web, or a named runtime-resolved list. Findings:
    component.
 5. Is the Power Automate Management connector permitted? It is optional,
    for automatic definition-drift checks.
+
+## Release 1a — ERP Health Check flow (as built, 2026-10-26)
+
+Owner request (2026-10-26): an in-tenant flow that diagnoses the SharePoint
+site and the other flows, "most robust, most information possible". The owner
+declared ERP data expendable (alpha), which permits full ERP record export and
+write probes on ERP lists. Source sites stay read-only.
+
+**Flow** (`tools/build_health_check_flow.py` →
+`packages/releases/ERP_Health_Check_v1.0.0.zip`, plus the self-contained
+installer `powershell/ERP Health Check.ps1`). It is manual-only, concurrency 1,
+uses the SharePoint connector only, and has a new flow identity. It writes one
+folder, `ERP Staging/ERP-Health-<yyyyMMddTHHmmssZ>-<run>/`:
+
+| File | Content |
+|---|---|
+| `START.json` | schema `ERP-HEALTH-CHECK-1`, run id, version |
+| `site-web/currentuser/permissions/timezone-1.json` | site and account context |
+| `lists-1.json` | every list (catalog) |
+| `<listId>-fields-N.json` | every list's schema |
+| `<listId>-items-N.json` | every row of every visible ERP list (not Site Pages, not ERP Staging) |
+| `source-<libId>-list.json`, `source-<libId>-items-N.json` | metadata of every item in the 13 approved source libraries (GET only; no file content) |
+| `probe-results.json` | per visible generic list: create → read back → update → recycle a `DIAG-PROBE-<run>` item |
+| `errors.json` | every failed read/save, `NOT_READ` budget/unsafe-URL stops, page limits |
+| `COMPLETE.json` | `COMPLETE` or `COMPLETE_WITH_ERRORS`, counts, connector requests used |
+
+Robustness: every top-level step runs after Succeeded/Failed/TimedOut/Skipped,
+so one failure never stops the export; failures are recorded in `errors.json`.
+`COMPLETE.json` (not the run colour) is authoritative. A request budget of 996
+stops paging before the 1,000-action guard; a typical run is about 270
+connector requests. No flow is triggered by ERP list items (11 manual, 26
+source-file, 7 recurrence triggers), so probe items start no flows.
+
+**Analyzer** (`tools/diag/health.py`, `python -m tools.diag health
+<folder|zip>`) writes `health-report.md` and `summary.json`:
+- export completeness and errors; item rows vs `ItemCount`;
+- live schema vs baseline, and fields/lists the flows write that are missing
+  live (`FIELD_WRITTEN_NOT_IN_LIVE_SCHEMA`, `FLOW_LIST_MISSING_LIVE`);
+- probe failures and leftover probe items;
+- status values: failed (with top error texts) and stuck waiting/pending items;
+- fields the flows write that are empty on every row (`FIELD_NEVER_FILLED`);
+- **source → list chain**: each source file is matched to ERP rows by GUID or
+  path; reports files never intaken and files that reached only the intake /
+  queue lists (`STALLED_BEFORE_TARGET_LISTS`), per library, with each list's
+  status/error for examples;
+- PO Tracker: newest `PO Tracker*.xlsx` per folder vs the latest ERP Import
+  Runs record (`TRACKER_NEWER_THAN_IMPORT`) and age (`TRACKER_NOT_UPDATED`);
+- list activity table.
+
+**Decision: no flow run history in Release 1a.** The Power Automate
+Management connector has no run-history action. Run history exists only in the
+Dataverse `flowrun` table (Premium, solution-aware flows only, 28-day TTL).
+Run evidence therefore comes from the ERP lists the flows write (Intake Log,
+Processing Queue, Import Runs/Exceptions, PDF Queue). The owner may add
+portal run-history CSV exports to an evidence package; `ingest` takes in any file.
+
+**Not built:** an end-to-end canary through the chain. The chain starts from
+source-library file triggers, and synthetic files are never placed in source
+libraries (Addendum A).
+
+**Unverified in the tenant:** REST `recycle()` on ERP lists, and the
+`actions()` error output of failed reads. Tests: `tests/test_health_check.py`
+(flow, simulator) and `tests/test_diag_health.py` (analyzer, CLI, simulator
+round trip). A local pass is not live acceptance.

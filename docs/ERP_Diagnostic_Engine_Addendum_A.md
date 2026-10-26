@@ -254,3 +254,12 @@ not tenant acceptance.
      ships.
 
 Design: [ERP_Diagnostic_Engine_Design.md](./ERP_Diagnostic_Engine_Design.md).
+
+## A8. Release 1a — ERP Health Check (2026-10-26)
+
+Added ahead of the A5 Release 1 instrumentation at the owner's request. It is
+a collector only (A1): one manual SharePoint-only flow exports the ERP site
+(catalog, schemas, all rows, write probes on ERP lists only) and the source
+library metadata. The repository analyzer `tools/diag/health.py` does the
+analysis. It needs none of the A6 diagnostic lists. See
+[Design: Release 1a](./ERP_Diagnostic_Engine_Design.md#release-1a--erp-health-check-flow-as-built-2026-10-26).

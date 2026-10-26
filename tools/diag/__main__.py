@@ -109,6 +109,31 @@ def cmd_pipeline(args) -> int:
     return 0
 
 
+def cmd_health(args) -> int:
+    from .health import analyze_export, library_roots, write_report
+    from .pipeline import build_pipeline, latest_packages
+    if args.pipeline == "auto":
+        pipeline = build_pipeline() if latest_packages() else None
+    elif args.pipeline == "none":
+        pipeline = None
+    else:
+        pipeline = json.loads(Path(args.pipeline).read_text(encoding="utf-8-sig"))
+    result = analyze_export(args.export, pipeline=pipeline, baseline=args.baseline,
+                            library_roots=library_roots(), stuck_hours=args.stuck_hours,
+                            stale_days=args.stale_days)
+    out = Path(args.out) if args.out else ROOT / "diagnostics" / "health" / (result["runId"] or Path(args.export).stem)
+    write_report(result, out)
+    e = result["export"]
+    print(f"Health {result['runId']}: export {e['status']}, {e['lists']} lists, {e['sourceFiles']} source rows, "
+          f"{e['errors']} export errors")
+    print("  " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
+    for f in result["findings"]:
+        if f["severity"] != "INFO" or args.verbose:
+            print(f"  {f['severity']:6} {f['code']}: {f['fact']}")
+    print(f"Report written to {out} (health-report.md, summary.json)")
+    return 2 if result["counts"].get("DEFECT") else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.diag",
                                      description=f"Nessco ERP Diagnostic Engine {ENGINE_VERSION} (offline)")
@@ -155,6 +180,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default=str(ROOT / "diagnostics" / "pipeline"))
     p.add_argument("--baseline", default=str(DEFAULT_BASELINE))
     p.set_defaults(func=cmd_pipeline)
+
+    p = sub.add_parser("health", help="Analyze an ERP Health Check export (folder or ZIP)")
+    p.add_argument("export")
+    p.add_argument("--out", help="Output folder (default: diagnostics/health/<runId>)")
+    p.add_argument("--pipeline", default="auto",
+                   help="auto (build from packages/releases), none, or a pipeline.json path")
+    p.add_argument("--baseline", default=str(DEFAULT_BASELINE))
+    p.add_argument("--stuck-hours", type=float, default=24, help="Waiting/processing age that counts as stuck")
+    p.add_argument("--stale-days", type=float, default=7, help="PO Tracker age reported as not updated")
+    p.add_argument("--verbose", action="store_true", help="Print INFO findings too")
+    p.set_defaults(func=cmd_health)
 
     args = parser.parse_args(argv)
     return args.func(args)
