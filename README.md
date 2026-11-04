@@ -5,7 +5,14 @@
 - [mockups/](./mockups/ERP_Command_Center_Mockup_v2.html): linked UI review pages and
   `ERP_Mockup_Index.json`. Start with the landing (Command Center) mockup.
 - `packages/releases/`: generated import ZIPs and the
-  [mockup review bundle](./packages/releases/ERP_Mockup_Review.zip).
+  [v1.1.10 base-UI review bundle](./packages/releases/ERP_Mockup_Review_v1.1.10.zip). Only the
+  latest revision of each package stays here.
+- `packages/archive/`: superseded revisions. Do not import them; some are still
+  Update donors or test fixtures.
+- [packages/checklist.md](./packages/checklist.md): fixes still owed on each
+  current release, and the archive log. When a fix version is built, move the
+  version it supersedes to `packages/archive/` in the same change
+  (`python3 -m unittest tests.test_release_folder` checks this).
 - `packages/exports/`: retained live-flow exports, starters, inventories and
   uploaded evidence ZIPs. Preserve these as build/recovery inputs.
 - `powershell/`: standalone PowerShell builders and Windows launchers.
@@ -13,15 +20,21 @@
   [ERP Diagnostic Engine requirements](./docs/ERP_Diagnostic_Engine_Requirements.md),
   [design](./docs/ERP_Diagnostic_Engine_Design.md) and
   [manual capture checklist](./docs/ERP_Diagnostic_Manual_Capture.md).
+- [ERROR LOG.md](./ERROR%20LOG.md): failed package revisions and diagnostic
+  defects, with Prevention rules to check before every build.
 - `tools/diag/`: offline Diagnostic Engine (Release 0), run as
   `python -m tools.diag <command>`; `python -m tools.diag pipeline` maps the
   whole flow chain ([docs/ERP_Pipeline_Map.md](./docs/ERP_Pipeline_Map.md)).
-  `python -m tools.diag health <zip>` analyzes an ERP Health Check export.
+  `python -m tools.diag health <zip> [<zip> ...]` analyzes an ERP Health Check
+  export; several Part exports of one site are merged.
 - `tools/build_health_check_flow.py`: builds the ERP Health Check flow
-  (`ERP_Health_Check_v1.0.0.zip`; Windows installer
-  `powershell/ERP Health Check.ps1`).
+  (`ERP_Health_Check_v1.1.2.zip`; Windows installer
+  `powershell/ERP Health Check.ps1`). Since v1.1.1 it also copies the newest PO
+  Tracker workbooks (GET only) so `tools/diag/procurement.py` can check them.
+  v1.1.2 adds the Part (`ALL`/`ERP`/`SOURCE`) and source-library inputs, so a
+  budget-stopped run can be resumed.
 - `tools/build_flow_inventory_flow.py`: builds the read-only ERP Flow Inventory
-  flow (`ERP_Flow_Inventory_v1.0.0.zip`; Windows installer
+  flow (`ERP_Flow_Inventory_v1.0.1.zip`; Windows installer
   `powershell/ERP Flow Inventory.ps1`). `python -m tools.diag health <health zip>
   <flows zip>` analyzes both exports together (`tools/diag/flows.py`).
 
@@ -105,7 +118,7 @@ so its final restoration/import outcome must not be inferred.
 |---|---|---|
 | Live Intake | Paired v1.1.1 previously confirmed; processor handoff v1.2.0 supplied for update | User confirmed the earlier 13 imports and a successful 600000 hotfix run. v1.2.0 rollout is underway and adds durable processing requests; a complete per-library v1.2.0 import/enabled-state checklist and populated-queue acceptance are still required. |
 | Reconciliation | Imported paired v1.1.1; queued v1.2.0 prepared | User confirmed import. Manual-first, independent 50-item cursors, non-expiring owners. v1.2.0 enqueues the same requests as Live, including protected completed-event replays; current tenant page/output acceptance remains separate. **Keep reconciliation recurrence OFF.** |
-| Document processors | Audited/repaired v1.2.0; Setup and Dispatch live runs confirmed | October 21 screenshots confirm Processors Setup succeeded through Processor Setup Complete, including business-schema/lookup validation, demand-key checks and staging folders. Corrected Dispatch imported and ran successfully with `selected: 0`: no PENDING/WAITING_CONTENT work was selected. This proves an empty run, not real-document processing or destination writes. |
+| Document processors | Audited/repaired v1.2.0; Setup and Dispatch live runs confirmed; Dispatch v1.2.1 imported and failed safely (ERR-0048) *(2026-11-02 correction: not proven write-free; ERR-0049)*; v1.2.2 fix built, not deployed | October 21 screenshots confirm Processors Setup succeeded through Processor Setup Complete, including business-schema/lookup validation, demand-key checks and staging folders. Corrected Dispatch imported and ran successfully with `selected: 0`: no PENDING/WAITING_CONTENT work was selected. This proves an empty run, not real-document processing or destination writes. |
 | Procurement tracker branch | Existing live configured tracker importer, preserved by PDF merge | Successful Kaskida tracker run confirmed: 654 lines, 109 POs, zero errors; no row changes on that replay. Not evidence of all-project tracker discovery. |
 | Procurement PDF branch | v1.0.6 current build; live acceptance pending | October 20 export proves all 51 staged PDFs have incorrect byte counts and binary-to-text corruption. v1.0.6 uses binary CreateFile/UpdateFile and checks stored length before publishing the manifest. Existing damaged jobs still need controlled recovery; successful cloud runs did not prove valid PDFs. |
 | PDF Results | v1.2.0 queued-release update supplied | Adds fair bounded polling and retains evidence-only import. Earlier hourly success with zero reviews/lines was not evidence of extraction; v1.2.0 import and a successful live evidence import remain unconfirmed. Use the current release deployment order, not the historical v1.0.3/v1.0.6 instructions. |
@@ -114,7 +127,7 @@ so its final restoration/import outcome must not be inferred.
 | Broader procurement inventory | Standalone repository v1.3.0 | Built/tested locally; supplied live exports were older tracker-only flows. Do not claim v1.3 inventory is deployed or replace the merged live flow with it. |
 | ERP site inventory | v1.0.0 manual collector | October 20 live run succeeded; returned export verified with COMPLETE.json, 201 JSON files, 33 catalog lists/libraries and 402 reported connector requests without retries. No cleanup or portal deployment performed. |
 | ERP portal | v1.0.2 Deploy / Refresh / Maintenance | October 20 Deploy success is recorded after clearing the inactive v1.0.0 lock. Do not import another copy or rerun setup just to refresh charts. Successful Refresh and visual/access acceptance remain unconfirmed. |
-| ERP site facelift / restore | v1.1.7 "Nessco Tech" native packages, rebuilt tech-theme mockups and package-derived Overview/workspace previews built locally; tenant import/approval pending | October 20 v1.1.2 apply partially wrote/published Overview and Document Control, then failed URL-encoding readback. Use **v1.1.3-r2 Restore** for that live run (October 23: v1.1.3 Restore rejected the real v1.1.2 backup because SharePoint omits null Description/CustomFormatter, then r1 stopped at page preflight; no writes occurred. An earlier r2 run restored Overview except its Description, then stopped. **October 23: the rebuilt r2 run succeeded; recovery is complete.** The v1.1.7 Restore supports v1.1.3–v1.1.7 backups, not v1.1.2. The first v1.1.7 Preflight-only run (October 23) stopped safely at Overview ownership because the page had been editor-saved and its Description marker was replaced; no writes. Rebuilt v1.1.7 Facelift/Restore accept editor-resaved original pages. The next gate is a rerun of Preflight only with the rebuilt ZIPs; a full apply still needs owner approval. |
+| ERP site facelift / restore | v1.1.10 Facelift/Restore built locally, not imported. v1.1.8 Preflight passed; v1.1.8 Apply stopped part-way (ERR-0056) | **November 3, 15:05 UTC:** v1.1.10 replaces v1.1.9 (archived, never imported). It also treats every way SharePoint may spell an apostrophe as the same, and four privacy pages no longer have one (ERR-0056 open risk). Next: run Restore v1.1.10 with the v1.1.8 backup folder, then v1.1.10 Preflight and Apply. Do not rerun v1.1.8 or v1.1.9 or clear the lock. Current Restore supports v1.1.3–v1.1.10 backups, not v1.1.2. *Superseded November 3 14:20 status (v1.1.9):* **November 2–3:** the v1.1.8 Preflight passed with no site change (26 pages, 57 views). The v1.1.8 Apply then stopped at `Migrated_Canvas_Mismatch` on ERP-Overview.aspx after writes, because SharePoint added `;` to the hero image style. The site is partly changed and still locked by that run. v1.1.9 accepts that `;` on every inline style; Restore v1.1.9 accepts the v1.1.8 backup. Next: send the failure evidence, run Restore v1.1.9 with the v1.1.8 backup folder, then v1.1.9 Preflight and Apply. Do not rerun v1.1.8 or clear the lock. Current Restore supports v1.1.3–v1.1.9 backups, not v1.1.2. *Superseded November 2 18:07 status:* owner approved the v1.1.8 build, Description option B and the public hero for testing; next was preview review and Preflight only. Historical recovery: October 20 v1.1.2 partially wrote/published Overview and Document Control, then failed URL-encoding readback. v1.1.3 rejected omitted null Description/CustomFormatter; r1 stopped at page preflight without writes; an earlier r2 run restored Overview except Description, then stopped. **The rebuilt r2 succeeded; recovery is complete.** Keep r2 for that v1.1.2 backup. The first v1.1.7 Preflight stopped at editor-resaved Overview ownership without writes; rebuilt v1.1.7 recognized those original pages, but ERR-0052 later blocked its Apply. v1.1.7 and v1.1.8 are now archived. |
 
 **Approved ingestion outcomes still awaiting acceptance:** all-library destination
 coverage, controlled historical registration/backfill, prepared sample-grounded PR
@@ -163,6 +176,9 @@ The existing manual Reconciliation flow discovers eligible source files in
 bounded batches and sends them through the same intake/processor contracts.
 It resumes from per-library checkpoints; it does not automatically rescan
 previously traversed IDs or repair every existing ERP record.
+*(2026-11-02: v1.2.0 reconciles only the one library picked by hand, and ten
+libraries never started; ERR-0047. v1.2.2, built but not deployed, adds an
+AUTO rotation across all 13. See "Reconciliation v1.2.2".)*
 
 The tracker importer has its own update and guarded vanished-line deactivation
 behavior. PR/invoice processors instead hold conflicting existing values;
@@ -183,7 +199,7 @@ events/cursors. This is separate from source-file discovery and is not deployed.
 
 ### October 21 ingestion priority and approved expansion
 
-The consolidated [ERP schema reference](./ERP_Schema_Reference.md) replaces the
+The consolidated [ERP schema reference](./schema/ERP_Schema_Reference.md) replaces the
 older pasted Flow Schema notes. It covers the October 20 existing-list inventory,
 21 portal list contracts, PDF structures and the source-library mapping below.
 It distinguishes historical readback from builder-defined contracts; a fresh
@@ -370,7 +386,252 @@ metadata collection. The live metadata prerequisite is now satisfied for the
 checked resources. The following paired increment is now built; tenant
 provisioning/import and runtime acceptance remain pending.
 
-#### Processor handoffs v1.2.0
+#### Intake error logging v1.2.1
+
+The 10/28 Site Inventory export confirms that ERP Intake Log's error column
+has internal name `SourceError` and display name `LastError`. The v1.2.0
+intake CATCH persisted ERROR/retry statuses but omitted that field, leaving no
+failure detail on the record. The v1.2.1 package set adds the bounded failed
+scope error message to `SourceError` and extends the existing startup schema
+preflight to require exactly one writable, optional Note field with that
+internal name. A failed preflight stops with
+`PAIRED INTAKE: INTAKE_LOG_DIAGNOSTIC_SCHEMA_INCOMPATIBLE`. It does not change
+retries, trigger recurrence, connections, source writes, reconciliation, or
+processor behavior.
+
+The Update-only packages preserve their deployed flow identities. Import the
+matching inner package as **Update**, never Create as new. Start with
+600000 Projects and retain a flow export before updating. Confirm its schema
+preflight, normal run, and existing trigger settings. Do not induce a source
+failure for testing. If an organic orchestration failure occurs, verify the
+`SourceError` value against that flow run; expand to the other 12 only after
+owner review of the first update. The revision does not backfill historical
+blank error fields.
+
+Build and run the focused offline test:
+
+```sh
+python tools/build_intake_error_logging.py
+python -m unittest tests.test_intake_error_logging
+```
+
+The outer `ERP_Intake_Error_Logging_v1.2.1.zip` contains 13 Update-only intake
+packages, a deployment checklist, and SHA-256 index. It is separate from the
+v1.2.0 processor-handoffs bundle; use it for the 13 intake watcher updates.
+Local package validation is not tenant acceptance.
+
+#### Processor Dispatch v1.2.1 (business-first selection, stale-version retirement)
+
+> **2026-10-28 19:05 UTC: superseded by v1.2.2.** The v1.2.1 import ran in
+> the tenant and stopped at `Initialize_RetiredRequestIds` (`createArray()`
+> with no parameters; ERR-0048). v1.2.2 is identical except
+> that the variable starts as a literal `[]` and the version strings are
+> 1.2.2. Use `packages/releases/ERP_Processors_Dispatch_v1.2.2.zip` in the
+> steps below and expect `version` 1.2.2. v1.2.1 is in `packages/archive/`.
+>
+> **2026-11-02 audit correction (ERR-0049):** the earlier "before any write"
+> assurance was wrong. `Sync_Waiting_Requests` runs first and can update
+> waiting rows before this failure. The screenshots do not establish whether
+> those earlier writes occurred. Turn off v1.2.1 and wait for active runs to
+> finish before updating; do not bulk-reset queue rows or blindly rerun it.
+> The handoffs v1.2.0 bundle still contains Dispatch v1.2.0 and Intake v1.2.0;
+> use the current standalone Dispatch v1.2.2 and Intake v1.2.1 packages instead.
+
+**Built locally, not deployed.** File: `packages/releases/ERP_Processors_Dispatch_v1.2.1.zip`
+(git-ignored), an **Update** of the existing **ERP Processors Dispatch** flow.
+It reuses the imported v1.2.0 package identity. Only Dispatch changes. Setup,
+Results, tracker and intake packages are unchanged.
+
+Why (10/28 RECORDS export; ERR-0007): Dispatch was running at exactly its cap,
+about 71 rows/day, against about 330 new queue rows/day. Of 1,863 PENDING rows,
+905 were older versions of a file that already had a newer PENDING row. 1,681
+were metadata-only. About 38 latest-version PO PDF/PR/tracker rows that can
+produce business data were waiting behind them in strict ID order.
+
+What changes:
+
+- **Business first.** Each hourly run reads up to 3 `PENDING`/`WAITING_CONTENT`
+  rows whose DocumentFamily is PURCHASE_ORDER, PURCHASE_REQUISITION or INVOICE,
+  then up to 4 other `PENDING` rows (was 3 rows in total). Both reads lead
+  with the indexed `Status` column. This is safe while `PENDING` stays under
+  SharePoint's 5,000-item threshold (1,863 on 10/28).
+- **Stale versions retired cheaply.** Before claiming, each selected `PENDING`
+  row is checked for a newer `PENDING` row for the same file. "Newer" means a
+  higher ID and a later SourceModified. If one exists and the row is still
+  unclaimed, one exact-ETag write sets it to `SUPERSEDED`, with LastError
+  `Superseded by newer queued version ...`. Its source is not read and nothing
+  is registered, the same result v1.2.0 reached after reading the source.
+  Claimed rows are never touched. Out-of-order versions fall through to the
+  existing source-version check. The run summary now reports `priority` and
+  `superseded`.
+- `ProcessorVersion` on finished rows becomes `1.2.1`.
+
+Request estimate (simulator action counts, Prevention rule 22):
+
+| Cost | v1.2.0 | v1.2.1 |
+|---|---|---|
+| Fixed per run | 10 | 14 |
+| Metadata row | 32 | 34 |
+| Stale row | 22 | 6 |
+
+With the 10/28 mix (about half stale), the steady state is about 95 actions/run
+(about 2,300/day) versus about 2,200/day today. That cost moves about 96 general
+rows per day instead of 72, with business rows on top. While business rows are
+queued (about 38 on 10/28, so roughly 13 hours), each run can add up to 3 PO
+bridge/content rows at a higher cost. Waiting-worker checks are unchanged.
+This does not clear the whole metadata backlog quickly: about 900 current
+metadata files at 96/day is about 10 days. Raise `GENERAL_BATCH` only after
+observing request usage and throttling.
+
+**2026-11-02 17:16 UTC run evidence:** the owner reports v1.2.2 passed, and
+the supplied screenshot identifies **ERP Processors Dispatch v1.2.2** with a
+successful run. This is not the similarly numbered Reconciliation flow.
+The screenshot does not show Dispatch_Summary or destination records:
+selection counts, real-document outputs and sustained throughput remain
+unverified. Obtain those details from the existing run; do not rerun merely
+to replace missing screenshots. The procedure below is retained for deployment,
+not an instruction to repeat the successful update.
+
+Deploy (owner):
+
+1. In Power Automate, open **ERP Processors Dispatch** → Export → Package
+   (.zip) and keep that export (rollback and `flow-diff` evidence).
+2. Turn Dispatch **off** and wait until no run is in progress.
+3. Import `ERP_Processors_Dispatch_v1.2.2.zip` (Import Package (Legacy)) and
+   choose **Update** → the existing ERP Processors Dispatch flow. Select the
+   existing SharePoint connection.
+4. Turn it on and run it once manually (Run). In the run, open
+   **Dispatch_Summary**: expect `version` 1.2.2, `priority` up to 3, `selected` up
+   to 7, and `superseded` 0 or more. Then check the ERP Processing Queue for
+   rows with ProcessorVersion `1.2.2`.
+5. If the run stops, do not rerun blindly. Send the run screenshot or
+   failed-action output. Even a stop at `Read_Priority_Requests`,
+   `Read_Pending_Requests` or `Initialize_RetiredRequestIds` may follow writes
+   in `Sync_Waiting_Requests`; check that earlier stage. Rows marked `SUPERSEDED` by
+   `Retire_Stale_Requests` stay correctly superseded. A stop inside
+   `Process_Requests` leaves that row `FAILED` with its LastError, as in v1.2.0.
+
+Rebuild/test:
+
+```sh
+python tools/build_document_processors.py --dispatch-only
+python tools/build_document_processors.py --tracker-only \
+  --procurement-export packages/exports/ERPProcurementexport_20261019191246.zip
+python tools/build_document_processors.py --worker-only
+python -m unittest tests.test_document_processors
+python -m tools.diag flow-diff packages/releases/ERP_Processors_Dispatch_v1.2.2.zip packages/archive/ERP_Processors_Dispatch_v1.2.1.zip
+```
+
+The Tracker-only command builds and archives the standalone Update package
+without rebuilding or replacing the other handoffs releases. It preserves the
+imported flow identity; check the saved procurement export before using it.
+The worker-only command creates a separate worker-PC Update and archives the
+superseded handoffs bundle. The archived bundle contains older nested package
+copies; do not import it to apply either standalone fix.
+
+#### Reconciliation v1.2.2 (AUTO rotation across all 13 libraries)
+
+**Built and tested locally on 2026-11-02; not imported.** This fixes
+ERR-0047. v1.2.0 reconciles one library that the person running it picks, and
+it defaults to 600000. By 10/28 only 519000, 526000 and 600000 had moved their
+cursors; the other ten control rows were still 0. v1.2.1 was an earlier build
+from the same day that was never handed over. It is archived; do not import it.
+
+What changed. v1.2.2 is an Update of the v1.2.0 flow: same flow identity,
+connection, control list and per-file work.
+
+- The library choice now starts with **AUTO**, which is the default. AUTO reads
+  the ERP Reconciliation Control rows, oldest `Modified` first. It takes the
+  first row that names one of the 13 libraries, has no `RunOwner`, has a
+  whole-number cursor of 0 or more, and is the only row with that name
+  (ignoring case). These are the same checks that would otherwise stop the
+  run before it claims the row.
+- Every run claims and releases its row, so `Modified` moves even when the
+  page is empty or fails. That library goes to the back of the line. A library
+  with no new files, a held lock or a failing page cannot block the others.
+  A failing library comes round again each cycle, so read its error first.
+  A row that fails the checks above is passed over, because those stops write
+  nothing and the row would otherwise be picked every time.
+- If no row qualifies, the run stops before any write with
+  `PAIRED INTAKE: NO_ELIGIBLE_RECONCILIATION_LIBRARY`.
+- Naming a library still works as before, including the lock check.
+- `Backfill_Summary` adds `selectionMode` and `rotationEligible`.
+- Cost: 5 more actions and 1 more request per run.
+
+Run plan (manual; recurrence stays off):
+
+1. Start only after Dispatch v1.2.2 is accepted (checklist item 1). Each run
+   can add up to 50 Processing Queue rows, and Dispatch must already be
+   draining the queue.
+2. At most **one AUTO run per day**. The only measured costs are the R14
+   figures (see "Historical R14 action budget" below). They predate the schema,
+   actor, invoice and queue work, so v1.2.2 costs at least this much: about 17 actions per
+   run, plus 44 per new file (53 with a requisition) and 9 per file already
+   recorded. A page of 50 new files is therefore at least 2,200–2,700 actions,
+   out of about 6,000 requests per day shared by every flow.
+3. If the control rows are unchanged since 10/28, the first round runs 600000,
+   520000, 521000, 522000, 523000, 524000, 525000, 700000, 800000, 900000
+   Dubai, 526000, 518000, 519000. One round is 13 runs, or 13 days.
+4. After each run, send the `Backfill_Summary` output and the action count
+   from the run history. The first runs set the real budget.
+5. Stop rules:
+   - Any failed or stopped run: look up its code in
+     `tools/diag/registry/error_codes.json` (or run `python -m tools.diag
+     analyze` on a capture). Never rerun blindly.
+   - `NO_ELIGIBLE_RECONCILIATION_LIBRARY`: every row is locked, has an
+     unusable cursor or shares its name with another row. Use the R16
+     stranded-lock procedure (see "Ownership" below). Never clear `RunOwner`
+     in bulk.
+   - `rotationEligible` below 13 with no lock held: a row is being passed
+     over. Send the control list; do not edit cursors or titles by hand.
+   - Throttling warnings, or PENDING queue rows growing day over day: pause.
+   - The same library fails twice in a row: pause and send its error.
+
+**Coverage (owner decision).** The rotation shares runs fairly; it does not
+make the backfill fast. The 10/27 Health Check counted about 490,000 files in
+the nine libraries it read. 600000 was read only in part, and 700000, 800000
+and 900000 were not read (request budget, ERR-0004). One run reads 50 items,
+counting folders. At one run per day, a full pass needs at least about 9,800
+runs. Choose a narrower scope or more request capacity before expecting full
+coverage. The same Health Check counted 0 files in 518000. That fits its
+10/21 run not moving the cursor, but it is not confirmed in the tenant.
+
+Deploy (owner):
+
+1. Export the live Reconciliation flow (Export → Package (.zip)) and keep it.
+   Put a copy in `diagnostics/inbox/` (or attach it in chat). The assistant
+   compares it with the release using `flow-diff` before you import; only the
+   rotation changes listed under "Rebuild/test" should appear.
+2. Make sure no Reconciliation run is in progress.
+3. Import `ERP_Reconciliation_v1.2.2.zip` (Import Package (Legacy)), choose
+   **Update** → the existing Reconciliation flow, and select the existing
+   SharePoint connection. Keep it manual: no recurrence. Never re-enable the
+   R14/R15 expiry policy.
+4. Run it once, leaving the library on AUTO. In `Backfill_Summary`, expect
+   `selectionMode` `AUTO` and `rotationEligible` equal to the number of
+   unlocked rows (13 at most). The chosen library should be the unlocked row
+   with the oldest `Modified`. Then send the summary and the action count.
+
+Rebuild/test:
+
+```sh
+python -m unittest tests.test_document_processors
+python -m tools.diag release-gate packages/releases/ERP_Reconciliation_v1.2.2.zip
+python -m tools.diag flow-diff packages/releases/ERP_Reconciliation_v1.2.2.zip packages/archive/ERP_Reconciliation_v1.2.0.zip
+```
+
+`python tools/build_document_processors.py --reconciliation-only` builds the
+current version from the archived v1.2.0 donor. It moves the Reconciliation
+release it supersedes to `packages/archive/`, and it refuses to run if the
+target already exists, so it cannot rebuild under an existing version number.
+The test suite rebuilds the package and checks that the released ZIP matches.
+Local results only: 6 rotation tests, a clean release gate, and a `flow-diff`
+against v1.2.0 that shows only the 5 rotation actions, `Backfill_Summary`,
+`Select_Source_Contract` and the trigger's library choice. None of this is
+tenant acceptance. SHA-256 of the release:
+`557c4a6c05503eb197d1e9783351b9293ec7586dc37dfae08bb733f1c3db0b4b`.
+
+#### Processor handoffs v1.2.0 (superseded bundle; retained deployment record)
 
 **Offline audited; partial live acceptance confirmed.** Setup has completed
 successfully and corrected Dispatch has completed an empty run (`selected: 0`).
@@ -379,21 +640,22 @@ not yet confirmed. This section supersedes the earlier
 draft queue-only v1.2.0 exports and historical deployment instructions below.
 The October 21 audit found stale ZIPs, absent worker-outcome synchronization,
 Results polling starvation, missing sample-based mappings, stale installer
-content and inaccurate documentation. Use only the rebuilt outer bundle and
-its checksum index; do not mix individual draft packages with this release.
+content and inaccurate documentation. The v1.2.0 outer bundle is now archived.
+Use the current standalone release ZIPs and the standalone worker-update ZIP;
+never import its nested superseded packages.
 
-Build with:
+Historical full-bundle build command (do not run for a focused fix; it reuses
+versioned release names):
 
 ```sh
 python tools/build_document_processors.py \
   --procurement-export packages/exports/ERPProcurementexport_20261019191246.zip
 ```
 
-The builder validates prerequisites and builds in a temporary directory before
-replacing root artifacts. The bundle includes individual import ZIPs,
-`ERP_Processor_Worker_Update_v1.2.0.ps1`, deployment instructions and SHA-256
-checksums of packages, worker update and relevant source files. A successful
-build is not evidence of a successful import or a live processing run.
+This historical builder creates the v1.2.0 bundle and its nested package
+copies. Use `--dispatch-only`, `--tracker-only` or `--worker-only` for focused
+updates. A successful local build is not evidence of a successful import or a
+live processing run.
 
 Rebuilds now use the retained current v1.2.0 intake, Reconciliation and PDF
 Results exports as packaging/identity donors, plus the saved tracker export.
@@ -476,7 +738,9 @@ three pending/content requests and checks at most three waiting PO outcomes;
 its recurrence concurrency is one and loops are serial. The queued tracker
 consumer handles one request per hourly run. These are conservative pilot
 limits (at most 72 new/content selections and 24 tracker selections per day),
-not a backlog SLA or a tenant-wide lock. LastCheckedAt rotates waiting requests.
+not a backlog SLA or a tenant-wide lock. *(2026-10-28: Dispatch v1.2.1 raises this to 3 business + 4
+general rows per run and retires older queued versions cheaply; see
+"Processor Dispatch v1.2.1".)* LastCheckedAt rotates waiting requests.
 PDF Results uses a durable advancing ID cursor, so three stalled older jobs
 cannot permanently hide later results. Failed pages remain visible; polling
 cycles revisit unfinished jobs. Workers handle at most three jobs per run.
@@ -496,36 +760,52 @@ after a scoped repair, replay identity checks prevent duplicate successful rows.
 
 **Deployment order - after offline audit/validation; tenant acceptance required:**
 
-1. Unzip `ERP_Processor_Handoffs_v1.2.0.zip`. Check PACKAGE_INDEX.json. Import
-   the inner packages, not the outer bundle. Save current live exports first.
+1. Use [packages/checklist.md](./packages/checklist.md) to select the
+   standalone current release ZIPs. The v1.2.0 handoffs bundle is archived;
+   never import it or its nested superseded Intake/Dispatch/Tracker copies.
+   Save current live exports first.
 2. Create **ERP Processors Setup** as new and run it. It provisions the queue,
    validates Document Register/business fields and lookup targets, adds the
    register URL column, ensures PDF evidence lists/folders and makes Material
    Demand Title unique/indexed. Duplicate pre-existing demand titles must block
    Setup, not be silently deleted or merged. Original intake Setup already ran;
    it need not be repeated.
-3. On the existing worker PC, run the bundled **worker-only update**. It backs
-   up changed scripts, validates Python syntax, refuses a running worker and
-   preserves the task schedule, runner, sync path and state. It installs the
-   content parser and Dubai support. Do not rerun the older full PDF installer
+3. On the existing worker PC, extract and run
+   `ERP_Processor_Worker_Update_v1.2.1.ps1` from
+   `ERP_Processor_Worker_Update_v1.2.1.zip`. It backs up changed scripts,
+   validates Python syntax, refuses a running worker and preserves the task
+   schedule, runner, sync path and state. It includes a bounded 60-second
+   local-sync wait. Do not rerun the older full PDF installer
    to rebuild/re-enable an independent PDF discovery flow for this release.
 4. Compare the saved tracker-only export with the current live configuration.
    If Excel script/drive/connections or other modules have changed, obtain a
    current export and adapt it before updating. Do not overwrite unknown changes.
    Stop new merged procurement runs and wait for active work to finish.
-5. Import `ERP_Procurement_Tracker_Only_v1.2.0.zip` as **Update** to the existing
+5. Import `ERP_Procurement_Tracker_Only_v1.2.1.zip` as **Update** to the existing
    procurement flow, retaining its Excel/SharePoint connections. Despite the
    historical filename, this package is now a queued tracker consumer, not
    the old one-project daily schedule. It removes competing PDF discovery.
    Keep it off until the queue/dispatcher handoff is deployed. Do not leave a
    second daily tracker writer or an independent PDF stager enabled.
-6. Update **all 13 existing** library watchers from their matching v1.2.0 ZIPs,
-   and update manual Reconciliation. They already exist: do not create duplicates.
-   Verify GUID/root, existing five-minute recurrence, splitOn and concurrency 3.
+6. First update the existing 600000 Projects watcher from
+   `ERP_Intake_600000_v1.2.1.zip` in the separate error-logging bundle; do not
+   import its older v1.2.0 counterpart from the handoffs bundle. Preserve the
+   export, verify the schema preflight and normal run, and retain the existing
+   GUID/root, five-minute recurrence, splitOn and concurrency 3. Do not induce
+   a failure. After owner review, update the remaining 12 existing watchers
+   from their matching v1.2.1 packages. Update manual Reconciliation from its
+   v1.2.0 handoffs package. Do not create duplicates.
+   *(2026-11-02: use `ERP_Reconciliation_v1.2.2.zip` instead, after Dispatch
+   v1.2.2 is accepted; see "Reconciliation v1.2.2" above. v1.2.0 and v1.2.1 are archived;
+   ERR-0047.)*
 7. Import **ERP Processors Dispatch** as new, and update existing **ERP PDF
    Results** with its v1.2.0 package (Create as new only if Results is absent).
    Keep a single instance of each. The dispatcher/Results/tracker are hourly;
    initially test them deliberately before leaving them enabled.
+   *(2026-10-28 note: Dispatch was already imported. Update it with
+   `ERP_Processors_Dispatch_v1.2.1.zip`; see "Processor Dispatch v1.2.1" above.)*
+   *(2026-11-02: use `ERP_Processors_Dispatch_v1.2.2.zip`. v1.2.1 failed in the
+   tenant and is archived; ERR-0048.)*
 8. Test one known READY PR and invoice through staging, worker and business
    writes, one tracker through its Excel consumer, one PO PDF through review
    import/feedback, and one ambiguous document held for review. Verify quantities,
@@ -587,7 +867,7 @@ Current patch entry point:
 [`tools/build_paired_intake.py`](./tools/build_paired_intake.py).
 It patches the saved live definition rather than rebuilding Live Intake from
 the older RevA donor. Reconciliation is freshly generated from
-[`Reconciliation flow`](./Reconciliation%20flow) R16, not the stale historical
+[`Reconciliation flow`](./flows/Reconciliation%20flow) R16, not the stale historical
 definition snapshot. The original PowerShell Live Intake entry points remain
 v1.0.8 reproduction tools, not the v1.1.0 deployment path.
 
@@ -777,18 +1057,27 @@ Presentation work must preserve the source-read-only and parallel-pilot boundari
 
 #### Mockups and native-package alignment
 
-The linked [review bundle](./packages/releases/ERP_Mockup_Review.zip) contains
-26 screens: the [landing mockup](./mockups/ERP_Command_Center_Mockup_v2.html)
-(ERP-Overview) and the 25 workspace pages the facelift package creates. The
+The linked [v1.1.10 review bundle](./packages/releases/ERP_Mockup_Review_v1.1.10.zip)
+contains **two sets of 26 screens**. (Its pages are the same as v1.1.9's
+except the privacy text on four pages, which no longer has an apostrophe;
+v1.1.9's were the same as v1.1.8's.) Start with the
+[native Overview preview](./mockups/ERP_Facelift_Native_Preview.html) and its
+25 linked workspaces: they derive only from the exact released ZIP. The
+[landing mockup](./mockups/ERP_Command_Center_Mockup_v2.html) and 25 design
+mockups are a separate, optional Nessco Tech direction, not the installed palette.
+**Owner decision, November 2:** get the native base UI working first; the owner
+will manage later native theme, icon and button styling. The
 former Reports and Directory mockups were removed because the package does not
 create those pages; the Overview "All ERP workspaces" Quick Links replace the
 directory. `tools/build_erp_mockups.mjs` builds the workspace screens from the
-package contract and fails if the landing icons, navigation or directory drift
-from it. These HTML files are review artifacts, not SharePoint pages.
+shipped package contract and fails if the landing icons, navigation, directory
+or sample-list bindings drift from it. These HTML files are review artifacts,
+not SharePoint pages. The native renderer also validates each List web part's
+list/view/root tokens; matching labels alone are not sufficient.
 
 **Design direction ("Nessco Tech"):** advanced technology, innovative, sleek and
 crisp, for a telecom systems integrator that builds data server racks and
-installs them on rigs. It is delivered only with native means: a custom site
+installs them on rigs. This optional direction uses only native means: a custom site
 theme (navy `#10335e` primary, cyan-leaning tints, orange accent), a Compact
 header with Neutral emphasis, an "ERP Workspaces" navigation menu, alternating
 Strong/Soft/Neutral section emphasis for visual hierarchy, and Quick Links in
@@ -812,11 +1101,16 @@ is labeled on narrow screens; SharePoint controls final responsive behavior.
 Restricted areas remain visibly limited, but hiding navigation never replaces
 permissions.
 
-Generate mockups and the review ZIP with `node tools/build_erp_mockups.mjs`.
-Generate the native packages with `python tools/build_erp_facelift_flow.py` and
+For a **new, unpublished version**, generate the native packages with
+`python tools/build_erp_facelift_flow.py` and
 `python tools/build_erp_facelift_restore.py`. Generate the offline facelift
 preview only after building the matching package with
-`python tools/build_erp_facelift_preview.py`. The preview is an approximation
+`python tools/build_erp_facelift_preview.py`, then generate the mockups and
+versioned review ZIP with `node tools/build_erp_mockups.mjs`. The package and
+review builders refuse an existing version; do not rebuild the shipped v1.1.10
+or any archived version.
+Extract the whole review ZIP so local workspace links work.
+The preview is an approximation
 derived from that package; do not redesign it independently or treat it as
 actual tenant rendering. The preview takes nothing from the mockups or from
 settings the package does not apply: the theme is not in the package, so
@@ -832,7 +1126,7 @@ facelift deployment is authorized by a successful local build.
 
 **October 22 mockup review:** the user accepted the v2 landing-page direction
 and Fluent action icons as the visual reference, not as a tenant deployment.
-The complete [review bundle](./packages/releases/ERP_Mockup_Review.zip) now contains **28 linked
+The complete [review bundle, since archived](./packages/archive/ERP_Mockup_Review.zip) then contained **28 linked
 screens**: all 26 canonical portal workspaces, an Operations Reports page and a
 searchable workspace directory (`ERP_Directory_Mockup.html`, since retired). Start from the
 directory or [landing mockup](./mockups/ERP_Command_Center_Mockup_v2.html). Individual
@@ -911,36 +1205,129 @@ not authorize writes, calendar sharing, or broadening restricted-list access.
 
 #### Site-wide native facelift (separate owner deployment)
 
-**Connector replacement v1.1.7: use the existing authorized SharePoint connection.**
+**Current release, 2026-11-03 15:05 UTC: v1.1.10 built, not deployed.**
+v1.1.10 replaces v1.1.9, which was archived before any tenant run. It is
+v1.1.9 plus these changes (the ERR-0056 open risk):
+
+- Every canvas comparison in Facelift and Restore treats `'`, `&#39;`,
+  `&#x27;` and `&apos;` as the same character. No live readback shows how
+  SharePoint stores an apostrophe, and a library title written into the
+  library directory could have one.
+- The four privacy pages now say "This page inherits access from the site;
+  it does not enforce separate restrictions." No packaged page text has an
+  apostrophe.
+- Restore v1.1.10 accepts v1.1.8, v1.1.9 and v1.1.10 backups (v1.1.3–v1.1.10
+  in all).
+
+The other 22 pages are the same as v1.1.9's (checked against the archived
+v1.1.9 ZIP: the only other differences are version labels and the comparison
+expressions). Recover with Restore v1.1.10 first (see "Failures and
+recovery"); do not rerun the Facelift or clear the lock. The v1.1.10 Apply
+recovers whether or not the four privacy pages stopped on November 2. Before
+the Apply, check that no other page stopped (recovery step 2).
+
+*Superseded 2026-11-03 15:05 UTC, kept for the record:*
+**Current release, 2026-11-03 14:20 UTC: v1.1.9 built, not deployed.**
+On November 2 the owner ran the v1.1.8 Preflight (passed, no site change:
+26 pages, 57 views), then Apply. The Apply stopped at
+`Migrated_Canvas_Mismatch` on ERP-Overview.aspx after writes (ERR-0056; see
+"Observed v1.1.8 apply failure" below). The site is partly changed and the
+failed run still holds `PortalRunLock`. v1.1.9 is v1.1.8 plus three changes:
+
+- Every canvas comparison accepts the `;` SharePoint adds to the end of any
+  inline style. v1.1.8 accepted it only on the two header colours.
+- Navigation titles may come back with `&` spelled `&amp;`. This is a
+  precaution; it was not observed live.
+- Restore v1.1.9 accepts v1.1.8 and v1.1.9 backups (v1.1.3–v1.1.9 in all).
+
+The 26 pages v1.1.9 writes are identical to v1.1.8's (checked against the
+archived v1.1.8 ZIP). Recover with Restore v1.1.9 first (see "Failures and
+recovery"); do not rerun the Facelift or clear the lock.
+
+*Added 2026-11-03 14:45 UTC:* run the v1.1.9 Apply only if Overview was the
+only page that failed on November 2. Check four pages in particular; they
+are the only ones with an apostrophe in their text (ERP-Financial-Transactions,
+ERP-Employee-Directory, ERP-Employee-Expenses, ERP-Time-Off). If any page
+besides Overview failed, v1.1.9 would most likely fail on it again, so a fix
+version is needed first. This is an open risk in ERR-0056, not an observed
+failure (recovery step 2).
+
+*Superseded 2026-11-03, kept for the record:*
+**Current release, 2026-11-02 18:07 UTC: v1.1.8 built, not deployed.**
+The owner approved the offline build, chose **Description option B**, and
+approved the existing public hero image for this test build only. The last
+loaded Restore remains **v1.1.3-r2** (owner-reported); do not assume a v1.1.7
+Apply occurred. Review the [native preview](./mockups/ERP_Facelift_Native_Preview.html),
+then import the new ZIPs into their matching existing flows and run Facelift
+**Preflight only = Yes**. Do not run Restore as an installation step, and do
+not run Apply without separate approval after Preflight.
+
+Since v1.1.8 the Facelift independently captures the four companion lists/views during read-only
+Preflight, saves their bindings, and resolves their own list/view/root tokens
+in Apply and Restore. It does not change the shared legacy Portal token behavior.
+Missing, duplicate or invalid companion prerequisites stop before writes:
+`Companion_View_Missing_Or_Invalid`. Current backups are checked against their
+canonical contract and independently captured view metadata:
+`Restore_Companion_Contract_Mismatch`, `Restore_Companion_Binding_Invalid`,
+`Restore_Companion_View_Mismatch`. Inspect the preceding Details output; do
+not edit source lists or weaken the guard to bypass a stop.
+
+**Description B:** neither current flow sends Description in a page MERGE.
+The separate optional preservation attempt remains warning-only, followed by
+mandatory critical-state readback. Restore records Description-only preflight
+drift as `Restore_Description_Preflight`, rather than blocking recovery.
+SharePoint may retain an automatic summary, especially when the original was
+blank; this does not promise byte-for-byte Description restoration. Changed
+content, publishing/checkout state or failed critical readbacks still stop.
+The frozen r2 package and its original policy are unchanged.
+
+**Historical shipping hold, 2026-11-02 17:16 UTC (fixed locally in v1.1.8):**
+do not apply archived v1.1.7. The shipped
+definition was simulated successfully, but four companion List web parts
+bound to their page's primary list/view instead of their named destinations
+(ERR-0052): Procurement exceptions -> PO Lines; Receiving receipts -> PO Lines;
+Requisitions demand -> Requisitions; Documents register -> Source Documents.
+The native preview matches all 26 packaged pages exactly, but renders labels,
+not runtime rows, so it hides this binding error. Prepare Facelift v1.1.8 and
+compatible Restore after authorization, regardless of the separate Description
+policy choice. No new package was built in this review. The older deployment
+instructions below do not override this hold; even a v1.1.7 read-only Preflight
+pass cannot detect the defect.
+
+**Connector replacement v1.1.10: use the existing authorized SharePoint connection.**
 Do not rerun the superseded v1.0.0, v1.1.0 or v1.1.1 deployment packages. The replacement
 consists of two manual Power Automate packages:
 
-- [ERP Site Facelift v1.1.7](./packages/releases/ERP_Site_Facelift_v1.1.7.zip): deployment with a
+- [ERP Site Facelift v1.1.10](./packages/releases/ERP_Site_Facelift_v1.1.10.zip): deployment with a
   **read-only preflight by default**.
-- [ERP Site Facelift Restore v1.1.7](./packages/releases/ERP_Site_Facelift_Restore_v1.1.7.zip):
+- [ERP Site Facelift Restore v1.1.10](./packages/releases/ERP_Site_Facelift_Restore_v1.1.10.zip):
   separate, owner-confirmed presentation recovery.
 
-The v1.1.7 ZIPs are locally generated artifacts only; they have **not** been
-imported into the tenant or used to restore/deploy the live site. Keep the
+The v1.1.10 ZIPs are locally generated artifacts only; they have **not** been
+imported into the tenant or used to restore/deploy the live site. (v1.1.9 was
+never imported either; it is archived.)
+*2026-11-03:* the archived v1.1.8 Facelift was imported; its Preflight passed
+and its Apply stopped part-way (ERR-0056). Keep the
 v1.1.3-r2 restore available for the known partial v1.1.2 run.
-Complete and verify that recovery before any later facelift apply. The v1.1.7
-restore accepts v1.1.3, v1.1.4, v1.1.5, v1.1.6 and v1.1.7 presentation backups; it
-does not accept the v1.1.2 backup, which remains assigned to the rebuilt v1.1.3
-Restore. Each v1.1.7 workspace canvas opens with a Strong title band, then places
+That recovery was reported complete; retain its backup and evidence. The v1.1.10
+restore accepts v1.1.3 through v1.1.10 presentation backups; it
+does not accept the v1.1.2 backup, which remains assigned to v1.1.3-r2.
+Each v1.1.10 workspace canvas (unchanged from v1.1.8 except the privacy text on four pages) opens with a Strong title band, then places
 its native List web part in the 8/12 left column and "Related workspaces" Quick
 Links (List layout) in the 4/12 right column. Documents and Readiness also carry
 the Compact "All ERP workspaces" directory. Every control in a section shares
 one section emphasis. This is a
 prepared layout, not tenant-verified responsive behavior. Offline workspace
 previews are generated from the shipped package alongside the Overview preview.
-The v1.1.7 Restore builder also requires the retained v1.1.3, v1.1.4, v1.1.5 and
-v1.1.6 release ZIPs for build-time validation only; it fails explicitly if one is
-missing. It does not inline their canvases. Restore compares each live page with
+The v1.1.10 Restore builder also requires the retained v1.1.3 through v1.1.9
+Facelift ZIPs in `packages/archive/` for build-time validation only; it fails
+explicitly if one is missing or duplicated in `releases/`. It does not inline
+their canvases. Restore compares each live page with
 the canvas rebuilt from that page's own backup, which keeps every flow
 expression under Power Automate's 8,192-character limit. It accepts the Strong
-(3) header those versions applied and the Neutral (1) header v1.1.7 applies.
+(3) header v1.1.3–v1.1.6 applied and the Neutral (1) header v1.1.7–v1.1.10 apply.
 **Do not import `ERP_Site_Facelift_Restore_v1.1.6.zip`:** one of its expressions
-exceeds the 8,192-character limit. Use the v1.1.7 Restore for v1.1.3–v1.1.7
+exceeds the 8,192-character limit. Use the v1.1.10 Restore for v1.1.3–v1.1.10
 backups. `test_definitions_respect_power_automate_limits` now checks both
 generated flows against the published action, nesting, variable, name and
 expression limits, and checks for active script content.
@@ -960,10 +1347,13 @@ workflows are separately implemented and approved. The calendar shows ERP list
 entries only; Outlook sync, employee leave, Teams/email routing and approvals
 are not connected. A privacy notice does not grant separate access: private
 data requires independently configured and verified SharePoint permissions.
-The overview hero references the public nesscogroup.com Data Centers image.
-Before go-live, copy that approved image into Site Assets, update
+The overview hero references the public nesscogroup.com Data Centers image,
+approved by the owner for v1.1.8/v1.1.9 testing only; v1.1.10 carries the
+same image unchanged for the same test.
+Before go-live, the owner must copy that approved image into ERP Site Assets
+and supply the verified path. Update
 `HERO_IMAGE_URL` in `tools/build_erp_facelift_flow.py` to the Site Assets path,
-and regenerate the package and preview.
+and generate a new-version package and its preview, never overwrite v1.1.10.
 
 It styles ordinary portal views, operational-list
 default views, and relevant visible document-library default views, preserving
@@ -976,7 +1366,7 @@ changed. The new backup folder alone receives unique caller-only permissions.
 
 **Theme boundary:** automatic palette replacement is intentionally removed.
 The connector route has no verified complete previous-palette capture, so it
-does not apply a theme it cannot restore. The approved look uses a custom
+does not apply a theme it cannot restore. The optional design mockup uses a custom
 **Nessco Tech** theme: a SharePoint admin registers it once with
 `Add-SPOTheme -Identity "Nessco Tech" -Palette <palette> -IsInverted $false`,
 using the `theme.palette` values in `tools/build_erp_site_facelift.py`. The
@@ -997,14 +1387,17 @@ This is not a pixel-identical installation of the standalone HTML preview.
    PNG/JPG files do not need renaming; supply a different server-relative
    SiteAssets path in that input if needed. The same setting drives the
    existence check, header write and readback. Image decoding is a browser check.
-3. After the prior partial deployment is confirmed restored and the v1.1.7
+3. After the prior partial deployment is confirmed restored and the v1.1.10
   package is explicitly approved for tenant use, import deployment
-  v1.1.7 as **Update** to the existing **ERP Site Facelift**
+  v1.1.10 as **Update** to the existing **ERP Site Facelift**
    only, or **Create as new** if it was never imported (disable the old copy).
-  Import v1.1.7 **ERP Site Facelift Restore** as **Create as new** only if absent;
+  Import v1.1.10 **ERP Site Facelift Restore** as **Create as new** only if absent;
    otherwise **Update** that existing Restore flow. Map both to the
    existing ERP SharePoint connection. **Never update ERP Portal Deploy,
    Refresh, Maintenance, Intake, Reconciliation, or another working flow.**
+   *2026-11-03:* the v1.1.8 Apply left a partial deployment (ERR-0056).
+   Import and run Restore v1.1.10 for it first, as described under
+   "Failures and recovery", before running the v1.1.10 Facelift.
 4. Run deployment with **Preflight only (no changes) = Yes**. It reads logo,
    publishing rules, workspace ownership/state/ETags, view bindings, lock key,
    and unpaged list/navigation metadata. A passing `Preflight_Report` means
@@ -1014,11 +1407,15 @@ This is not a pixel-identical installation of the standalone HTML preview.
    **Missing Description markers no longer require editing all 26 pages.**
    An unmarked page must exactly match the original generated ERP title,
    complete canvas, layout and actual list/view bindings. Only equivalent
-   SharePoint punctuation-entity encodings and trailing semicolons in the two
-   generated header colors are normalized. Changed content, extra controls,
+   SharePoint punctuation-entity encodings, `%20` for a space, and the `;`
+   SharePoint adds at the end of an inline style are normalized. (v1.1.8
+   accepted that `;` only in the two generated header colours, ERR-0056.)
+   Changed content, extra controls,
    wrong bindings or a name alone cannot qualify. Existing marked pages still
-   use the marker contract. Neither preflight nor apply adds/repairs Description;
-   the ownership evidence and original Description are saved in the backup.
+   use the marker contract. Preflight never repairs Description or ownership.
+   Apply may attempt warning-only preservation of a saved nonempty Description,
+   but does not manufacture an ownership marker. The original Description
+   and ownership evidence are saved in the backup.
   Failed state/ownership checks expose page-specific `Workspace_State_Details`
    or `Workspace_Ownership_Details` actions in their false branch.
 5. Only after a separate explicit owner approval for tenant apply and a passing
@@ -1034,7 +1431,8 @@ This is not a pixel-identical installation of the standalone HTML preview.
    `activation-ready.json`, and `activation-observed.json` with the original
    backup. The first activation journal is saved **before** switching home;
    the second records verified activation before audit/lock release.
-   **v1.1.2 hardening:** publish readback uses the same narrow equivalent-HTML
+   **v1.1.2 hardening, with later Description policy superseding its strict check:**
+   publish readback uses the same narrow equivalent-HTML
    normalization as legacy recognition, checks all written page fields plus
    unchanged Description, and verifies published/no-checkout state. Restore
    uses equivalent checks, rather than failing on harmless HTML re-encoding.
@@ -1060,7 +1458,7 @@ This is not a pixel-identical installation of the standalone HTML preview.
 - Once every relevant run is inactive, run **ERP Site Facelift Restore** with
   the full server-relative original backup-folder path and explicitly confirm
   inactivity. Use the v1.1.3-r2 Restore for the known v1.1.2 backup; use
-  v1.1.7 Restore for supported v1.1.3–v1.1.7 backups. The restore validates
+  v1.1.10 Restore for supported v1.1.3–v1.1.10 backups. The restore validates
   private-folder access, site/schema/version,
   original deployment identity, the exact canonical page set, current page/view
   presentation, and navigation identity before writes. It accepts the failed
@@ -1081,10 +1479,75 @@ This is not a pixel-identical installation of the standalone HTML preview.
   same backup folder; it rechecks every page and view before writing again.
   Backups and prior deployment audit entries are retained. Restoration does not
   reset the deployment's version-replay guard or undo a separately selected
-  browser theme. **The v1.1.7 restore accepts v1.1.3, v1.1.4, v1.1.5, v1.1.6 and v1.1.7 backups.**
+  browser theme. **The v1.1.10 restore accepts v1.1.3 through v1.1.10 backups.**
   Use the v1.1.3-r2 Restore for the known v1.1.2 partial apply. Backups from
   v1.1.0/v1.1.1 require their matching older recovery tools and owner review;
   they are not accepted by this restore.
+
+**Observed v1.1.8 apply failure (November 2, ERR-0056):** run
+`08584079600920279319170262862CU20` stopped at `Migrated_Canvas_Mismatch` on
+ERP-Overview.aspx ("SharePoint did not retain the expected title, canvas,
+layout or published state"). The `json()` InvalidTemplate error in the run
+history is how a readable stop appears. The owner's `Read_Migrated_Canvas`
+output shows the page saved and published: title, Home layout, published,
+not checked out. After the allowed normalization, the only difference was the
+hero image style: SharePoint stored it with a `;` added at the end
+(`max-height&#58;420px;`). v1.1.8 accepted that `;` only on the two header
+colours, and the local simulator added it only there, so the tests passed.
+From the flow order (DERIVED, not observed): the header and the pages were
+written; view styling, the menu, the homepage switch and the lock release did
+not run, so `PortalRunLock` is still held. The other 25 pages were probably
+written and verified (INFERRED; their results were not supplied).
+
+Recovery (owner steps; the assistant takes no tenant actions):
+
+1. Do not rerun the Facelift and do not delete `PortalRunLock`.
+2. From the failed run, send `Failure_Recovery_Details` and
+   `Read_Site_Presentation`, and say whether any other page failed. Say which
+   Restore version is imported and whether it is on (ERR-0014). To see which
+   pages failed, open the `Migrate_Workspaces` loop in the run and go
+   through its iterations: a failed one is marked red and its PORTAL STOP
+   names the page. Check these four pages in particular, because they are the
+   only ones with an apostrophe in their text (ERR-0056 open risk):
+   ERP-Financial-Transactions, ERP-Employee-Directory, ERP-Employee-Expenses
+   and ERP-Time-Off. *2026-11-03 15:05 UTC:* v1.1.10 covers those four, so
+   their result no longer blocks recovery. Any other failed page still does
+   (step 5).
+3. Import Restore v1.1.10 as **Update** to the existing ERP Site Facelift
+   Restore flow (**Create as new** only if absent), map the existing ERP
+   SharePoint connection, and turn it on.
+4. In a quiet window, run it with **Backup folder server-relative path** =
+   `/sites/HoustonOperationsERP/SiteAssets/ERP-Facelift-08584079600920279319170262862CU20`
+   and **I confirmed all portal/facelift runs are inactive** = Yes. It takes
+   over the failed run's lock (`Keep_Failed_Deployment_Lock`) and releases it
+   only after it saves RESTORED; if it stops, the lock stays. Expect RESTORED,
+   or RESTORED_WITH_WARNINGS for Description only. If it stops, send
+   `Restore_Preflight_Problems` or the named Details output; do not rerun it
+   blindly.
+5. After RESTORED, import Facelift v1.1.10 as **Update** to the flow that ran
+   on November 2. Run it with **Logo server-relative path** = the value used
+   on November 2 (advised: `/sites/HoustonOperationsERP/SiteAssets/Nessco-Logo.jpg`)
+   and **Preflight only (no changes)** = Yes; once that passes, run Apply
+   (Preflight = No) in a quiet window. Run the Apply only if step 2 showed
+   that no page other than Overview and the four privacy pages failed on
+   November 2. If another page failed, stop and send its PORTAL STOP: no
+   known cause explains it, so it would most likely stop again (ERR-0056).
+   Restore and the Preflight are safe to run either way. Never rerun v1.1.8
+   or v1.1.9. (*Superseded 2026-11-03 15:05 UTC:* this step used v1.1.9 and
+   required Overview to be the only failed page.) *2026-11-03 15:55 UTC:*
+   "after RESTORED" applies to the Preflight too. A Preflight run before
+   Restore stopped safely with `Workspace_Ownership_Unverified` and no
+   writes, because the v1.1.8 pages are not original ERP pages (ERR-0056).
+
+`test_v118_overview_style_semicolon_partial_apply_restores_then_current_release_applies`
+replays this sequence in the simulator with the archived v1.1.8 ZIP: v1.1.8
+stops on Overview after writing all 26 pages and the header, Restore v1.1.10
+puts everything back, v1.1.10 Apply completes and Restore undoes it again. It
+also replays the case where SharePoint stores the apostrophe as `&#39;` or
+`&#x27;`, so the four privacy pages stop too.
+`test_library_title_apostrophe_applies_and_restores_in_any_sharepoint_spelling`
+applies and restores a site with a library titled "Owner's Files" in all four
+apostrophe spellings. This is local evidence, not tenant acceptance.
 
 **Observed v1.1.2 apply failure (October 20):** Overview and Document Control
 were written and published, then failed canvas verification because SharePoint
@@ -1436,9 +1899,9 @@ Prepared future destinations do not imply their importers or business rules exis
 - `powershell/ERP Portal.ps1`: optional self-contained Windows builder; uses the already
   installed Python interpreter and an existing ERP flow export as a read-only
   package template. It does not install a worker or require additional packages.
-- `ERP_Portal_Schema.json`: versioned destination field definitions, stable
+- `schema/ERP_Portal_Schema.json`: versioned destination field definitions, stable
   source-identity conventions, private-area list and protected existing IDs.
-- `ERP_Portal_Preview.html`: responsive design illustration, explicitly marked
+- `mockups/ERP_Portal_Preview.html`: responsive design illustration, explicitly marked
   as an October 20 inventory baseline, **not live data** or an exact screenshot
   of tenant-rendered SharePoint. Native SharePoint controls the final layout.
 
@@ -1726,6 +2189,51 @@ No installation or generator run is needed when using the prepared ZIP.
 The optional Windows builder uses the already installed Python interpreter
 and an existing exported ERP flow ZIP as a read-only packaging template; it
 does not execute or change that template's workflow.
+
+**Update October 28, 2026 — v1.1.0 (built and tested locally; not yet
+imported or run in the tenant).** `ERP_Site_Inventory_v1.1.0.zip` supersedes
+v1.0.0, and the regenerated Windows builder now produces v1.1.0. Its manual
+trigger has two optional text inputs:
+
+- **Mode** (default `SCHEMA`):
+  - `SCHEMA`: site identity, theme, navigation, every list's settings,
+    columns, views, view fields and content types. No list records.
+  - `PAGES`: everything in SCHEMA plus the Site Pages records.
+  - `RECORDS`: the list catalog plus the records of the lists named in the
+    second input. Leaving the second input blank means every visible list.
+    RECORDS mode skips the per-list schema reads.
+- **List titles**: comma-separated, case-insensitive. Use it only with
+  RECORDS mode.
+
+The flow checks the inputs before it reads any records:
+- An unknown mode stops the run.
+- A list filter given outside RECORDS mode stops the run.
+- A list name that is missing, hidden or not exportable stops the run.
+- A target list with more than 19,800 items stops the run (the 100-page
+  limit).
+
+Before reading any record, the flow estimates the record requests from each
+list's ItemCount: 2 × pages of 200 per list. If that estimate plus the
+requests already used would exceed the 1,000-request budget, the run stops
+with "INVENTORY STOP: Records need about N requests … No records were read".
+In that case, rerun in RECORDS mode and name fewer lists. This cost model
+reproduces the October 20 run's measured 402 requests exactly.
+
+`COMPLETE.json` now records `version`, `mode`, `schemaExported`,
+`requestedLists` and the record estimate. A RECORDS export holds no schema,
+so `python -m tools.diag schema-baseline` rejects it with `NO_SCHEMA`, and
+`schema-audit` reports `NO_SCHEMA` as a FAIL.
+
+**Recommended first run:**
+1. Import as **Create as new**.
+2. Run once in `SCHEMA` mode.
+3. Confirm `COMPLETE.json` is present.
+4. Refresh the baseline from that export with `schema-baseline`
+   (ERR-0011/0027).
+
+Run RECORDS only when particular list records are needed. Turn off the v1.0.0
+flow and keep it until the owner decides whether to archive it. The v1.1.0
+trigger input name `text_1` has not yet been proven in this tenant.
 
 The collector creates one uniquely named
 `ERP Staging/ERP-Inventory-<UTC timestamp>-<run ID>` folder and writes separate
@@ -2376,7 +2884,7 @@ the available exports alone do not explain missing procurement activity.
 
 **Current build:** v1.0.8 (`V108-RELEASE-20261019-R1`) in
 [`powershell/ERP Live Intake.ps1`](./powershell/ERP%20Live%20Intake.ps1), a self-contained copy of
-[`LIve intake flow`](./LIve%20intake%20flow). Tests enforce identical copies.
+[`LIve intake flow`](./flows/LIve%20intake%20flow). Tests enforce identical copies.
 The standalone script has a UTF-8 BOM so Windows PowerShell 5.1 decodes the
 inherited Unicode text correctly; source parity ignores that encoding marker.
 It retains the v1.0.7A maintenance/replay state machine, source/event keys,
@@ -2467,8 +2975,8 @@ versioned, and separately deployed.
 
 | Flow | Builder file |
 |---|---|
-| Flow 1 — live intake | [`LIve intake flow`](./LIve%20intake%20flow) |
-| Flow 2 — reconciliation | [`Reconciliation flow`](./Reconciliation%20flow) |
+| Flow 1 — live intake | [`LIve intake flow`](./flows/LIve%20intake%20flow) |
+| Flow 2 — reconciliation | [`Reconciliation flow`](./flows/Reconciliation%20flow) |
 
 Do not add Flow 2 logic to the Flow 1 builder, and do not add live-intake
 logic to the Flow 2 builder. Shared contracts are duplicated deliberately and
@@ -2849,7 +3357,7 @@ queue or automatic failure bypass is included.
 Build and local regression checks:
 
 ```sh
-pwsh -NoLogo -NoProfile -File 'Reconciliation flow'
+pwsh -NoLogo -NoProfile -File 'flows/Reconciliation flow'
 python3 -m unittest discover -s tests -p 'test_flow2_backfill.py'
 ```
 
@@ -3137,7 +3645,7 @@ Before enabling repair:
 
 **Current status:** R8's bulk discovery completed a controlled live run with
 10,326 records. Subsequent bounded create-only pilots and R13 checkpointed
-writes also ran live. R15 in [`Reconciliation flow`](./Reconciliation%20flow)
+writes also ran live. R15 in [`Reconciliation flow`](./flows/Reconciliation%20flow)
 now has v1.0.8 links, 34-category classification and PR identity parity.
 A controlled R15 live run advanced checkpoint 989 -> 1039 and released its
 owner; that does not prove all categories, PR writes or overlap safety.
@@ -3891,6 +4399,25 @@ the builders (Decision 6). Release 0 is the `tools/diag/` package:
 - `manifest`, `flow-diff`, `schema-baseline` / `schema-audit` and
   `error-codes` work on the release ZIPs, owner exports and the October 20
   site inventory (schema only; list items are never read).
+- *November 2 addition:* `python -m tools.diag release-gate [ZIPs]` (default:
+  every ZIP in `packages/releases/`) scans each flow, including flows nested
+  in bundles, for Parse JSON `pattern`, expressions of 8,192+ characters,
+  case-duplicate action names, blank Set variable values, zero-argument
+  `createArray()`, function names missing from Microsoft's expression
+  reference, raw `<` in formatter JSON and action nesting over 8 levels
+  (ERR-0029). `tests/test_release_gate.py` runs it on every current release
+  and checks it still catches the archived failures. It is a static check,
+  not import or tenant acceptance.
+- *November 3 fix:* `error-codes` missed readable stops whose message is
+  built per item with `concat()` (for example
+  `concat('PORTAL STOP: ',items(...)?['spec']?['name'],' - ...')`). Four
+  current Facelift/Restore codes were missing, including
+  `Migrated_Canvas_Mismatch`, the stop the v1.1.8 Apply hit (ERR-0056).
+  `tools/diag/flowpkg.py` now also registers a stop when its `_Details`
+  expression contains a quoted stop prefix (`'PORTAL STOP:`, `'INVENTORY STOP:`,
+  `'ERP PDF STOP:` or `'PAIRED INTAKE:`); the registry has 269 codes.
+  A fifth incident fixture, `facelift-v118-overview-style-partial-apply`,
+  replays that stop as a PARTIAL_APPLY.
 - Four recorded incidents are replayed as tests (corrupted PDFs, v1.1.2
   partial apply, v1.1.7 ownership safe stop, Flow 1 `Source_Link`): 29 tests
   in `tests/test_diag_tools.py` and `tests/test_diag_incidents.py`.
@@ -3961,6 +4488,79 @@ The Health Check analyzer now also measures **ERP accuracy against the project
 roots** (project number, file name, capture time, orphaned paths, and the
 project register in both directions). Run history is still not available.
 Details: [Design: Release 1b](./docs/ERP_Diagnostic_Engine_Design.md#release-1b--flow-inventory-and-fidelity-as-built-2026-10-26).
+
+**Update (October 26, 2026) - Procurement data quality (Release 1c, built, not
+yet run).** `ERP Health Check` v1.1.0 replaces v1.0.0, which was never
+imported. It also copies the newest 30 `PO Tracker*.xlsx` workbooks into its
+export folder. They are read from the source with GET only, never changed.
+`tools/diag/procurement.py` then reports:
+- requisitions or other records whose lookup points at a deleted record;
+- vendor-name variants that split totals, and supplier values that are not
+  vendors;
+- PO Tracker imports that re-read the same file;
+- whether missing due dates are blank in the tracker or lost by the importer.
+Details: [Design: Release 1c](./docs/ERP_Diagnostic_Engine_Design.md#release-1c--procurement-data-quality-and-tracker-content-as-built-2026-10-26).
+
+**Update (November 2, 2026) - Health Check v1.1.2, resumable source reads
+(built, not imported; ERR-0004).** The 10/27 v1.1.0 run ran out of its request
+budget (995 requests) before it read four source libraries and one PO Tracker
+copy. v1.1.2 keeps the same 996-request cap: on the simulator fixtures one counted request
+costs about 4.3 to 5.9 flow actions, so a capped run already uses most of the
+approximately 6,000 daily requests every flow shares (DERIVED, not measured in
+the tenant). Instead the run can be split.
+- **Inputs.** *Part: ALL, ERP or SOURCE*: `ALL` (default: ERP site and source
+  libraries), `ERP` (ERP site only) or `SOURCE` (source libraries only).
+  *ALL/SOURCE: source library numbers*: blank for all 13, or a comma-separated
+  list of 6-digit library numbers (ALL or SOURCE only). A bad Part, a list with
+  Part ERP, or an unknown number stops the run with `HEALTH STOP` before
+  anything is read or written.
+- **Tracker reserve.** Source reads keep two requests back for each PO Tracker
+  found so far, plus one more (up to 30), so a found tracker is still copied.
+  Known limit: if one page finds two or more new trackers as the budget runs
+  out, the extra ones can still be `NOT_READ`.
+- **Resume.** `COMPLETE.json` lists the unread libraries in `resumeLibraries`.
+  If it is not blank, run Part `SOURCE` with that value, on another day to
+  respect the daily allowance.
+- **Analysis.** `python -m tools.diag health <ALL or ERP export>
+  <SOURCE export> [...] [<flows zip>]` merges the runs: each library comes from
+  the latest run that read it fully, and a tracker error clears only when a
+  run copied that file. The report adds `EXPORT_MERGED`, `SOURCE_PART_NOT_READ`
+  and `RESUME_SOURCE_LIBRARIES` and shows a "Parts" line. Exports from
+  different sites, two ALL/ERP exports, or SOURCE exports alone are refused.
+
+Import `ERP_Health_Check_v1.1.2.zip` as **Create as new** (like earlier
+versions, it is built as a new flow) and run it in place of the v1.1.0 flow.
+Tests: `python3 -m unittest tests.test_health_check tests.test_diag_health`
+(14 + 14). Local evidence only.
+
+**Update (November 2, 2026) - Health analyzer, per-library intake window
+(ERR-0008; analyzer only, no package change).** Each intake flow started on
+its own date: the 13 flows were created on 10/21, and the libraries' first
+Intake Log rows fall between 10/21 and 10/23 (600000 since 10/12). The
+analyzer had counted every library's unreferenced files from the site's first
+Intake Log row (10/12). The source → list chain therefore over-counted
+`SOURCE_NOT_INTAKEN` for 521000–526000 (DERIVED). The analyzer now:
+- starts each library's window at its own first Intake Log row, matched by
+  file key or by the library number in SourceRecordKey, SourcePath or Title.
+  It uses the site's first row only when the library has none, and the
+  finding says so;
+- ends the window when the export started, because ERP lists are read before
+  the sources;
+- adds the table columns "Intake start (basis)", "Not taken in", "Before intake
+  start" and "Changed during export", and the INFO finding
+  `SOURCE_CHANGED_BEFORE_LIBRARY_INTAKE` (outside the live window; a
+  reconciliation backfill matter, not an intake miss);
+- adds a change profile to each not-intaken finding (per day, top editors, top
+  folders, largest same minute), and the INFERRED INFO
+  `SOURCE_BULK_CHANGE_SUSPECTED` when 50 or more unreferenced files share one
+  modified minute.
+The trigger comparison found no difference to explain: every saved intake
+trigger is the same (properties-only created-or-modified, five-minute polling,
+splitOn, concurrency 3, no conditions) and points at its own library. Live
+definitions are still unreadable (ERR-0005). The 10/27 numbers can't be
+recomputed here because the raw export ZIP is not retained. The next Health
+v1.1.2 export, analyzed with this version, will show them. Tests:
+`python3 -m unittest tests.test_diag_health` (19). Local evidence only.
 
 Goal: a permanent diagnostic, observability and repair-support engine for the
 SharePoint / Power Automate ERP. Given only this repository and one exported
@@ -4033,6 +4633,633 @@ A running record of delivered work and live status. Add a dated entry for each
 release or live confirmation; keep the detailed behavior in the flow sections
 above.
 
+- **November 3, 2026 19:30 UTC - First post-template Site Inventory export is partial; template changes listed (ERR-0062, ERR-0063).**
+  The owner's ERP Site Inventory v1.1.0 PAGES run
+  `08584078739303334828266193270CU15` was downloaded with no
+  `COMPLETE.json`. It holds the site, navigation and theme files, the
+  58-list catalog, and the schema of the first 16 lists, but none of the
+  Site Pages records. It was either still running or failed on ERP Invoices;
+  the run status is needed (ERR-0063).
+
+  Compared with the 10/28 SCHEMA export (OBSERVED), the template:
+  - set the homepage to `SitePages/ProjectHome.aspx`;
+  - changed the theme to Teal;
+  - created the Events, Issue tracker list and Progress tracker list lists;
+  - grew Site Pages from 28 to 31 items;
+  - added Calendar, Project tracker, Issue tracker and Documents links to
+    the nav. The old Documents, Pages and Site contents links are gone, and
+    the old ERP list links are still there in the overflow.
+
+  Simulated with the v1.1.10 Restore: it now stops on the changed homepage
+  with 0 writes, so it is safe but undoes nothing until the homepage is
+  decided. No package rebuilt; no tenant action by the assistant.
+
+- **November 3, 2026 18:31 UTC - Facelift v1.1.10 restored and applied in the tenant; live defects logged (ERR-0058 to ERR-0061).**
+  Owner-reported screenshots: Restore run `08584078856599843521618504180CU26`
+  Succeeded; the Facelift Preflight (run `08584078852619131962696092516CU25`)
+  Succeeded; the owner then ran the Apply (run ID not shown). The site shows
+  the facelift and the "ERP Workspaces" menu, which the Apply creates only
+  after every page passes its readback (DERIVED). Owner review found:
+  Quick Links tiles and "Related workspaces" show icons with no names or
+  links (ERR-0058; Suspected: our markup lacks the per-item HTML properties
+  that SharePoint's own saved Quick Links carry, and the preview read the
+  JSON instead); the menu sits in the top bar's "…" overflow (ERR-0059;
+  Confirmed: the new node is appended after 13 existing ones); the metrics
+  panel is empty because Portal Refresh has never published a snapshot
+  (ERR-0060); and Projects lacks the project-folder link while Receiving
+  repeats Procurement's list (ERR-0061). New Prevention rule 44. The owner
+  is weighing a layout based on Microsoft's "Project management" site
+  template; Microsoft says applying a template to an existing site creates
+  a new home page and content with no automatic undo, so it must be tried on
+  a test site and rebuilt in our restorable package. ERR-0056 waits only for
+  the Apply run's evidence. No package rebuilt; no tenant action by the
+  assistant. *18:45 UTC:* the owner reports the template was applied to HOU
+  ERP itself (ERR-0062) and chose a template-style redesign as the next
+  Facelift version. Before any Restore or Facelift run, the owner sends an
+  ERP Site Inventory PAGES export so the redesign is built from the live,
+  post-template site.
+- **November 3, 2026 15:05 UTC - Facelift v1.1.10 built: the apostrophe risk is closed locally (ERR-0056).**
+  The owner chose to build the fix before any Apply. v1.1.10 removes the
+  apostrophe from the four privacy pages (ERP-Financial-Transactions,
+  ERP-Employee-Directory, ERP-Employee-Expenses, ERP-Time-Off). They now say
+  "This page inherits access from the site; it does not enforce separate
+  restrictions." Every canvas comparison in Facelift and Restore now treats
+  `'`, `&#39;`, `&#x27;` and `&apos;` as one character, because a library
+  title written into page text at run time could still carry one. The
+  simulator can re-spell `'` in each of the four ways. A new test keeps
+  packaged page text to characters seen in saved live readbacks (rule 43).
+  Compared with v1.1.9 (DERIVED from the ZIPs), apart from the package's own
+  flow ID: the Facelift differs only in 4 version labels, 6 comparison
+  expressions and the canvases of the 4 privacy pages (the other 22 pages are
+  the same); the Restore in 1 version label, 8 comparison expressions, the
+  same 4 canvases and 4 backup-version checks. Stop codes and messages are
+  unchanged (33 Facelift, 31 Restore; registry 269 codes). Restore v1.1.10
+  accepts v1.1.3–v1.1.10 backups, including the November 2 v1.1.8 backup.
+  New regressions: a library titled "Owner's Files" applies and restores in
+  all four spellings, and the same site stops v1.1.9 on 7 pages; the v1.1.8
+  replay also runs with re-spelled apostrophes. Local results: 86 focused
+  Facelift tests pass; 62 release-folder, release-gate and diagnostic tests
+  pass; release gate 0 findings across 28 flow ZIPs. Full suite: 491 tests in
+  751 seconds with no assertion failures and the same two known Windows Forms
+  setup errors (ERR-0036), so not a clean full-suite pass. Archived the v1.1.9
+  Facelift, Restore and review bundle (never imported) with unchanged bytes;
+  r2 is unchanged. SHA-256:
+  Facelift `ad4d8b3d28b3c75910b156905e4ad6f11814e9c430040e6a44841f60402fbe1a`;
+  Restore `e118fc34d690397c10e3a6305c8b8391efa63ec904674a198f717f9285397594`;
+  review `f2e3dc95d23875d9924eea3c4dc19c64238036c7b98a84387d7604516237825b`.
+  How SharePoint stores an apostrophe is still not OBSERVED.
+  Next (owner): import Restore v1.1.10 as Update and run it with the v1.1.8
+  backup folder; after RESTORED, run the Facelift v1.1.10 Preflight, then the
+  Apply, unless a page other than Overview and the four privacy pages failed
+  on November 2. Never rerun v1.1.8 or v1.1.9, and never clear the lock. Not
+  imported or run; no tenant actions or commits.
+
+- **November 3, 2026 14:45 UTC - ERR-0056 logged for closure; scanner gap split out; rule 43.**
+  The owner asked for the Overview failure to be logged so it does not happen
+  again, and to be closed once fixed. ERR-0056 now has: a note on why it was
+  missed (the Preflight writes nothing, so the Apply's readback is the first
+  real test of new markup); close criteria (Restore v1.1.9 RESTORED and lock
+  released, the November 2 page list checked, then a complete v1.1.9 Apply);
+  and an open risk. Four pages have an apostrophe in their text
+  (ERP-Financial-Transactions, ERP-Employee-Directory, ERP-Employee-Expenses,
+  ERP-Time-Off). None of the 57 saved live page readbacks shows how
+  SharePoint stores one, and the comparison does not treat `'` and `&#39;`
+  as equal. So the v1.1.9 Apply now waits until the November 2 loop shows
+  that Overview was the only failed page; Restore and the Preflight are safe
+  either way. Re-checked v1.1.9 against the live Overview readback with the
+  run's own list, view, site and library values: v1.1.8's rules reject it,
+  v1.1.9's accept it (DERIVED). The scanner gap is now its own entry,
+  ERR-0057; `error-codes` reproduces the 269-code registry byte-for-byte, and
+  `analyze` on the November 2 package quotes the registry meaning. New
+  Prevention rule 43: list every way SharePoint re-spells what a package
+  writes and cover each one for the whole class, in the comparison and the
+  simulator, before shipping. No package was rebuilt; no tenant actions or
+  commits.
+
+- **November 3, 2026 14:20 UTC - Facelift v1.1.8 Apply stopped part-way; v1.1.9 built (ERR-0056).**
+  Tenant (owner-reported, November 2): the v1.1.8 Preflight passed with no site
+  change (26 pages, 57 views); the Apply, run
+  `08584079600920279319170262862CU20`, stopped at `Migrated_Canvas_Mismatch` on
+  ERP-Overview.aspx after writing. Cause confirmed from the owner's
+  `Read_Migrated_Canvas` output: SharePoint ends every inline style with `;`,
+  and v1.1.8 accepted that only on the two header colours; the Overview hero
+  image style is the only other inline style. v1.1.9 accepts that `;` in every
+  canvas comparison in Facelift and Restore. Restore v1.1.9 accepts v1.1.3–v1.1.9
+  backups, including this one. The simulator now adds `;` to every style. The
+  pages v1.1.9 writes are identical to v1.1.8's. A new regression replays the
+  live failure, Restore v1.1.9, a v1.1.9 Apply and a second Restore. Also fixed
+  the error-code scanner, which missed four readable stops built with
+  `concat()`, including this one (registry: 269 codes). Wrote a MANUAL
+  diagnostic package and a sanitized incident fixture. `analyze` reports
+  PARTIAL_APPLY / READBACK_MISMATCH, CP-100 to CP-110, plus the expected
+  version drift (1.1.8 deployed, 1.1.9 built).
+  Local results: 83 focused Facelift tests pass; 55 diagnostic, incident,
+  pipeline and release-gate tests pass; 7 release-folder tests pass. Release
+  gate: 0 findings. Full suite: 488 tests in 792 seconds with no assertion
+  failures and the same two known Windows Forms setup errors (ERR-0036), so
+  not a clean full-suite pass. Archived the v1.1.8 Facelift, Restore and review
+  bundle with unchanged bytes; r2 is unchanged.
+  SHA-256:
+  Facelift `17a3f8ea79d2b0d6929b75c753935424ef0fbbd231ac40b7bddccc814ad6dc90`;
+  Restore `ea37f652c1cdefabc6039716afab80329994d39cd5c748c205cb74a66b2b8ba4`;
+  review `766f60ee90da5209589982a1c37a91559ee8aa4c7989b98001594506655403f4`.
+  Next (owner): send the failure evidence; import Restore v1.1.9 and run it
+  with the v1.1.8 backup folder; after RESTORED, v1.1.9 Preflight, then Apply.
+  Never rerun v1.1.8 or clear its lock. Not imported or run; no tenant actions
+  or commits.
+
+- **November 2, 2026 18:07 UTC - Facelift v1.1.8 base-UI test release.**
+  Owner approved the build, Description option B, native base UI before later
+  owner styling, and the public hero for testing. Last loaded Restore remains r2.
+  Four companion bindings now have independent Preflight/backup/Apply/Restore
+  contracts; historical backups remain supported without changing frozen r2.
+  Description is absent from page MERGEs; optional metadata failures warn and
+  critical-state failures still stop. Newly generated summaries no longer block
+  current Restore solely for cosmetic drift (ERR-0024).
+  Native rendering rejects mismatched list/view/root tokens and builder drift.
+  Health mockup uses PDF Queue/PDF Jobs columns; tables and open navigation stay
+  within tested local viewports (ERR-0052–0055).
+  Full pre-release source run: **482 tests ran, no assertion failures, two
+  known Windows Forms class-setup errors (ERR-0036)**; not a clean full-suite
+  pass. Earlier source/harness failures and their fixes remain in the error log.
+  After packaging: six focused ZIP-parity/preview tests passed. Actual released
+  definitions passed read-only Preflight, every list/view/root assertion, and
+  complete/page-publish-failure/activation-failure recovery simulations.
+  All **26 native pages equal generation from the shipped ZIP**; all 52 local
+  pages passed **208 browser cases** at 320/390/768/1440 with navigation open,
+  and 860 local-link occurrences resolve. Ten-width shell regression also
+  checks that the last menu link is not clipped. HTTP(S) was blocked throughout;
+  no live glyph/theme/image, permissions or SharePoint rendering acceptance.
+  The versioned review bundle contains both page sets and its 55 members pass
+  integrity/byte checks. Both flow ZIPs and all 28 current flow ZIPs pass the
+  release gate with 0 findings; all 30 current ZIPs pass CRC. Archived v1.1.7
+  Facelift/Restore and the unversioned review ZIP; all 65 pre-existing package
+  hashes, including r2, are preserved. Refreshed the diagnostic code registry.
+  SHA-256:
+  Facelift `071005b47ab9920763b2e78ce5991c32b85c9894d877ab38a3b778a0acfca3c4`;
+  Restore `d14b37a5be269ccedb1e5326ceaca496cf8ac4491553d6f60a50410956c60a3f`;
+  review `6e9f264c7dafaa2ef9292185bd45075943fb74ca3e71a0197871fcb07683253d`.
+  Next: owner reviews native preview, imports matching flows as Update and runs
+  **Preflight only = Yes**; separate approval before Apply. Restore is recovery,
+  not an installation step. ERP-hosted hero remains a go-live prerequisite;
+  theme/styling is owner-managed. No tenant actions or commits. Portal v1.0.3
+  remains deferred until Dispatch business-output acceptance.
+  **18:25 UTC final post-archive verification:** the complete suite ran
+  **485 tests in 615.829 seconds**, with no assertion failures and the same two
+  Windows Forms setup errors (ERR-0036). All seven release-folder/checklist
+  tests passed. All 65 old and three new ZIP hashes and bundle/output parity
+  remain unchanged; the 28-flow release gate again reports 0 findings.
+
+- **November 2, 2026 17:16 UTC - Dispatch explanation and Facelift shipping review.**
+  Owner screenshot/report shows **Processors Dispatch v1.2.2 succeeded**;
+  actual Dispatch_Summary counts and destination records are not supplied.
+  Do not confuse it with Reconciliation v1.2.2 or treat flow success as
+  PR/invoice/tracker/PDF business acceptance. Dispatch v1.2.2 changes only
+  the invalid empty-array initializer and version strings from v1.2.1;
+  it retains business-first 3+4 selection and guarded stale-request retirement.
+  Reviewed the builder, source identity checks, downstream worker/Tracker
+  paths, shared Portal/Facelift/Restore helpers and schema evidence.
+  **163 existing tests passed** across nine focused suites in 416.346 seconds;
+  release and archive ZIP hashes stayed unchanged. Three target ZIPs pass
+  the release gate. Eight directly related Python files compile and the
+  mockup generator passes `node --check`. Resolvable Dispatch writes match
+  the retained schema; the four Facelift/Restore Description write warnings
+  remain (ERR-0024). This is not a fresh tenant schema validation.
+  **New blocker ERR-0052:** an independent actual-list binding assertion
+  fails for all four companion panels after a successful simulated apply.
+  Existing tests and exact package/preview parity had not caught it.
+  **All 26 saved native previews match fresh in-memory package generation.**
+  Offline Chromium comparison of all 26 page pairs also finds matching page
+  titles, section emphasis sequence, list labels, Quick Link group headings
+  and navigation; it does not establish correct list bindings or pixel parity.
+  Mockups assume Nessco Tech theme, drawn icons and sample rows; the native
+  preview intentionally uses neutral emphasis, icon names and no runtime rows.
+  ERR-0053 records Health's incorrect sample-list contract; ERR-0054 records
+  local Overview mockup overflow (468 px document at 390 px viewport).
+  HTTP(S) was blocked throughout the browser review, so external images and
+  live SharePoint rendering were not tested. **Hold v1.1.7 apply; recommend
+  v1.1.8 plus compatible Restore**, with per-list binding tests and the
+  separate Description/hero/theme decisions. Portal v1.0.3 remains deferred
+  under option A until Dispatch output acceptance. No source fixes, package
+  rebuilds, tenant actions or commits in this review; records only.
+- **November 2, 2026 16:42 UTC - Six-task verification and Portal timing decision (local only).**
+  Independently reran 18 suites: **305 tests passed**, including the six
+  Reconciliation rotation tests, all five facelift suites and installer/package
+  parity checks. All 30 release ZIPs passed CRC checks and retained their
+  pre-test hashes; Reconciliation v1.2.2, Health Check v1.1.2 and both Facelift
+  v1.1.7 hashes match the records. Health's shipped definition matches its
+  builder; all 39 current/archived/bundled Intake triggers match with the
+  correct per-library mapping.
+  Found and fixed an offline release-gate defect (ERR-0029): malformed JSON
+  was silently skipped by a broad `ValueError` catch. Only a readable
+  non-flow bundle is now skipped; malformed standalone/nested flows fail.
+  The focused follow-up ran **61 tests, all passed** (overlaps the 305-test
+  run). Current gate: **28 flow ZIPs, zero findings**.
+  Corrected the Task 6 inference below: a successful r2 rerun can skip the
+  page MERGE entirely, so it does not prove Description-write acceptance.
+  Facelift remains built, not applied; its Description-policy decision,
+  fresh Preflight, owner apply approval and visual/access acceptance remain.
+  The six-task completion claim was too broad: Portal's installer is fixed,
+  but its readiness labels are not implemented. **Owner selected option A:**
+  wait for Dispatch v1.2.2 acceptance, then build Portal v1.0.3 once.
+  No package rebuilds, tenant actions or commits during verification.
+- **November 2, 2026 - Facelift Description-write options (analysis only; no package change).**
+  ERR-0024, checklist Task 6. Compared the four Site Pages Description writes
+  in Facelift and Restore v1.1.7 with Restore r2, which ran live on 10/23. The
+  Restore Description actions, page write and Publish have the same
+  definitions as r2. r2 restored Overview through the MERGE-with-Description
+  branch, so the write was most likely accepted, and SharePoint replaced the
+  value after publish (DERIVED; no action output kept). The follow-up
+  `ValidateUpdateListItem` steps only warn on failure. Options A (keep,
+  recommended), B (drop Description from the page MERGEs, v1.1.8) and C
+  (remove all four writes, v1.1.8) are in `packages/checklist.md` item 10 for
+  the owner. v1.1.7 stays current; the Preflight-only rerun is still owed.
+  *(16:42 correction: the branch-execution inference and unconditional
+  recommendation were too strong; see the verification entry above.)*
+- **November 2, 2026 - Portal installer regenerated (local only; no package change).**
+  ERR-0035, checklist Task 5. `powershell/ERP Portal.ps1` was regenerated from
+  `tools/build_erp_portal.py` (the shared `build_package` signature). The old
+  and new installer code produce the same Deploy, Refresh and Maintenance
+  packages as the shipped v1.0.2, apart from the per-build flow identity, so
+  v1.0.2 stays current. The fixed test exposed a second drift:
+  `mockups/ERP_Portal_Preview.html` had been missing since 10/26. It is
+  restored from the builder, byte-identical to the deleted copy.
+  `tests.test_erp_portal` 20/20, including the `pwsh` installer run. The
+  readiness-label work (Next 7) waits for an owner decision.
+- **November 2, 2026 - Intake trigger comparison and per-library intake window (local only).**
+  ERR-0008, checklist Task 4. The 13 Intake v1.2.1 ZIPs and the 26 saved
+  v1.2.0 definitions have the same trigger, each wired to its own library.
+  Each library's first Intake Log row is on a different date (10/21–10/23;
+  600000 since 10/12), so the Health analyzer's site-wide 10/12 window was
+  over-counting. `tools/diag/health.py` now uses a per-library window that ends
+  at the export start, reports files outside it separately, and adds change
+  profiles and a bulk-change flag. 5 new and 2 updated tests in
+  `tests.test_diag_health`. A global window, no export cutoff, and a threshold
+  of 49 or 51 each made a test fail as intended. Added Prevention rule 39. No
+  package or tenant change.
+- **November 2, 2026 - Health Check v1.1.2 resumable source reads (local only).**
+  Built `ERP_Health_Check_v1.1.2.zip` (SHA-256 `a8f032e7…f8d248`) for ERR-0004
+  and archived v1.1.1, which was never imported. New Part (`ALL`/`ERP`/`SOURCE`)
+  and source-library inputs, input stops before any read or write, a PO
+  Tracker request reserve, and `resumeLibraries` in `COMPLETE.json`. The
+  analyzer merges an ALL or ERP export with SOURCE exports. The 996-request cap
+  is unchanged (see the update block above). 7 new flow-simulator tests and 8
+  new analyzer tests. A sweep of budget start points and five deliberate
+  merge-rule breaks each made a test fail as intended. Added Prevention rule 38.
+  Not imported; no tenant actions.
+- **November 2, 2026 - Reconciliation v1.2.2 rotation and release gate (local only).**
+  Added `python -m tools.diag release-gate` (`tools/diag/release_gate.py`,
+  8 tests) for ERR-0029. Built `ERP_Reconciliation_v1.2.2.zip` as an Update of
+  v1.2.0 with `--reconciliation-only` and archived v1.2.0 and v1.2.1 (ERR-0047). The new
+  default, AUTO, takes the unlocked control row with the oldest `Modified`.
+  Claim and release always write that row, so a library with no new files
+  (the 10/27 Health Check counted 0 files in 518000; not confirmed in the
+  tenant), a held lock or a failing page cannot
+  block the other libraries. Rows that the claim checks would stop on (a
+  cursor that is not a whole number, or two rows with one library's name) are
+  passed over, because those stops write nothing and would repeat. If no row
+  qualifies, the run stops before any write at
+  `NO_ELIGIBLE_RECONCILIATION_LIBRARY`, which is now in the error-code
+  registry. 6 new tests use the 10/28 control-row snapshot. They check that
+  all 13 rows get a turn over 26 runs, the passed-over rows, explicit choice,
+  the empty-candidate stop, Update identity and the release gate. Four
+  deliberate code breaks (removing the lock, cursor-format or duplicate-name
+  filter, or the `Modified` ordering) each made a test fail. The first build,
+  v1.2.1, lacked the last two filters. It was rebuilt once under the same
+  number to add them, which breaks Prevention rule 25. That was corrected by
+  building v1.2.2 and archiving v1.2.1, which was never handed over and must
+  not be imported. `--reconciliation-only` now refuses to overwrite an
+  existing version. v1.2.2 SHA-256 `557c4a6c…3db0b4b`. Wrote the manual run plan: one AUTO run per day
+  after Dispatch v1.2.2 is accepted. At that rate a full pass is not feasible
+  (at least 490,000 files; at least 9,800 runs), so coverage is an owner
+  decision. Not imported; no tenant actions.
+- **November 2, 2026 - Checklist repairs: diagnostics, Tracker and PDF worker (local only).**
+  Built Health Check v1.1.1, Flow Inventory v1.0.1 and Tracker-Only v1.2.1
+  from the existing builders. Health Check now supplies explicit empty-array
+  variables and nonblank Set Variable expressions; Flow Inventory no longer
+  uses zero-argument `createArray()` fallbacks; Tracker reset now uses
+  `@string('')`. The Tracker package is an Update preserving the imported flow
+  identity, built with the new `--tracker-only` path rather than rerunning the
+  full handoffs builder. Archived the three superseded standalone ZIPs and
+  added a bounded 60-second/5-second-poll PDF worker sync wait with late-sync
+  and timeout regressions. Regenerated the embedded PDF installer, built
+  standalone worker Update v1.2.1, and archived the superseded handoffs bundle.
+  Refreshed [packages/checklist.md](./packages/checklist.md), including the
+  exact release list. `tests.test_document_processors` and
+  `tests.test_po_automation` (86 tests combined) and the
+  focused Health Check, Flow Inventory and diagnostic pipeline tests (27 tests)
+  pass. The first post-archive run found a Tracker donor path still pointing
+  into `releases/`; it now uses `archive/`. The Flow Inventory bundle-mapping
+  regression now inspects the archived bundle. Final focused run:
+  `tests.test_release_folder tests.test_document_processors
+  tests.test_health_check tests.test_flow_inventory tests.test_diag_pipeline
+  tests.test_po_automation` — 120 tests pass. The published worker and Tracker
+  ZIPs and their checksums/Update identity were verified. ERR-0001 is fixed locally;
+  Health Check request-budget work (ERR-0004), Flow Inventory's HTTP 403
+  workaround (ERR-0005), vendor data (ERR-0013) and tenant deployment/acceptance
+  remain open. No tenant actions; these local builds are not live acceptance.
+- **November 2, 2026 - Release fix checklist, archive rule and W45 report (local only).**
+  Owner rule: when a release version is superseded by its fix, move it to
+  `packages/archive/` in the same change. Added
+  [packages/checklist.md](./packages/checklist.md): the fixes still owed on each
+  of the 30 current release files, planned fix versions, an archive log and the
+  exact release file list. Added `tests/test_release_folder.py` (7 tests pass;
+  checked that it fails when a superseded file stays in `releases/`, a file is
+  in both folders, or a newer revision is archived). Nothing needed archiving
+  today; the handoffs bundle stays because it alone carries the worker update.
+  Found from code (not run): a full rerun of the processor-handoffs builder
+  would put the 13 Intake v1.2.0 ZIPs back into `releases/` and overwrite the
+  Dispatch v1.2.2 Update ZIP with a create-new package (ERR-0028). The 10/29
+  600000 run executed `Update_ERP_Project_Index`, which neither saved 600000
+  ZIP contains, so the live flow is most likely the first, pre-correction
+  v1.2.0 build (ERR-0032). Took in the W45 Operations Report: ERP Projects
+  33 → 41, PO Lines unchanged at 654, vendor variants still present (ERR-0013),
+  and requisitions 1–4 still missing from the register (ERR-0002). No tenant
+  actions.
+- **November 2, 2026 - Offline release audit and activity errors recorded.**
+  Audited 30 release ZIPs; 14 Update donor identities/connections preserved.
+  Schema audit: no missing fields, five existing Description write warnings.
+  Full isolated suite: 426 tests, one known Portal installer failure and two
+  known Windows Forms setup errors; no new archive regressions. Original
+  package/installer bytes unchanged. This is not a fully green release gate.
+  Corrected the earlier claim that failed Dispatch v1.2.1 could not write:
+  waiting-worker polling can write before its initializer fails (ERR-0049).
+  Owner's new evidence updates ERR-0032/0048 and adds ERR-0050 (526000 missing
+  source item) and ERR-0051 (525000 queue-identity guard). Intake v1.2.1 does
+  not yet prove either new incident repaired. Deployment labels trail local
+  releases; live definition fingerprints and acceptance remain unverified.
+- **October 28, 2026 - Dispatch v1.2.2 fix; superseded packages archived (local only).**
+  The owner imported Dispatch v1.2.1. Its first run failed at
+  `Initialize_RetiredRequestIds` because `createArray()` with no parameters is
+  invalid on the platform (ERR-0048, Prevention rule 35). It wrote nothing.
+  *(2026-11-02 correction: not established. `Sync_Waiting_Requests` runs
+  before the failed initializer and can write; see ERR-0049.)*
+  Built v1.2.2, which uses a literal `[]`, and added a static regression test.
+  Not yet imported. Owner screenshot of ERP Reconciliation Control confirmed
+  ERR-0047 (no run lock held). Superseded ZIPs moved from `packages/releases/`
+  to the new `packages/archive/`. Builders and tests that use them as donors now
+  read from the archive. `packages/releases/` now holds only the latest revision
+  of each package (30 files).
+- **October 28, 2026 - Dispatch v1.2.1 throughput revision; reconciliation gap logged (local only).**
+  The 10/28 RECORDS export showed Dispatch running at its 3-per-hour cap
+  (about 71 rows/day) against about 330 new rows/day. Half of PENDING was
+  older versions of a file already queued, and about 38 business rows were
+  waiting behind metadata. Built `ERP_Processors_Dispatch_v1.2.1.zip` (Update):
+  business families are selected first (3 per run) plus 4 general rows, and
+  older queued versions are retired as `SUPERSEDED` without a source read. The
+  estimated cost is about the same as today. The simulator gained a real OData
+  filter parser. 5 new tests; `tests.test_document_processors` 46 OK, and 123
+  OK in the related suites. `flow-diff` shows only the intended changes. Owner
+  report confirmed from the export: Reconciliation Control advanced only
+  519000/526000/600000 (and 518000 once, without moving its cursor). It is a
+  manual 50-item, one-library flow with no rotation (ERR-0047). Not deployed.
+- **October 28, 2026 - Processor and dispatcher package audit (offline).**
+  - Reviewed the v1.2.0 processor-handoffs release against the open processor,
+    queue, PDF and tracker findings. The current release already contains the
+    documented local fixes for dispatcher schema/import restrictions, bounded
+    fair polling, worker-outcome synchronization, binary-safe PDF staging and
+    the project-index concurrency conflict. The audit did not establish that
+    processors were healthy; local tests are not live-flow evidence.
+  - Validation: `python3 -m unittest tests.test_document_processors
+    tests.test_po_automation tests.test_flow3_procurement_import
+    tests.test_flow4_reporting` passed (119 tests). This is local structural
+    and simulator evidence, not tenant acceptance.
+  - Existing diagnostics already explain important failures. The 10/27 Health
+    Check recorded 1,542 `PENDING` of 1,959 exported Processing Queue rows,
+    54 `STALLED_BEFORE_TARGET_LISTS` findings, and Intake Log statuses of
+    `NEEDS_PROCESSOR_BUILD` (1,502) / `NEEDS_MAPPING` (861). Its source-library
+    chain table shows, for example, 600000 with 939 referenced files and 0
+    reaching a target list. See the [Health Check report](./diagnostics/health/ERP-Health-20261027T154236Z-08584084911298665961041856549CU13/health-report.md).
+    The 10/27 Flow Inventory records Dispatch Started at v1.2.0 but PDF
+    Results Stopped at v1.0.6; see its
+    [flow report](./diagnostics/health/ERP-Flows-20261027T191625Z-08584084783003071259142001155CU24/health-report.md).
+  - The full 10/28 RECORDS inventory at 15:43 UTC is newer row evidence:
+    Processing Queue 2,352 (1,863 `PENDING`, 282 `SUPERSEDED`, 186
+    `REGISTERED`, 8 `WAITING_CONTENT`, 7 `WAITING_WORKER`, 5 `UNSUPPORTED`,
+    1 `FAILED`); Intake Log 3,699 (1,794 `NEEDS_PROCESSOR_BUILD`, 962
+    `NEEDS_MAPPING`); PDF Queue 580 (526 `Queued` / "Manifest published.
+    Awaiting workstation", 50 `WorkerFailed` with the exact byte-count versus
+    manifest mismatch, 4 `Rejected`). The later Site Contents screenshot
+    shows 2,453 Processing Queue and 582 PDF Queue items; those are counts only.
+    Source archive:
+    [10/28 RECORDS inventory ZIP](./diagnostics/health/ERP-Inventory-20261028T154303Z-08584084047028355009518096721CU09.zip).
+  - The same RECORDS inventory has 2 ERP Invoices, both `DOCUMENT_ONLY` /
+    `UNVERIFIED` with invoice number, dates, currency and amounts empty; 206
+    Document Register rows are also `DOCUMENT_ONLY` / `UNVERIFIED`. The later
+    screenshot count of 3 invoices does not demonstrate extraction.
+  - These findings establish that records are accumulating before business
+    destinations, the PDF Results consumer was stopped in the available flow
+    snapshot, and current PDF worker errors are already captured in the repo;
+    no one needs to resend those worker messages or rerun the Health Check.
+    They do not prove why the v1.2.0 Dispatch selection is not advancing the
+    newer backlog, nor whether a later Results update was imported/enabled.
+    The historical `selected: 0` run predates this observed backlog and cannot
+    diagnose the current selector by itself.
+  - Owner's 10/28 Site Contents screenshots show 2,453 Processing Queue items,
+    2,519 Source Documents, 582 PDF Queue items, 654 PO Lines, 3 Invoices,
+    5 Material Demand Lines, 0 PDF Reviews/Review Lines and 0 ERP Work Orders.
+    These are list counts, not status distributions or proof of successful
+    processing. They do show that "processors aren't the issue" is not a
+    supported conclusion: the observed empty Dispatch run, open backlog and
+    incomplete/unconfirmed deployment chain remain plausible causes. PDF
+    evidence routing is not a PO Lines writer, and no Work Orders processor is
+    implemented in the current package set.
+  - Remaining evidence is limited to a Dispatch run after the backlog
+    accumulated, plus confirmation whether the corrected v1.2.0 handoffs and
+    queued PDF Results update were imported/enabled after the 10/27 Flow
+    Inventory. No full Health Check rerun, queue export, or duplicate worker
+    error capture is requested. No tenant action, package rebuild or deployment
+    occurred.
+- **October 28, 2026 - Intake error logging v1.2.1 prepared (local only).**
+  - Built 13 Update-only intake watcher revisions and the
+    `ERP_Intake_Error_Logging_v1.2.1.zip` bundle. Each preserves the existing
+    flow identity and adds a schema preflight for the verified
+    `ERP Intake Log.SourceError` field (display name `LastError`), then writes
+    the failed orchestration error message, bounded to 1,000 characters, on
+    future intake errors.
+  - Added failure stop code
+    `PAIRED INTAKE: INTAKE_LOG_DIAGNOSTIC_SCHEMA_INCOMPATIBLE`. No retry,
+    schedule, connection, reconciliation, processor, or source-system behavior
+    changed; the 16 existing error records are not backfilled.
+  - Validation: focused package tests passed; all 13 ZIPs and the outer bundle
+    passed structural, Update-mode, version, schema-field and checksum checks.
+    The attempted paired-intake integration suite is blocked during Flow 1
+    test setup by the known Linux/Windows Forms limit (ERR-0036); separate
+    package and intake-preflight tests pass. No tenant import/run or live
+    acceptance is claimed. Deploy only the 600000 Projects watcher first,
+    preserve its export, verify normal operation, and await owner review before
+    expanding to the other 12.
+- **October 28, 2026 - RECORDS export triaged against open findings (offline).**
+  - ERR-0002 is actionable: the 10/28 export shows the current 625003 project
+    at ERP Projects item ID 2; four Requisitions and four Material Demand Lines
+    still point to IDs 3/4. The owner must perform any data correction.
+  - ERR-0003 is not a proven intake-code defect. Rows 785–787 contain project
+    525007 and stored paths under its LanWin1 folder, while the 10/27 Health
+    Check matched the source files by identity and found them under project
+    root 525006. This suggests a source move after intake; timing and cause
+    remain unverified. Do not repair those rows or change the producer without
+    source history.
+  - ERR-0009 is confirmed as a current logging gap: 16 Intake Log items have
+    ERROR/retry states and empty `SourceError` values (display name `LastError`),
+    including an item created 10/27.
+    This does not establish that automatic retry is intended.
+  - Site Inventory records include IDs and system timestamps, resolving the
+    ID-matching blocker for these findings (ERR-0043).
+  - Next useful change is a scoped, move-aware reconciliation and better error
+    observability—not a broad rewrite. Full source history and full deployed
+    flow definitions remain unavailable. Details recorded in [ERROR LOG.md](./ERROR%20LOG.md)
+    and [CHAT HISTORY.txt](./CHAT%20HISTORY.txt).
+- **October 28, 2026 - Schema baseline refreshed; duplicate evidence triaged (local only).**
+  - Built a new schema baseline from the owner-run Site Inventory SCHEMA export:
+    `tools/diag/registry/schema_baseline_20261028.json`.
+  - Switched diagnostic defaults to the new baseline in
+    `tools/diag/__main__.py` and `tools/diag/pipeline.py`; retained the
+    20261020 baseline for historical tests/comparison.
+  - Validation: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents tests.test_diag_pipeline`
+    passed (42 tests).
+  - Pipeline findings normalized after the baseline refresh: prior stale-baseline
+    FAIL/WARN findings tied to ERR-0011/ERR-0027 no longer reproduce under the
+    20261028 baseline.
+  - Intake Contracts export copies were compared across
+    `packages/exports/`, `diagnostics/pipeline/ERP output/` and
+    `diagnostics/health/`: archives differ as ZIP containers but contain the
+    same 57 files with identical payload bytes.
+  - Duplicate-file scan completed for `samples/`, `diagnostics/`, and
+    `packages/exports/`; no deletions were made pending owner approval.
+- **October 28, 2026 - Repository root reorganized (local only).**
+  - At the owner's request, loose root files were sorted into folders.
+    Tracked files were moved with `git mv`.
+  - `flows/`: the `*.definition.json` snapshots and the `LIve intake flow` /
+    `Reconciliation flow` builders.
+  - `schema/`: `ERP_Portal_Schema.json` and `ERP_Schema_Reference.md`.
+  - `samples/erp-exports/`: the owner-dropped queue CSVs, the PO Tracker
+    workbook and the October 16 report PDF.
+  - `reference/company/` and `reference/data/` (new, git-ignored): company
+    documents and business reference data.
+  - The three Windows worker modules stay at the root (ERR-0044).
+  - All builder, test, registry and doc paths were updated, and every
+    relative Markdown link resolves.
+  - Full suite: 417 tests, only the known ERR-0035/0036 issues.
+  - Not committed.
+- **October 28, 2026 - ERP Site Inventory v1.1.0 built (local only).**
+  - Owner decision: update Site Inventory before running it, as the most
+    functional and flexible version.
+  - Built `ERP_Site_Inventory_v1.1.0.zip` and regenerated
+    `powershell/ERP Site Inventory.ps1`.
+  - Features: SCHEMA/PAGES/RECORDS modes, RECORDS lists chosen by name,
+    input and oversize checks, and a record-request estimate that stops the
+    run before any record is read when the budget can't cover it.
+  - See the Site Inventory section.
+  - The schema tools now reject RECORDS exports as baselines (`NO_SCHEMA`).
+  - ERR-0042 corrected: a full v1.0.0 run is estimated at about 730–790 of
+    996 requests, so "likely cannot complete" was overstated.
+  - Local tests: 116 tests across Site Inventory, intake preflight, Health
+    Check, Flow Inventory, Portal and the diagnostic engine. 1 failure, the
+    known Portal installer drift (ERR-0035).
+  - Not imported or run in the tenant.
+- **October 28, 2026 - Release history added to the error log.** Reviewed
+  every recorded package revision (README, chat history, checkpoints, git, 41
+  release ZIPs) and added ERR-0015–0036 plus Prevention rules 12–28 to
+  [ERROR LOG.md](./ERROR%20LOG.md). Notable: Parse JSON `pattern` import
+  rejection recurred three times (ERR-0015); `ERP_Site_Facelift_Restore_v1.1.6.zip`
+  is still in `packages/releases/` with an 804,843-character expression and
+  cannot import (ERR-0016/0028); platform-limit checks are per-builder, not a
+  release gate (ERR-0029). Full local suite: 405 tests, 1 failure (Portal
+  installer not regenerated after a 10/26 shared-helper change, ERR-0035) and
+  2 errors (Windows-only Flow 1 builder, ERR-0036). Pipeline audit's
+  `SourceEditor*` FAILs come from the stale 10/20 baseline (ERR-0027). Analysis
+  only; no code, package or tenant changes.
+- **October 28, 2026 - Error log completed; pre-debug data list.** A full
+  pass over chat history lines 880–4112 added ERR-0037–0041 (retained
+  PortalRunLock duplicate, AADSTS650056 app consent, placeholder URL in
+  instructions, README/flow failure-code mismatch, lost transcripts), ERR-0042
+  (Site Inventory v1.0.0 likely to exceed its request budget now; corrected
+  15:12 UTC as overstated, see the v1.1.0 entry above) and
+  Prevention rules 29–31. Listed the owner-run exports still needed before
+  debugging (see CHAT HISTORY 2026-10-28 14:56 UTC). No code or tenant changes.
+- **October 28, 2026 - Error log started.** New [ERROR LOG.md](./ERROR%20LOG.md)
+  records failed package revisions and diagnostic defects, with a template and
+  Prevention rules to read before any build. Seeded with 14 entries from the
+  October 27 Health Check and Flow Inventory exports. Correction: three of the
+  six reported DEFECTs (`FIELD_WRITTEN_NOT_IN_LIVE_SCHEMA` for `ProjectId` /
+  `RequisitionId`) are analyzer false positives — those are the REST write
+  names of live Lookup columns `Project`/`Requisition` (ERR-0001). The other
+  three DEFECTs stand. No tenant actions or code changes.
+- **October 28, 2026 - Owner resumed work.** Owner lifted the prior work pause.
+  Earlier pause statements are historical. Repository work may resume under
+  existing source-protection and change-control rules; formal scope approval
+  remains unverified. No authorization for assistant tenant actions or commits
+  is implied.
+- **October 27, 2026 - Combined diagnostic PDF.** Saved
+  `diagnostics/pipeline/Diagnostic results/ERP_Diagnostic_Results_2026-10-27.pdf`
+  at the owner's request: summary, evidence limitations, and full Health Check
+  and Flow Inventory results. Verified all source report paragraphs/table
+  cells are present in extracted PDF text and no text blocks exceed page
+  bounds; 35 pages. Findings remain unconfirmed pending investigation.
+- **October 27, 2026 - First tenant Health Check evidence received.** Owner
+  reports a roughly two-hour run; the completed export was analyzed offline.
+  Analyzer processed 55 lists and 588,047 source rows: `COMPLETE_WITH_ERRORS`,
+  eight collection errors, six DEFECT findings, 133 WARN and seven INFO.
+  Request-budget exhaustion left some resources unread. Findings require
+  confirmation against collected evidence and deployed flows before fixes;
+  this is not whole-site acceptance. Output is under
+  `diagnostics/health/ERP-Health-20261027T154236Z-08584084911298665961041856549CU13/`.
+  Flow Inventory export subsequently received: 29 owned flows, no full
+  definitions, two HTTP 403 admin collection errors. PDF Results is reported
+  Stopped; state alone does not establish a processing root cause. Combined
+  report includes flow inventory and 97 chain links. Full combined CLI runs
+  were terminated locally; linking completed using the saved health summary
+  and independently analyzed inventory, without rereading the large ZIP.
+  Earlier Health Check "not yet run" notes are historical. No backend fixes or
+  assistant tenant actions. NEMS scope work remains paused pending Paul's
+  feedback.
+- **October 27, 2026 - NEMS executive-review revision.** Updated the current
+  [Draft 1.0](./deliverables/NEMS_Scope_Document_v1.0.pdf) and
+  [tracker](./deliverables/README.md) following the audit. Owner confirmed B is
+  working for single-person use, not live multi-person operation. Hub integration
+  remains unresolved; D16 assesses feasibility and ownership, not implementation.
+  Corrected capability/status claims, data-store boundaries, exception expiry
+  and approval wording; added pilot acceptance criteria and an executive
+  decision summary. Conservative effort totals retained; review allowance is
+  not a Policy waiting period. Formal wording, same aesthetic, 16 pages, no
+  revision history. PDF content, bounds, counts, links and renders checked.
+  Owner review next; no tenant actions or commits.
+- **October 27, 2026 - Page-faithful Word mirror.** Paul requested the scope in
+  native DOCX. The primary Word file now contains 16 full-page, page-anchored
+  images rendered from the approved PDF at 300 DPI, preventing Word reflow.
+  Every embedded page render was verified byte-identical to its corresponding
+  PDF render. Use the separate
+  [editable Word copy](./deliverables/NEMS_Scope_Document_v1.0_Editable.docx)
+  for text edits; its heading navigation and logo fit were corrected. The
+  image-based mirror is for exact presentation/printing, not text editing.
+  Microsoft Word Print-to-PDF could not be run in this Linux environment;
+  final driver output remains untested. No tenant actions or commits.
+- **October 27, 2026 - NEMS scope naming correction.** Owner confirmed Bridget
+  Murphy's name for the initiative: **NEMS (Nessco Enterprise Management
+  System)**, superseding NIMS in earlier records. Current
+  [scope Draft 1.0](./deliverables/NEMS_Scope_Document_v1.0.pdf) and
+  [deliverables tracker](./deliverables/README.md) updated, including document
+  ID NEMS-GOV-001. All 16 pages verified against the prior PDF: only naming
+  changed; scope and proposed timelines unchanged. No revision history added.
+  Current priority is scope review, then governance deliverables; new feature
+  development is paused pending agreed scope. No tenant actions or commits.
+- **October 27, 2026 - NEMS Draft 1.0 audit (no scope edits).** Compared all
+  scope pages with the source secure-development policy and reviewed framework
+  claims against builders, worker, packaging and tests. Material corrections:
+  exception expiry versus deliverable deadlines; environment/approval wording;
+  Reconciliation capability and processor acceptance; source-read-only versus
+  ERP probe/export and OneDrive/local writes; explicit PDF-to-PO Lines gap;
+  dated test evidence and the assumed twelve-week pilot floor. Fifteen focused
+  local tests passed in the framework check; 438 tests discovered, full suite
+  not run. Workstream B implementation was unavailable for independent review.
+  Assessment: useful discussion draft, not yet signature-ready. Full findings
+  returned in chat; no tenant actions or commits.
+- **October 26, 2026 - Procurement data-quality diagnostics (Release 1c).**
+  Owner reviewed Operations Reports W42/W44 and asked whether the diagnostics can
+  gather what is needed to fix them; the owner chose to extend the flow to copy
+  trackers. Health Check v1.1.0 (tracker content copy, GET only on source),
+  `tools/diag/procurement.py`, `tests/test_diag_procurement.py`. Local only;
+  not imported or run.
 - **October 26, 2026 - ERP Flow Inventory + fidelity built (Release 1b).** Owner
   request: a flow that extracts what the assistant needs to see how the site and
   flows actually operate. Added `tools/build_flow_inventory_flow.py`,
@@ -4331,6 +5558,10 @@ above.
    Preserve existing portal records/configuration; do not rerun Deploy merely
    to update labels. Verify counts, freshness, review/failure states and access
    using accepted destination data before enabling any Refresh recurrence.
+   *(2026-11-02: the stale texts are listed in `packages/checklist.md` item 9,
+   with options A–C. At 16:42 UTC the owner selected A: wait for Dispatch
+   v1.2.2 acceptance, then build Portal v1.0.3 once. PR line ingestion is
+   built in Processors v1.2.x but not live-accepted.)*
 8. Extend Reporting to cover processor queue outcomes, invoice extraction and
    ingestion coverage. Existing PO/Requisition/Material Demand readers remain
    useful, but do not establish coverage of these new paths. Keep document-only,
@@ -4347,6 +5578,33 @@ above.
    **October 23: recovery done (r2 succeeded).** Remaining: rerun v1.1.7
    Preflight only with the rebuilt ownership-fix ZIPs, then owner approval
    before any apply.
+   **November 2 shipping review supersedes that next step:** hold v1.1.7
+   apply for the four wrong companion bindings (ERR-0052). Authorize a
+   corrected v1.1.8 and compatible Restore, then repeat package-derived
+   preview/binding/rollback checks and fresh Preflight before owner approval.
+   Description policy, verified ERP-hosted hero image and owner-managed theme
+   selection are separate prerequisites; mockup defects are ERR-0053/0054.
+   **November 2 18:07 update supersedes the build-authorization step:** v1.1.8
+   Facelift/Restore and the versioned review bundle are built and locally
+   verified. Owner selected Description B and the existing public hero for
+   testing; base UI first, owner styling later. Review the native preview, then
+   import matching existing flows and run v1.1.8 Preflight only. No Apply
+   without separate approval. ERP-hosted hero and real visual/access acceptance
+   remain go-live requirements; r2 remains the last owner-reported loaded Restore.
+   **November 3 update supersedes that next step:** the v1.1.8 Preflight
+   passed and its Apply stopped part-way on Overview (ERR-0056), so the site is
+   partly changed and locked. v1.1.9 Facelift/Restore are built and locally
+   verified. Next: send the failure evidence, then run Restore v1.1.9 with the
+   v1.1.8 backup folder, then v1.1.9 Preflight and Apply. Never rerun v1.1.8
+   or clear its lock. The ERP-hosted hero and visual/access acceptance remain
+   go-live requirements.
+   **November 3 15:05 update supersedes that next step:** v1.1.10 replaces
+   v1.1.9 (archived, never imported); it also covers every apostrophe
+   spelling (ERR-0056 open risk). Next: run Restore v1.1.10 with the v1.1.8
+   backup folder; after RESTORED, v1.1.10 Preflight, then Apply, provided no
+   page other than Overview and the four privacy pages stopped on November 2.
+   Never rerun v1.1.8 or v1.1.9 or clear the lock. The ERP-hosted hero and
+   visual/access acceptance remain go-live requirements.
 10. Define/build the requested seven-area sorters: Procurement,
    Requisitions/Material Demand, Engineering, Commercial, Document Control,
    Logistics and Project Management. Dedicated lists were requested, with

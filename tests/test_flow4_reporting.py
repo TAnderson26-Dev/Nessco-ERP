@@ -612,7 +612,7 @@ class ReportingPackageTests(unittest.TestCase):
             script = builder.powershell_builder(donor)
             script.encode("ascii")
             self.assertEqual((ROOT / "powershell" / builder.PS_NAME).read_text(), script)
-            self.assertEqual(json.loads((ROOT / "Flow4_Reporting.definition.json").read_text()), flow)
+            self.assertEqual(json.loads((ROOT / "flows/Flow4_Reporting.definition.json").read_text()), flow)
             if not shutil.which("pwsh"):
                 self.skipTest("PowerShell not installed")
             for starter, target in ((STARTER, tmp / "pwsh.zip"), (out, tmp / "pwsh-rebuild.zip")):

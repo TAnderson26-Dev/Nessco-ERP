@@ -110,22 +110,33 @@ Checkpoint IDs follow Requirements §3 (`CP-010` intake triggered …
 
 ## 4. ERP Health Check export (preferred whole-site capture, 2026-10-26)
 
-1. Import `packages/releases/ERP_Health_Check_v1.0.0.zip` (or run
+1. Import `packages/releases/ERP_Health_Check_v1.1.2.zip` (or run
    `powershell/ERP Health Check.ps1` on Windows to build it) with
    **Create as new** and the SharePoint connection. Turn it on.
-2. Run it manually. It takes several minutes and uses about 270 connector
-   requests. It creates and recycles one `DIAG-PROBE-<run>` item per ERP list
-   (check the site recycle bin if a probe was left).
+2. Run it manually with *Part* `ALL` and the library list blank (the
+   defaults). It creates and recycles one `DIAG-PROBE-<run>` item per ERP list
+   (check the site recycle bin if a probe was left). **2026-11-02 note:** the
+   earlier "several minutes, about 270 requests" estimate was wrong. The 10/27
+   v1.1.0 run took about 2 hours and stopped on its request budget after 995
+   requests (ERR-0004).
 3. In HOU ERP `ERP Staging`, download the folder `ERP-Health-<time>-<run>`
    (SharePoint gives a ZIP). Open `COMPLETE.json`: `COMPLETE` or
    `COMPLETE_WITH_ERRORS` are both usable; if it is missing, the run stopped.
-4. Put the ZIP in `diagnostics/inbox/` and run
-   `python -m tools.diag health diagnostics/inbox/<zip>`. Optionally add
-   portal run-history CSVs for the flows involved.
+   If `resumeLibraries` is not blank, run the flow again on another day with
+   *Part* `SOURCE` and that value as the library list, then download that
+   folder too.
+4. Put the ZIP(s) in `diagnostics/inbox/` and run
+   `python -m tools.diag health diagnostics/inbox/<ALL zip> [<SOURCE zip> ...]`.
+   Pass the ALL (or ERP) export together with any SOURCE exports; they are
+   merged into one report.
+   Optionally add portal run-history CSVs for the flows involved.
+5. v1.1.0 (2026-10-26) also copies the newest 30 `PO Tracker*.xlsx` files into
+   the export folder as `tracker-<uniqueId>.xlsx` (read from the source with
+   GET only). Download the whole folder so they are included.
 
 ## 5. ERP Flow Inventory export (flows' real state, 2026-10-26)
 
-1. Import `packages/releases/ERP_Flow_Inventory_v1.0.0.zip` (or build it with
+1. Import `packages/releases/ERP_Flow_Inventory_v1.0.1.zip` (or build it with
    `powershell/ERP Flow Inventory.ps1`) with **Create as new**.
    - Select the SharePoint connection.
    - Select or create a **Power Automate Management** connection, signed in as

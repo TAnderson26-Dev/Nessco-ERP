@@ -7,7 +7,9 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 import jsonschema
 
@@ -19,6 +21,13 @@ import build_erp_facelift_restore as restore
 import build_erp_portal as portal
 from test_erp_portal import PortalSimulator, deployed, walk
 from flow4_simulator import ActionFailed, Expression, wdl_substring
+
+
+def sharepoint_published_canvas(canvas):
+    # SharePoint ends every inline style value with ";" on publish (portal colours seen live
+    # 2026-10-20; the Overview hero image 2026-11-02, ERR-0056) and entity-encodes ":", "{" and "}".
+    return re.sub(r'style="([^"]*[^;"])"', r'style="\1;"', canvas).replace(
+        ":", "&#58;").replace("{", "&#123;").replace("}", "&#125;")
 
 
 def environment():
@@ -273,7 +282,13 @@ class FaceliftSimulator(PortalSimulator):
                 view_id = re.search(r"views\(guid'([^']+)'\)", url)[1]
                 view = next(v for v in views if v["Id"] == view_id)
                 if method == "POST":
-                    view.update(body)
+                    update = dict(body)
+                    if state.get("formatter_encodes_html") and isinstance(update.get("CustomFormatter"), str):
+                        # Tenant inventory 2026-10-28: the Portal Dashboard formatter was stored with
+                        # ">" as "&gt;"; quotes, "%" and "==" were kept.
+                        update["CustomFormatter"] = update["CustomFormatter"].replace("&", "&amp;").replace(
+                            "<", "&lt;").replace(">", "&gt;")
+                    view.update(update)
                 else:
                     result = copy.deepcopy(view)
         elif "/Navigation/GetNodeById(" in url:
@@ -285,6 +300,9 @@ class FaceliftSimulator(PortalSimulator):
                 link = dict(body, Id=len(state["child_links"]) + 100)
                 if state.get("nav_readback_lower"):
                     link["Url"] = link["Url"].lower().replace(" ", "%20")
+                if state.get("nav_title_encodes_html"):
+                    # Precaution, not observed live: titles read back with "&" as "&amp;".
+                    link["Title"] = link["Title"].replace("&", "&amp;")
                 state["child_links"].append(link)
             elif "/Children" in url:
                 result = {"value": copy.deepcopy(state["child_links"])}
@@ -337,10 +355,10 @@ class FaceliftSimulator(PortalSimulator):
                 head, _, count = row_etag.rpartition(",")
                 page["odata.etag"] = '"' + (head + "," if head else "") + str(int(count) + 1) + '"'
             if state.get("publish_normalizes"):
-                page["CanvasContent1"] = page["CanvasContent1"].replace(
-                    'style="color:#f26d32"', 'style="color:#f26d32;"').replace(
-                    'style="color:#10335e"', 'style="color:#10335e;"').replace(
-                    ":", "&#58;").replace("{", "&#123;").replace("}", "&#125;")
+                page["CanvasContent1"] = sharepoint_published_canvas(page["CanvasContent1"])
+            if state.get("publish_respells_apostrophes"):
+                # No live readback has an apostrophe yet (ERR-0056), so tests choose the stored spelling.
+                page["CanvasContent1"] = page["CanvasContent1"].replace("'", state["publish_respells_apostrophes"])
             if state.get("publish_corrupts"):
                 page[state["publish_corrupts"]] = "unexpected published content"
             if page.pop("_description_stale", False):
@@ -354,10 +372,11 @@ class FaceliftSimulator(PortalSimulator):
                 # discarding a Description sent in the list-item MERGE.
                 page["Description"] = page.pop("_page_description")
         if method == "POST" and "getbytitle('Site Pages')/items(" in url:
+            if (state.get("publish_resyncs_description") and row.get("Description") and isinstance(body, dict)
+                    and "CanvasContent1" in body and "_page_description" not in row):
+                row["_page_description"] = state["publish_resyncs_description"]
             if isinstance(body, dict) and "Description" in body:
                 row.pop("_description_stale", None)
-                if state.get("publish_resyncs_description") and "_page_description" not in row:
-                    row["_page_description"] = state["publish_resyncs_description"]
             elif (state.get("publish_regenerates_description") and isinstance(body, dict)
                     and "CanvasContent1" in body and row.get("Description")):
                 row["_description_stale"] = True
@@ -374,6 +393,118 @@ def run(data, name="facelift1", payload=None, restoring=False):
 
 
 class ConnectorFaceliftTests(unittest.TestCase):
+    def test_every_list_part_binds_its_own_list_view_and_root(self):
+        data = environment()
+        self.assertFalse(run(data).failed)
+        expected_views = {p["name"]: {p["list"]: p["view"]} for p in flow.page_specs()}
+        companions = {
+            "ERP-Procurement.aspx": ("ERP Import Exceptions", "ERP Portal - Exceptions"),
+            "ERP-Receiving.aspx": ("ERP Receipts", "ERP Portal - Workspace"),
+            "ERP-Requisitions.aspx": ("ERP Material Demand Lines", "ERP Portal - Demand"),
+            "ERP-Documents.aspx": ("ERP Document Register", "ERP Portal - Workspace"),
+        }
+        for name, (title, view) in companions.items():
+            expected_views[name][title] = view
+        for page in data["lists"]["Site Pages"]:
+            if page["FileLeafRef"] not in expected_views:
+                continue
+            parts = [json.loads(unescape(raw)) for raw in
+                     re.findall(r'data-sp-webpartdata="([^"]+)"', page["CanvasContent1"])]
+            for part in (part for part in parts if part["id"] == portal.LIST_WEBPART):
+                title = part["serverProcessedContent"]["searchablePlainTexts"]["listTitle"]
+                with self.subTest(page=page["FileLeafRef"], list=title):
+                    view = next(v for v in data["views"][title]
+                                if v["Title"] == expected_views[page["FileLeafRef"]][title])
+                    self.assertEqual(part["properties"]["selectedListId"], data["meta"][title]["Id"])
+                    self.assertEqual(part["properties"]["selectedViewId"], view["Id"])
+                    self.assertEqual(part["properties"]["selectedListUrl"],
+                                     data["meta"][title]["RootFolder"]["ServerRelativeUrl"])
+        saved = next(json.loads(v) for k, v in data["backup_files"].items()
+                     if k.endswith("presentation-before.json"))
+        self.assertEqual(sum(bool(page["companion"]) for page in saved["pages"]), 4)
+
+    def test_invalid_companion_preflight_makes_no_writes(self):
+        for mode in ("read-failure", "missing-view", "duplicate-view", "foreign-root"):
+            with self.subTest(mode=mode):
+                data = environment()
+                if mode == "read-failure":
+                    data["fail_action"] = "Read_Companion_List"
+                elif mode == "foreign-root":
+                    data["meta"]["ERP Import Exceptions"]["RootFolder"]["ServerRelativeUrl"] = "/sites/other/List"
+                else:
+                    views = data["views"]["ERP Import Exceptions"]
+                    target = next(v for v in views if v["Title"] == "ERP Portal - Exceptions")
+                    if mode == "missing-view":
+                        views.remove(target)
+                    else:
+                        views.append(dict(target, Id=portal.gid("duplicate-companion-view")))
+                self.assertTrue(run(data).failed)
+                self.assertFalse([call for call in data["calls"] if call[0] != "GET"])
+                self.assertFalse(data["backup_files"])
+
+    def test_invalid_current_companion_backup_stops_restore_before_writes(self):
+        initial = environment()
+        self.assertFalse(run(initial).failed)
+        path = next(k for k in initial["backup_files"] if k.endswith("presentation-before.json"))
+        self.assertEqual(restore.COMPANION_VERSIONS, ("1.1.8", "1.1.9", flow.VERSION))
+        for version in restore.COMPANION_VERSIONS:
+            for mode in ("valid", "missing", "wrong-list", "invalid-id", "wrong-view", "wrong-spec"):
+                with self.subTest(version=version, mode=mode):
+                    data = copy.deepcopy(initial)
+                    backup = json.loads(data["backup_files"][path])
+                    backup["version"] = version
+                    saved = next(p for p in backup["pages"] if p["spec"]["name"] == "ERP-Procurement.aspx")
+                    if mode == "missing":
+                        saved.pop("companion")
+                    elif mode == "wrong-list":
+                        saved["companion"]["list"]["Title"] = "ERP PO Lines"
+                    elif mode == "invalid-id":
+                        saved["companion"]["view"]["Id"] = "not-a-guid"
+                    elif mode == "wrong-view":
+                        saved["companion"]["view"]["Id"] = saved["view"]["Id"]
+                    elif mode == "wrong-spec":
+                        saved["spec"]["companion"]["list"] = "ERP PO Lines"
+                    data["backup_files"][path] = json.dumps(backup)
+                    data["calls"] = []
+                    sim = run(data, "restore1", {"text": flow.BACKUP_ROOT + "/ERP-Facelift-facelift1",
+                                                 "boolean": True}, restoring=True)
+                    if mode == "valid":
+                        self.assertFalse(sim.failed, sim.failed[:5])
+                        continue
+                    self.assertTrue(sim.failed)
+                    self.assertFalse([call for call in data["calls"] if call[0] != "GET"])
+
+    def test_description_option_b_keeps_only_warning_scoped_updates(self):
+        for definition in (flow.definition(), restore.definition()):
+            updates = []
+            for name, action in walk(definition["actions"]):
+                if action["type"] != "OpenApiConnection":
+                    continue
+                params = action.get("inputs", {}).get("parameters", {})
+                if params.get("parameters/method") != "POST":
+                    continue
+                body = params.get("parameters/body")
+                if isinstance(body, dict):
+                    self.assertNotIn("Description", body, name)
+                    if any(field.get("FieldName") == "Description" for field in body.get("formValues", [])):
+                        updates.append(name)
+            self.assertEqual(len(updates), 1)
+
+    def test_package_build_never_overwrites_or_exposes_a_failed_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "facelift-build-test.zip"
+            output.write_bytes(b"preserve")
+            with patch.object(portal, "package") as build:
+                with self.assertRaises(FileExistsError):
+                    flow.package("unused-starter", output, flow.NAME, {})
+                build.assert_not_called()
+            self.assertEqual(output.read_bytes(), b"preserve")
+            output.unlink()
+            with patch.object(portal, "package", side_effect=ValueError("invalid starter")):
+                with self.assertRaisesRegex(ValueError, "invalid starter"):
+                    flow.package("unused-starter", output, flow.NAME, {})
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_success_migrates_owned_pages_and_preserves_records_library_semantics(self):
         data = environment()
         rows = copy.deepcopy({t: data["lists"][t] for t in portal.EXISTING})
@@ -481,6 +612,24 @@ class ConnectorFaceliftTests(unittest.TestCase):
         self.assertTrue(sim.failed)
         self.assertEqual(data["lists"]["Site Pages"][1]["CanvasContent1"], "new human edit")
         self.assertEqual(data["welcome"], "SitePages/CollabHome.aspx")
+
+    def test_every_canvas_comparison_treats_apostrophe_spellings_as_one(self):
+        # ERR-0056 open risk: how SharePoint stores "'" is unknown, so each normalized comparison in
+        # both packages must accept every HTML spelling and still tell different text apart.
+        sim = FaceliftSimulator(flow.definition(), environment())
+        normalize = lambda text: sim.evaluate("@" + flow.normalized_canvas(portal.lit(text)))
+        spellings = ("'", "&#39;", "&#x27;", "&apos;")
+        self.assertEqual({normalize(f"<p>Owner{s}s Files</p>") for s in spellings}, {"<p>Owner's Files</p>"})
+        self.assertNotEqual(normalize("<p>Owners Files</p>"), normalize("<p>Owner's Files</p>"))
+        pair = lambda encoded, decoded: portal.lit(encoded) + "," + portal.lit(decoded)
+        for label, definition in (("facelift", flow.definition()), ("restore", restore.definition())):
+            text = json.dumps(definition, ensure_ascii=False)
+            chains = text.count(pair("&#58;", ":"))
+            with self.subTest(definition=label):
+                self.assertGreater(chains, 0)
+                for spelling in spellings[1:]:
+                    self.assertEqual(text.count(pair(spelling, "'")), chains, spelling)
+                self.assertEqual(text.count(pair(";\"", "\"").replace('"', '\\"')), chains)
 
     def test_names_dependencies_expressions_and_write_boundaries(self):
         definition = flow.definition()

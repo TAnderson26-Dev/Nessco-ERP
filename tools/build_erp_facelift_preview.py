@@ -175,6 +175,21 @@ def quick_link_cards(part):
             '<div class="ql ql-' + html.escape(layout.lower()) + '">' + "".join(cards) + '</div>')
 
 
+def list_binding(part, spec):
+    properties = part.get("properties", {})
+    for prefix, binding in (("__PORTAL_", spec),
+                            ("__FACELIFT_COMPANION_", spec.get("companion", {}))):
+        if properties.get("selectedListId") != prefix + "LIST_ID__":
+            continue
+        if (not binding or properties.get("selectedViewId") != prefix + "VIEW_ID__"
+                or properties.get("selectedListUrl") != prefix + "LIST_ROOT__"
+                or part.get("serverProcessedContent", {}).get("searchablePlainTexts", {}).get("listTitle")
+                != binding["list"]):
+            raise ValueError(f"List label, view or root does not match its binding on {spec['name']}")
+        return binding
+    raise ValueError(f"Unknown List binding on {spec['name']}")
+
+
 def render_control(control, quick_links_id, list_webpart_id, spec):
     if control["rich"] is not None:
         rich = control["rich"].replace("__FACELIFT_LIBRARIES__",
@@ -183,18 +198,21 @@ def render_control(control, quick_links_id, list_webpart_id, spec):
 
     part = control["webpart"]
     if part is None:
-        return '<div class="unknown">Unrecognized native web part</div>'
+        raise ValueError(f"Unrecognized native control on {spec['name']}")
     component_id = part.get("id")
     if component_id == quick_links_id:
         return quick_link_cards(part)
     elif component_id == list_webpart_id:
-        title = part.get("serverProcessedContent", {}).get("searchablePlainTexts", {}).get("listTitle", "SharePoint list")
-        return ('<div class="list-part"><div class="part-heading"><h3>' + html.escape(title) + '</h3>' +
+        binding = list_binding(part, spec)
+        title, view = html.escape(binding["list"]), html.escape(binding["view"])
+        return ('<div class="list-part" data-list="' + title + '" data-view="' + view +
+                '"><div class="part-heading"><h3>' + title + '</h3>' +
                 '<span>See all</span></div><div class="metrics-empty">'
                 '<strong>Runtime list data not loaded</strong>'
-                '<small>Native List web part bound at deployment to the packaged list and view. '
+                '<small>Packaged view: <strong>' + view + '</strong></small>'
+                '<small>List and view IDs are resolved independently during Preflight. '
                 'The local preview does not query or invent records.</small></div></div>')
-    return '<div class="unknown">Unrecognized native web part: ' + html.escape(part.get("title", "")) + '</div>'
+    raise ValueError(f"Unsupported native web part on {spec['name']}: {component_id}")
 
 
 EMPHASIS_NAMES = {0: "None", 1: "Neutral", 2: "Soft", 3: "Strong"}
@@ -229,6 +247,12 @@ def build(page_name=None):
     list_ids = {part["id"] for part in parts if "selectedListId" in part.get("properties", {})}
     if quick_ids != {flow.QUICK_LINKS_ID} or not list_ids.issubset({portal.LIST_WEBPART}):
         raise ValueError("Canvas contains unexpected or unsupported packaged web parts")
+    actual_lists = [list_binding(part, spec)["list"] for part in parts if part["id"] == portal.LIST_WEBPART]
+    expected_lists = [] if spec["list"] in portal.PRIVATE else [spec["list"]]
+    if spec.get("companion"):
+        expected_lists.append(spec["companion"]["list"])
+    if sorted(actual_lists) != sorted(expected_lists):
+        raise ValueError(f"Canvas List web parts do not match the destinations on {spec['name']}")
     quick_links_id, list_webpart_id = flow.QUICK_LINKS_ID, portal.LIST_WEBPART
     zones = {}
     for control in controls:
@@ -290,14 +314,14 @@ def build(page_name=None):
 .ql-waffle{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.ql-waffle .ql-item{min-height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px 12px;background:#fff;color:var(--neutralPrimary);border:1px solid var(--neutralLight);border-radius:4px;text-align:center}.ql-waffle small{display:none}
 .ql-list{display:grid;gap:2px}.ql-list .ql-item{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:12px;padding:10px 8px;border-radius:4px}.ql-list .icon-name{justify-self:center}
 .ql-compactcard{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}.ql-compactcard .ql-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;background:#fff;border:1px solid var(--neutralLight);border-radius:4px;font-size:13px}
-.ql-item:hover,.ql-item:focus-visible{border-color:var(--neutralSecondary);outline:0}.ql-list .ql-item:hover{background:var(--soft)}
+.ql-item:hover{border-color:var(--neutralSecondary)}.ql-item:focus-visible{outline:2px solid var(--link);outline-offset:2px}.ql-list .ql-item:hover{background:var(--soft)}
 .list-part{border:1px solid var(--neutralLight);background:#fff}.part-heading{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--neutralLight)}.part-heading h3{margin:0;font-size:16px;font-weight:600}.part-heading span{color:var(--strong);font-size:13px;font-weight:600}.metrics-empty{display:grid;gap:4px;padding:22px 14px}.metrics-empty small{color:var(--neutralSecondary)}
 footer{max-width:1204px;margin:auto;padding:14px 32px 28px;color:var(--neutralSecondary);font-size:12px}
-@media(max-width:760px){.site-header{flex-wrap:wrap;padding:8px 16px}.header-info{display:none}.canvas-band{padding:22px 16px}.canvas-zone{grid-template-columns:minmax(0,1fr)}.canvas-slot{grid-column:1!important}.rich h1{font-size:30px}}
+@media(max-width:760px){.site-header{flex-wrap:wrap;padding:8px 16px}.header-info{display:none}.nav-dropdown{left:auto;right:0;width:240px;min-width:0;max-width:calc(100vw - 32px)}.canvas-band{padding:22px 16px}.canvas-zone{grid-template-columns:minmax(0,1fr)}.canvas-slot{grid-column:1!important}.rich h1{font-size:30px}}
 </style>
 </head>
 <body>
-<div class="preview-note"><strong>Rendered only from the built v''' + flow.VERSION + ''' package: ''' + html.escape(preview_name) + '''.</strong> The package does not set a theme, so section emphasis is drawn in neutral greys and labeled with its packaged level; in SharePoint, Soft and Strong take the site's selected theme colors. Icons show the packaged Fluent icon name; SharePoint draws the glyph. Logo, site title, existing navigation and list rows are not in the package and appear as placeholders. <a href="''' + index_href + '''">All packaged page previews</a>.</div>
+<div class="preview-note"><strong>Rendered only from the built v''' + flow.VERSION + ''' package: ''' + html.escape(preview_name) + '''.</strong> Base UI review, not a live site screenshot. The package does not set a theme, so section emphasis is drawn in neutral greys and labeled with its packaged level; in SharePoint, Soft and Strong take the site's selected theme colors. Icons show the packaged Fluent icon name; SharePoint draws the glyph. Logo, site title, existing navigation and list rows are not in the package and appear as placeholders. List labels and view bindings are checked against the package, not the design mockups. <a href="''' + index_href + '''">All packaged page previews</a>.</div>
 <header class="site-header emphasis-''' + str(header_emphasis) + '''"><span class="logo-placeholder" title="Default logo path: ''' + logo_path + '''">Site logo<br>(Site Assets)</span><span class="site-title">Existing site title</span><nav class="site-nav" aria-label="SharePoint navigation">''' + navigation + '''</nav><div class="header-info">''' + html.escape(header_label) + '''</div></header>
 <main>''' + "".join(zone_html) + '''</main>
 <footer>Layout widths, spacing and fonts approximate SharePoint rendering of the packaged web part properties (section factors, Quick Links layoutId, List web part binding). Nothing on this page is taken from the mockups.</footer>
@@ -321,7 +345,8 @@ def main():
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
         'content="width=device-width,initial-scale=1"><title>ERP Facelift Workspace Previews</title>'
         '<h1>ERP Facelift v' + flow.VERSION + ' workspace canvas previews</h1>'
-        '<p>Generated from the shipped package; offline approximation only.</p><ul>' +
+        '<p>Generated from the shipped package; offline approximation only. '
+        '<a href="../ERP_Facelift_Native_Preview.html">Open the Overview preview</a>.</p><ul>' +
         "".join(links) + '</ul>', encoding="utf-8")
     print(f"Wrote {OUTPUT.relative_to(ROOT)}")
     print(f"Wrote {len(workspace_pages)} workspace previews to {WORKSPACE_OUTPUT.relative_to(ROOT)}")

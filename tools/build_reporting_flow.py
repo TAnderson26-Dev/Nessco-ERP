@@ -1465,7 +1465,7 @@ def main():
     donor = donor_settings(donor_path)
     flow = build_package(starter, ROOT / "packages/releases" / ZIP_NAME, donor)
     (ROOT / "powershell" / PS_NAME).write_text(powershell_builder(donor), encoding="ascii")
-    (ROOT / "Flow4_Reporting.definition.json").write_text(json.dumps(flow, indent=2), encoding="utf-8")
+    (ROOT / "flows/Flow4_Reporting.definition.json").write_text(json.dumps(flow, indent=2), encoding="utf-8")
     print(f"Built {PS_NAME} and {ZIP_NAME}. Manual only; no email.")
 
 

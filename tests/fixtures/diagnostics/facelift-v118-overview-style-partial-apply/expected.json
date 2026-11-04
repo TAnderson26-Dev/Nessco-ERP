@@ -1,0 +1,15 @@
+{
+  "overallStatus": "FAIL",
+  "outcome": "PARTIAL_APPLY",
+  "failureCode": "Migrated_Canvas_Mismatch",
+  "rootCauseClassification": "READBACK_MISMATCH",
+  "lastKnownGoodCheckpoint": "CP-100",
+  "firstKnownBadCheckpoint": "CP-110",
+  "failureBoundary": "FACELIFT",
+  "lineage": {
+    "HeroImgStyle": "VALUE_CHANGED"
+  },
+  "searchTargets": [
+    "tools/build_erp_facelift_flow.py"
+  ]
+}

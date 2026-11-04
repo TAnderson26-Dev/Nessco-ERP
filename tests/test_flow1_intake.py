@@ -59,7 +59,7 @@ class LiveIntakeTests(unittest.TestCase):
                 "resources": {},
             }))
         cls.command = [
-            "pwsh", "-NoLogo", "-NoProfile", "-File", str(ROOT / "LIve intake flow"),
+            "pwsh", "-NoLogo", "-NoProfile", "-File", str(ROOT / "flows/LIve intake flow"),
             "-StarterPackagePath", str(donor),
             "-SourceDocumentsListId", "11111111-1111-1111-1111-111111111111",
             "-IntakeLogListId", "22222222-2222-2222-2222-222222222222",
@@ -332,7 +332,7 @@ class LiveIntakeTests(unittest.TestCase):
         self.assertTrue(standalone.read_bytes().startswith(b"\xef\xbb\xbf"),
                         "Windows PowerShell 5.1 needs a BOM for the inherited Unicode text")
         self.assertEqual(standalone.read_text(encoding="utf-8-sig"),
-                         (ROOT / "LIve intake flow").read_text(encoding="utf-8-sig"))
+                         (ROOT / "flows/LIve intake flow").read_text(encoding="utf-8-sig"))
 
     def test_windows_powershell_json_escaping_keeps_same_workflow(self):
         # Exercise PS 5.1-style HTML escaping without pretending pwsh 7 is 5.1.

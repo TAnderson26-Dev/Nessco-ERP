@@ -25,7 +25,7 @@ from .manifest import WRITE_METHODS, WRITE_OPERATIONS, load_components, match_co
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASES = ROOT / "packages" / "releases"
-DEFAULT_BASELINE = Path(__file__).parent / "registry" / "schema_baseline_20261020.json"
+DEFAULT_BASELINE = Path(__file__).parent / "registry" / "schema_baseline_20261028.json"
 ERP_SITE = "HoustonOperationsERP"
 
 GUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"

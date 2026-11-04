@@ -11,8 +11,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "packages/releases/ERP_Site_Facelift_Restore_v1.1.3.zip"
-TARGET = ROOT / "packages/releases/ERP_Site_Facelift_Restore_v1.1.3-r1.zip"
+SOURCE = ROOT / "packages/archive/ERP_Site_Facelift_Restore_v1.1.3.zip"
+TARGET = ROOT / "packages/archive/ERP_Site_Facelift_Restore_v1.1.3-r1.zip"
 REVISION = "1.1.3-r1"
 
 

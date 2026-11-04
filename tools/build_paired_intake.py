@@ -475,7 +475,7 @@ def reconciliation_baseline(starter):
         copied_starter = directory / starter.name
         shutil.copy2(starter, copied_starter)
         script = directory / "Reconciliation.ps1"
-        script.write_text((ROOT / "Reconciliation flow").read_text(encoding="utf-8-sig"),
+        script.write_text((ROOT / "flows/Reconciliation flow").read_text(encoding="utf-8-sig"),
                           encoding="utf-8-sig")
         result = subprocess.run(
             ["pwsh", "-NoLogo", "-NoProfile", "-File", str(script)],

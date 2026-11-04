@@ -26,7 +26,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION = "1.3.0"
 OUTPUT_NAME = f"ERP_Procurement_Import_v{VERSION}.zip"
-DEFINITION_SNAPSHOT = "Flow3_ProcurementImport.definition.json"
+DEFINITION_SNAPSHOT = "flows/Flow3_ProcurementImport.definition.json"
 POWERSHELL_BUILDER = "ERP Procurement.ps1"
 EXCEL_PLACEHOLDERS = {"source": "__EXCEL_SOURCE__", "drive": "__EXCEL_DRIVE__",
                       "scriptId": "__EXCEL_SCRIPT_ID__"}

@@ -70,7 +70,7 @@ def build_package(starter, output, contract, *, name=None, description=None):
             for path, value in files.items():
                 out.writestr(path, json.dumps(value, indent=2))
 
-build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(encoding='utf-8-sig')), name=NAME, description='Manual ERP health check: full ERP export, ERP-only write probe, read-only source metadata.')
+build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(encoding='utf-8-sig')), name=NAME, description='Manual ERP health check: full ERP export, ERP-only write probe, read-only source metadata and PO Tracker content.')
 '@
     $contract = @'
 {
@@ -93,7 +93,18 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "inputs": {
         "schema": {
           "type": "object",
-          "properties": {},
+          "properties": {
+            "text": {
+              "type": "string",
+              "default": "ALL",
+              "title": "Part: ALL, ERP or SOURCE"
+            },
+            "text_1": {
+              "type": "string",
+              "default": "",
+              "title": "ALL/SOURCE: source library numbers, comma-separated (blank = all)"
+            }
+          },
           "required": []
         }
       },
@@ -119,10 +130,199 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "type": "Compose",
       "inputs": "@concat('/sites/HoustonOperationsERP/ERP Staging/',outputs('Run_Id'))"
     },
+    "Part": {
+      "runAfter": {
+        "Export_Folder": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(empty(trim(coalesce(triggerBody()?['text'],''))),'ALL',toUpper(trim(coalesce(triggerBody()?['text'],''))))"
+    },
+    "Requested_Input": {
+      "runAfter": {
+        "Part": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@split(coalesce(triggerBody()?['text_1'],''),',')",
+        "select": "@trim(item())"
+      }
+    },
+    "Requested_Libraries": {
+      "runAfter": {
+        "Requested_Input": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Requested_Input')",
+        "where": "@not(empty(item()))"
+      }
+    },
+    "Source_Catalog": {
+      "runAfter": {
+        "Requested_Libraries": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": [
+        {
+          "root": "518000 Projects",
+          "id": "a604db52-2519-4829-9d5f-2d61645b87bf",
+          "token": "518000"
+        },
+        {
+          "root": "519000 Projects",
+          "id": "be4cd923-42d7-443f-a7c9-47b58147f69a",
+          "token": "519000"
+        },
+        {
+          "root": "520000 Projects",
+          "id": "ed3838ee-5896-4e18-9992-f87b7c6f10d6",
+          "token": "520000"
+        },
+        {
+          "root": "521000 Projects",
+          "id": "8da3bb46-b10f-4a69-8403-bea69331a791",
+          "token": "521000"
+        },
+        {
+          "root": "522000 Projects",
+          "id": "d8ae3bac-04d4-4a5f-a133-4a52754b236a",
+          "token": "522000"
+        },
+        {
+          "root": "523000 Projects",
+          "id": "03e8dc34-b267-4d7e-bacd-f60c68d4164e",
+          "token": "523000"
+        },
+        {
+          "root": "524000 Projects",
+          "id": "56b77d41-79e5-488b-87ae-23794e0e8e43",
+          "token": "524000"
+        },
+        {
+          "root": "525000 Projects",
+          "id": "c599cdeb-ff2e-4d56-9db7-fc5653ce1c8c",
+          "token": "525000"
+        },
+        {
+          "root": "526000 Projects",
+          "id": "0c9c8559-17f6-47c1-ab34-0a334e5bceac",
+          "token": "526000"
+        },
+        {
+          "root": "600000 Projects",
+          "id": "494e1496-2d79-4408-b7f7-b61c009de82d",
+          "token": "600000"
+        },
+        {
+          "root": "700000 Projects",
+          "id": "37a5a269-ce08-4ac4-bffa-e2e733e17d9a",
+          "token": "700000"
+        },
+        {
+          "root": "800000 Projects",
+          "id": "43af5797-6672-4916-858a-d1548f2ef8aa",
+          "token": "800000"
+        },
+        {
+          "root": "900000 Projects Dubai",
+          "id": "1e65178c-dc66-4234-8e96-8eeacc9096c5",
+          "token": "900000"
+        }
+      ]
+    },
+    "Unknown_Libraries": {
+      "runAfter": {
+        "Source_Catalog": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Requested_Libraries')",
+        "where": "@not(contains(createArray('518000','519000','520000','521000','522000','523000','524000','525000','526000','600000','700000','800000','900000'),item()))"
+      }
+    },
+    "Selected_Sources": {
+      "runAfter": {
+        "Unknown_Libraries": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@outputs('Source_Catalog')",
+        "where": "@or(empty(body('Requested_Libraries')),contains(body('Requested_Libraries'),item()?['token']))"
+      }
+    },
+    "Check_Part": {
+      "runAfter": {
+        "Selected_Sources": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@contains(createArray('ALL','ERP','SOURCE'),outputs('Part'))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Part_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('HEALTH STOP: ','Part ',outputs('Part'),' is not ALL, ERP or SOURCE. Nothing was read or written.'))"
+          }
+        }
+      }
+    },
+    "Check_Library_Filter": {
+      "runAfter": {
+        "Check_Part": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@or(not(equals(outputs('Part'),'ERP')),empty(body('Requested_Libraries')))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Library_Filter_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('HEALTH STOP: ','A library list applies only to Part ALL or SOURCE. Nothing was read or written.'))"
+          }
+        }
+      }
+    },
+    "Check_Libraries": {
+      "runAfter": {
+        "Check_Library_Filter": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@empty(body('Unknown_Libraries'))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Library_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('HEALTH STOP: ','Unknown source library ',join(body('Unknown_Libraries'),', '),'. Use the 6-digit numbers, for example 600000. Nothing was read or written.'))"
+          }
+        }
+      }
+    },
     "Initialize_RequestCount": {
       "type": "InitializeVariable",
       "runAfter": {
-        "Export_Folder": [
+        "Check_Libraries": [
           "Succeeded"
         ]
       },
@@ -187,10 +387,27 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       }
     },
-    "Initialize_Errors": {
+    "Initialize_EmptyArray": {
       "type": "InitializeVariable",
       "runAfter": {
         "Initialize_ListCatalog": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "EmptyArray",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Initialize_Errors": {
+      "type": "InitializeVariable",
+      "runAfter": {
+        "Initialize_EmptyArray": [
           "Succeeded"
         ]
       },
@@ -255,9 +472,26 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       }
     },
-    "Create_Export_Folder": {
+    "Initialize_TrackerFiles": {
+      "type": "InitializeVariable",
       "runAfter": {
         "Initialize_ProbeSteps": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "TrackerFiles",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Create_Export_Folder": {
+      "runAfter": {
+        "Initialize_TrackerFiles": [
           "Succeeded"
         ]
       },
@@ -292,16 +526,20 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "type": "Compose",
       "inputs": {
         "schemaVersion": "ERP-HEALTH-CHECK-1",
-        "version": "1.0.0",
+        "version": "1.1.2",
         "site": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
         "sourceSite": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
         "runId": "@outputs('Run_Id')",
         "startedUtc": "@utcNow()",
+        "part": "@outputs('Part')",
+        "requestedLibraries": "@body('Requested_Libraries')",
+        "sourceLibraries": "@if(equals(outputs('Part'),'ERP'),variables('EmptyArray'),body('Selected_Sources'))",
+        "parts": "ALL = ERP part then source part. ERP = site, lists, fields, records and probes. SOURCE = source library metadata and PO Tracker copies only; analyze it together with the ALL or ERP export it resumes.",
         "inventoryCompatible": "lists-1.json and <listId>-fields-N.json match ERP Site Inventory.",
         "records": "Every record of every visible ERP list and library (ERP Staging excluded).",
         "probe": "Visible generic ERP lists: create DIAG-PROBE item, read back, update, recycle.",
-        "source": "Read-only file metadata of the approved source libraries; no content.",
-        "budget": "996 connector requests; unread resources are listed in errors.json.",
+        "source": "Read-only file metadata of the approved source libraries; content only of the newest 30 'PO Tracker*.xlsx' files (GET), copied into this export folder.",
+        "budget": "996 connector requests. Source reads keep 2 requests per PO Tracker found (up to 30) for the tracker copies. Unread resources are listed in errors.json; COMPLETE.json resumeLibraries is the library list for a Part SOURCE run.",
         "consistency": "Sequential read, not a transactionally consistent snapshot.",
         "completion": "COMPLETE.json status COMPLETE only when errors.json is empty.",
         "privacy": "ERP data is alpha test data (owner decision 2026-10-26); folder inherits ERP Staging access."
@@ -333,14 +571,14 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         "authentication": "@parameters('$authentication')"
       }
     },
-    "Site_Resources": {
+    "Site_Resource_List": {
       "runAfter": {
         "Write_Start": [
           "Succeeded"
         ]
       },
-      "type": "Foreach",
-      "foreach": [
+      "type": "Compose",
+      "inputs": [
         {
           "key": "site-web",
           "uri": "_api/web?$select=Id,Title,Url,ServerRelativeUrl,HasUniqueRoleAssignments,LastItemModifiedDate,LastItemUserModifiedDate,Created"
@@ -361,7 +599,16 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
           "key": "lists",
           "uri": "_api/web/lists?$select=*,HasUniqueRoleAssignments,RootFolder/ServerRelativeUrl&$expand=RootFolder&$top=200"
         }
-      ],
+      ]
+    },
+    "Site_Resources": {
+      "runAfter": {
+        "Site_Resource_List": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@if(equals(outputs('Part'),'SOURCE'),variables('EmptyArray'),outputs('Site_Resource_List'))",
       "actions": {
         "Site_Start": {
           "type": "SetVariable",
@@ -508,7 +755,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                       },
                       "inputs": {
                         "name": "NextUri",
-                        "value": ""
+                        "value": "@string('')"
                       }
                     },
                     "Site_Catalog_Page": {
@@ -523,7 +770,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "Site_Catalog_Rows": {
                           "runAfter": {},
                           "type": "Foreach",
-                          "foreach": "@coalesce(body('Site_Read')?['value'],createArray())",
+                          "foreach": "@coalesce(body('Site_Read')?['value'],variables('EmptyArray'))",
                           "actions": {
                             "Site_Append": {
                               "type": "AppendToArrayVariable",
@@ -584,7 +831,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         },
                         "inputs": {
                           "name": "NextUri",
-                          "value": ""
+                          "value": "@string('')"
                         }
                       }
                     }
@@ -602,7 +849,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "resource": "@items('Site_Resources')?['key']",
                         "code": "NOT_READ",
                         "utc": "@utcNow()",
-                        "reason": "@if(greater(variables('RequestCount'),994),'REQUEST_BUDGET_REACHED','UNSAFE_CONTINUATION_URL')",
+                        "reason": "@if(lessOrEquals(variables('RequestCount'),994),'UNSAFE_CONTINUATION_URL','REQUEST_BUDGET_REACHED')",
                         "statusCode": null,
                         "detail": ""
                       }
@@ -617,7 +864,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     },
                     "inputs": {
                       "name": "NextUri",
-                      "value": ""
+                      "value": "@string('')"
                     }
                   }
                 }
@@ -663,7 +910,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                 },
                 "inputs": {
                   "name": "NextUri",
-                  "value": ""
+                  "value": "@string('')"
                 }
               }
             }
@@ -833,7 +1080,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                       },
                       "inputs": {
                         "name": "NextUri",
-                        "value": ""
+                        "value": "@string('')"
                       }
                     },
                     "Fields_Next": {
@@ -875,7 +1122,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         },
                         "inputs": {
                           "name": "NextUri",
-                          "value": ""
+                          "value": "@string('')"
                         }
                       }
                     }
@@ -893,7 +1140,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "resource": "@concat(items('Inspect_Lists')?['Id'],'-fields')",
                         "code": "NOT_READ",
                         "utc": "@utcNow()",
-                        "reason": "@if(greater(variables('RequestCount'),994),'REQUEST_BUDGET_REACHED','UNSAFE_CONTINUATION_URL')",
+                        "reason": "@if(lessOrEquals(variables('RequestCount'),994),'UNSAFE_CONTINUATION_URL','REQUEST_BUDGET_REACHED')",
                         "statusCode": null,
                         "detail": ""
                       }
@@ -908,7 +1155,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     },
                     "inputs": {
                       "name": "NextUri",
-                      "value": ""
+                      "value": "@string('')"
                     }
                   }
                 }
@@ -954,7 +1201,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                 },
                 "inputs": {
                   "name": "NextUri",
-                  "value": ""
+                  "value": "@string('')"
                 }
               }
             }
@@ -1117,7 +1364,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                           },
                           "inputs": {
                             "name": "NextUri",
-                            "value": ""
+                            "value": "@string('')"
                           }
                         },
                         "Items_Next": {
@@ -1159,7 +1406,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                             },
                             "inputs": {
                               "name": "NextUri",
-                              "value": ""
+                              "value": "@string('')"
                             }
                           }
                         }
@@ -1177,7 +1424,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                             "resource": "@concat(items('Inspect_Lists')?['Id'],'-items')",
                             "code": "NOT_READ",
                             "utc": "@utcNow()",
-                            "reason": "@if(greater(variables('RequestCount'),994),'REQUEST_BUDGET_REACHED','UNSAFE_CONTINUATION_URL')",
+                            "reason": "@if(lessOrEquals(variables('RequestCount'),994),'UNSAFE_CONTINUATION_URL','REQUEST_BUDGET_REACHED')",
                             "statusCode": null,
                             "detail": ""
                           }
@@ -1192,7 +1439,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         },
                         "inputs": {
                           "name": "NextUri",
-                          "value": ""
+                          "value": "@string('')"
                         }
                       }
                     }
@@ -1238,7 +1485,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     },
                     "inputs": {
                       "name": "NextUri",
-                      "value": ""
+                      "value": "@string('')"
                     }
                   }
                 }
@@ -1266,7 +1513,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
               "runAfter": {},
               "inputs": {
                 "name": "ProbeId",
-                "value": ""
+                "value": "@string('')"
               }
             },
             "Probe_Reset_Steps": {
@@ -1556,65 +1803,12 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       },
       "type": "Foreach",
-      "foreach": [
-        {
-          "root": "518000 Projects",
-          "id": "a604db52-2519-4829-9d5f-2d61645b87bf"
-        },
-        {
-          "root": "519000 Projects",
-          "id": "be4cd923-42d7-443f-a7c9-47b58147f69a"
-        },
-        {
-          "root": "520000 Projects",
-          "id": "ed3838ee-5896-4e18-9992-f87b7c6f10d6"
-        },
-        {
-          "root": "521000 Projects",
-          "id": "8da3bb46-b10f-4a69-8403-bea69331a791"
-        },
-        {
-          "root": "522000 Projects",
-          "id": "d8ae3bac-04d4-4a5f-a133-4a52754b236a"
-        },
-        {
-          "root": "523000 Projects",
-          "id": "03e8dc34-b267-4d7e-bacd-f60c68d4164e"
-        },
-        {
-          "root": "524000 Projects",
-          "id": "56b77d41-79e5-488b-87ae-23794e0e8e43"
-        },
-        {
-          "root": "525000 Projects",
-          "id": "c599cdeb-ff2e-4d56-9db7-fc5653ce1c8c"
-        },
-        {
-          "root": "526000 Projects",
-          "id": "0c9c8559-17f6-47c1-ab34-0a334e5bceac"
-        },
-        {
-          "root": "600000 Projects",
-          "id": "494e1496-2d79-4408-b7f7-b61c009de82d"
-        },
-        {
-          "root": "700000 Projects",
-          "id": "37a5a269-ce08-4ac4-bffa-e2e733e17d9a"
-        },
-        {
-          "root": "800000 Projects",
-          "id": "43af5797-6672-4916-858a-d1548f2ef8aa"
-        },
-        {
-          "root": "900000 Projects Dubai",
-          "id": "1e65178c-dc66-4234-8e96-8eeacc9096c5"
-        }
-      ],
+      "foreach": "@if(equals(outputs('Part'),'ERP'),variables('EmptyArray'),body('Selected_Sources'))",
       "actions": {
         "Source_Meta_Guard": {
           "runAfter": {},
           "type": "If",
-          "expression": "@lessOrEquals(variables('RequestCount'),994)",
+          "expression": "@lessOrEquals(add(variables('RequestCount'),mul(2,min(add(length(variables('TrackerFiles')),1),30))),994)",
           "actions": {
             "Source_Meta_Read": {
               "runAfter": {},
@@ -1767,7 +1961,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
             "Source_Guard": {
               "runAfter": {},
               "type": "If",
-              "expression": "@and(lessOrEquals(variables('RequestCount'),994),startsWith(variables('NextUri'),'_api/web'))",
+              "expression": "@and(lessOrEquals(add(variables('RequestCount'),mul(2,min(add(length(variables('TrackerFiles')),1),30))),994),startsWith(variables('NextUri'),'_api/web'))",
               "actions": {
                 "Source_Read": {
                   "runAfter": {},
@@ -1876,13 +2070,49 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                       },
                       "inputs": {
                         "name": "NextUri",
-                        "value": ""
+                        "value": "@string('')"
+                      }
+                    },
+                    "Source_Trackers": {
+                      "runAfter": {
+                        "Source_Save": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Query",
+                      "inputs": {
+                        "from": "@coalesce(body('Source_Read')?['value'],variables('EmptyArray'))",
+                        "where": "@and(equals(string(item()?['FSObjType']),'0'),startsWith(toLower(coalesce(item()?['FileLeafRef'],'')),'po tracker'),endsWith(toLower(coalesce(item()?['FileLeafRef'],'')),'.xlsx'))"
+                      }
+                    },
+                    "Source_Tracker_Rows": {
+                      "runAfter": {
+                        "Source_Trackers": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Foreach",
+                      "foreach": "@body('Source_Trackers')",
+                      "actions": {
+                        "Source_Tracker_Append": {
+                          "type": "AppendToArrayVariable",
+                          "runAfter": {},
+                          "inputs": {
+                            "name": "TrackerFiles",
+                            "value": "@items('Source_Tracker_Rows')"
+                          }
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "concurrency": {
+                          "repetitions": 1
+                        }
                       }
                     },
                     "Source_Next": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Source_Save": [
+                        "Source_Tracker_Rows": [
                           "Succeeded"
                         ]
                       },
@@ -1918,7 +2148,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         },
                         "inputs": {
                           "name": "NextUri",
-                          "value": ""
+                          "value": "@string('')"
                         }
                       }
                     }
@@ -1936,7 +2166,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "resource": "@concat('source-',items('Inspect_Sources')?['id'],'-items')",
                         "code": "NOT_READ",
                         "utc": "@utcNow()",
-                        "reason": "@if(greater(variables('RequestCount'),994),'REQUEST_BUDGET_REACHED','UNSAFE_CONTINUATION_URL')",
+                        "reason": "@if(lessOrEquals(add(variables('RequestCount'),mul(2,min(add(length(variables('TrackerFiles')),1),30))),994),'UNSAFE_CONTINUATION_URL','REQUEST_BUDGET_REACHED')",
                         "statusCode": null,
                         "detail": ""
                       }
@@ -1951,7 +2181,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     },
                     "inputs": {
                       "name": "NextUri",
-                      "value": ""
+                      "value": "@string('')"
                     }
                   }
                 }
@@ -1997,7 +2227,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                 },
                 "inputs": {
                   "name": "NextUri",
-                  "value": ""
+                  "value": "@string('')"
                 }
               }
             }
@@ -2010,9 +2240,214 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         }
       }
     },
-    "Write_Probes": {
+    "Write_Trackers": {
       "runAfter": {
         "Inspect_Sources": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+          "connectionName": "shared_sharepointonline",
+          "operationId": "HttpRequest"
+        },
+        "parameters": {
+          "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+          "parameters/method": "POST",
+          "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='trackers.json',overwrite=false)",
+          "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+          },
+          "parameters/body": "@string(reverse(sort(variables('TrackerFiles'),'Modified')))"
+        },
+        "authentication": "@parameters('$authentication')"
+      }
+    },
+    "Inspect_Trackers": {
+      "runAfter": {
+        "Write_Trackers": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@take(reverse(sort(variables('TrackerFiles'),'Modified')),30)",
+      "actions": {
+        "Tracker_Guard": {
+          "runAfter": {},
+          "type": "If",
+          "expression": "@lessOrEquals(variables('RequestCount'),994)",
+          "actions": {
+            "Tracker_Read": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetFileContentByPath"
+                },
+                "parameters": {
+                  "dataset": "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects",
+                  "inferContentType": false,
+                  "path": "@replace(items('Inspect_Trackers')?['FileRef'],'/sites/SystemsIntegrationProjects','')"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Tracker_Count": {
+              "type": "IncrementVariable",
+              "runAfter": {
+                "Tracker_Read": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "inputs": {
+                "name": "RequestCount",
+                "value": 2
+              }
+            },
+            "Tracker_Outcome": {
+              "runAfter": {
+                "Tracker_Count": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(actions('Tracker_Read')?['status'],'Succeeded')",
+              "actions": {
+                "Tracker_Save": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "CreateFile"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "folderPath": "@replace(outputs('Export_Folder'),'/sites/HoustonOperationsERP','')",
+                      "name": "@concat('tracker-',toLower(items('Inspect_Trackers')?['UniqueId']),'.xlsx')",
+                      "body": "@base64ToBinary(body('Tracker_Read')?['$content'])"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Tracker_Save_Error": {
+                  "type": "AppendToArrayVariable",
+                  "runAfter": {
+                    "Tracker_Save": [
+                      "Failed",
+                      "TimedOut"
+                    ]
+                  },
+                  "inputs": {
+                    "name": "Errors",
+                    "value": {
+                      "resource": "@concat('tracker-',toLower(items('Inspect_Trackers')?['UniqueId']))",
+                      "code": "SAVE_FAILED",
+                      "utc": "@utcNow()",
+                      "reason": "",
+                      "statusCode": "@outputs('Tracker_Save')?['statusCode']",
+                      "detail": "@take(string(coalesce(body('Tracker_Save'),actions('Tracker_Save')?['error'],'')),1500)"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Tracker_Read_Error": {
+                    "type": "AppendToArrayVariable",
+                    "runAfter": {},
+                    "inputs": {
+                      "name": "Errors",
+                      "value": {
+                        "resource": "@concat('tracker-',toLower(items('Inspect_Trackers')?['UniqueId']))",
+                        "code": "READ_FAILED",
+                        "utc": "@utcNow()",
+                        "reason": "@items('Inspect_Trackers')?['FileRef']",
+                        "statusCode": "@outputs('Tracker_Read')?['statusCode']",
+                        "detail": "@take(string(coalesce(body('Tracker_Read'),actions('Tracker_Read')?['error'],'')),1500)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Tracker_Not_Read": {
+                "type": "AppendToArrayVariable",
+                "runAfter": {},
+                "inputs": {
+                  "name": "Errors",
+                  "value": {
+                    "resource": "@concat('tracker-',toLower(items('Inspect_Trackers')?['UniqueId']))",
+                    "code": "NOT_READ",
+                    "utc": "@utcNow()",
+                    "reason": "REQUEST_BUDGET_REACHED",
+                    "statusCode": null,
+                    "detail": ""
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Trackers_Over_Limit": {
+      "runAfter": {
+        "Inspect_Trackers": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "If",
+      "expression": "@greater(length(variables('TrackerFiles')),30)",
+      "actions": {
+        "Trackers_Record_Limit": {
+          "type": "AppendToArrayVariable",
+          "runAfter": {},
+          "inputs": {
+            "name": "Errors",
+            "value": {
+              "resource": "trackers",
+              "code": "NOT_READ",
+              "utc": "@utcNow()",
+              "reason": "@concat(string(sub(length(variables('TrackerFiles')),30)),' older PO Tracker file(s) beyond the 30-file limit; metadata is in trackers.json')",
+              "statusCode": null,
+              "detail": ""
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    },
+    "Write_Probes": {
+      "runAfter": {
+        "Trackers_Over_Limit": [
           "Succeeded",
           "Failed",
           "TimedOut",
@@ -2068,9 +2503,36 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         "authentication": "@parameters('$authentication')"
       }
     },
-    "Completion": {
+    "Unread_Sources": {
       "runAfter": {
         "Write_Errors": [
+          "Succeeded",
+          "Failed",
+          "TimedOut",
+          "Skipped"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@if(equals(outputs('Part'),'ERP'),variables('EmptyArray'),body('Selected_Sources'))",
+        "where": "@contains(string(variables('Errors')),concat('source-',item()?['id'],'-'))"
+      }
+    },
+    "Unread_Source_Tokens": {
+      "runAfter": {
+        "Unread_Sources": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Unread_Sources')",
+        "select": "@item()?['token']"
+      }
+    },
+    "Completion": {
+      "runAfter": {
+        "Unread_Source_Tokens": [
           "Succeeded",
           "Failed",
           "TimedOut",
@@ -2084,9 +2546,13 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         "completedUtc": "@utcNow()",
         "status": "@if(empty(variables('Errors')),'COMPLETE','COMPLETE_WITH_ERRORS')",
         "errorCount": "@length(variables('Errors'))",
+        "part": "@outputs('Part')",
+        "requestedLibraries": "@body('Requested_Libraries')",
         "catalogListCount": "@length(variables('ListCatalog'))",
         "probeCount": "@length(variables('ProbeResults'))",
-        "sourceLibraries": 13,
+        "sourceLibraries": "@length(if(equals(outputs('Part'),'ERP'),variables('EmptyArray'),body('Selected_Sources')))",
+        "resumeLibraries": "@join(body('Unread_Source_Tokens'),',')",
+        "trackersFound": "@length(variables('TrackerFiles'))",
         "connectorRequestsWithoutRetries": "@variables('RequestCount')",
         "folder": "@outputs('Export_Folder')"
       }
@@ -2123,7 +2589,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $work "build.py"), $code, $utf8)
     [System.IO.File]::WriteAllText((Join-Path $work "contract.json"), $contract, $utf8)
-    $output = Join-Path $OutputDirectory "ERP_Health_Check_v1.0.0.zip"
+    $output = Join-Path $OutputDirectory "ERP_Health_Check_v1.1.2.zip"
     & $PythonPath (Join-Path $work "build.py") $StarterPackage $output (Join-Path $work "contract.json")
     if ($LASTEXITCODE -ne 0) { throw "Health check ZIP build failed." }
     Write-Host "Built: $output" -ForegroundColor Green

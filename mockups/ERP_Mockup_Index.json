@@ -1,8 +1,9 @@
 {
-  "generatedAt": "2026-10-23T14:04:09.216Z",
+  "generatedAt": "2026-11-03T15:03:06.369Z",
+  "packageVersion": "1.1.10",
   "tenantDeployed": false,
-  "theme": "Nessco Tech (custom SharePoint theme)",
-  "visualApproval": "Tech-theme redesign awaiting owner review",
+  "theme": "Nessco Tech (optional custom SharePoint theme; not installed by the package)",
+  "visualApproval": "Base UI review; owner will manage later theme and styling",
   "pages": [
     "ERP_Command_Center_Mockup_v2.html",
     "ERP_Projects_Mockup.html",

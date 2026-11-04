@@ -93,7 +93,18 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "inputs": {
         "schema": {
           "type": "object",
-          "properties": {},
+          "properties": {
+            "text": {
+              "type": "string",
+              "default": "SCHEMA",
+              "title": "Mode: SCHEMA, PAGES or RECORDS"
+            },
+            "text_1": {
+              "type": "string",
+              "default": "",
+              "title": "RECORDS only: list titles, comma-separated (blank = all)"
+            }
+          },
           "required": []
         }
       },
@@ -119,10 +130,81 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "type": "Compose",
       "inputs": "@concat('/sites/HoustonOperationsERP/ERP Staging/',outputs('Run_Id'))"
     },
+    "Mode": {
+      "runAfter": {
+        "Export_Folder": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": "@if(empty(trim(coalesce(triggerBody()?['text'],''))),'SCHEMA',toUpper(trim(coalesce(triggerBody()?['text'],''))))"
+    },
+    "Requested_Input": {
+      "runAfter": {
+        "Mode": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@split(coalesce(triggerBody()?['text_1'],''),',')",
+        "select": "@toLower(trim(item()))"
+      }
+    },
+    "Requested_Names": {
+      "runAfter": {
+        "Requested_Input": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Requested_Input')",
+        "where": "@not(empty(item()))"
+      }
+    },
+    "Check_Mode": {
+      "runAfter": {
+        "Requested_Names": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@contains(createArray('SCHEMA','PAGES','RECORDS'),outputs('Mode'))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Mode_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('INVENTORY STOP: ','Mode ',outputs('Mode'),' is not SCHEMA, PAGES or RECORDS. Nothing was read or written.'))"
+          }
+        }
+      }
+    },
+    "Check_List_Filter": {
+      "runAfter": {
+        "Check_Mode": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@or(equals(outputs('Mode'),'RECORDS'),empty(body('Requested_Names')))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "List_Filter_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('INVENTORY STOP: ','A list filter applies only to RECORDS mode. Nothing was read or written.'))"
+          }
+        }
+      }
+    },
     "Initialize_RequestCount": {
       "type": "InitializeVariable",
       "runAfter": {
-        "Export_Folder": [
+        "Check_List_Filter": [
           "Succeeded"
         ]
       },
@@ -204,9 +286,26 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       }
     },
-    "Create_Export_Folder": {
+    "Initialize_RecordEstimate": {
+      "type": "InitializeVariable",
       "runAfter": {
         "Initialize_ViewCatalog": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "RecordEstimate",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Create_Export_Folder": {
+      "runAfter": {
+        "Initialize_RecordEstimate": [
           "Succeeded"
         ]
       },
@@ -230,6 +329,39 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
           }
         },
         "authentication": "@parameters('$authentication')"
+      }
+    },
+    "Inventory_Contract": {
+      "runAfter": {
+        "Create_Export_Folder": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": {
+        "schemaVersion": "ERP-SITE-INVENTORY-1",
+        "version": "1.1.0",
+        "site": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+        "runId": "@outputs('Run_Id')",
+        "startedUtc": "@utcNow()",
+        "mode": "@outputs('Mode')",
+        "requestedLists": "@body('Requested_Names')",
+        "schema": "SCHEMA and PAGES: fields, views, view fields and content types of every list, including hidden lists. RECORDS: list catalog only.",
+        "records": "SCHEMA: none. PAGES: Site Pages only. RECORDS: the named visible lists, or every visible non-user-information list when none are named.",
+        "permissions": "Inheritance flags only. No ACLs, role assignments or membership.",
+        "excluded": [
+          "Document/attachment bytes",
+          "Version history",
+          "Hidden/system list records",
+          "External sites",
+          "Power Automate definitions",
+          "Tenant administration"
+        ],
+        "navigation": "Top-level nodes and two child levels; deeper navigation is not traversed.",
+        "budget": "1000 connector requests per run, excluding retries; record reads are estimated from ItemCount and refused before reading if they cannot fit.",
+        "consistency": "Sequential read, not a transactionally consistent snapshot.",
+        "completion": "Only COMPLETE.json indicates all requested reads succeeded.",
+        "privacy": "Business records may be sensitive; folder inherits ERP Staging access."
       }
     },
     "Write_Start": {
@@ -256,35 +388,6 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
           "parameters/body": "@string(outputs('Inventory_Contract'))"
         },
         "authentication": "@parameters('$authentication')"
-      }
-    },
-    "Inventory_Contract": {
-      "runAfter": {
-        "Create_Export_Folder": [
-          "Succeeded"
-        ]
-      },
-      "type": "Compose",
-      "inputs": {
-        "schemaVersion": "ERP-SITE-INVENTORY-1",
-        "version": "1.0.0",
-        "site": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
-        "runId": "@outputs('Run_Id')",
-        "startedUtc": "@utcNow()",
-        "records": "Visible non-user-information lists and libraries, including Site Pages.",
-        "permissions": "Inheritance flags only. No ACLs, role assignments or membership.",
-        "excluded": [
-          "Document/attachment bytes",
-          "Version history",
-          "Hidden/system list records",
-          "External sites",
-          "Power Automate definitions",
-          "Tenant administration"
-        ],
-        "navigation": "Top-level nodes and two child levels; deeper navigation is not traversed.",
-        "consistency": "Sequential read, not a transactionally consistent snapshot.",
-        "completion": "Only COMPLETE.json indicates all requested reads succeeded.",
-        "privacy": "Business records may be sensitive; folder inherits ERP Staging access."
       }
     },
     "Site_Resources": {
@@ -537,386 +640,172 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         }
       }
     },
-    "Inspect_Lists": {
+    "Eligible_Lists": {
       "runAfter": {
         "Site_Resources": [
           "Succeeded"
         ]
       },
-      "type": "Foreach",
-      "foreach": "@variables('ListCatalog')",
+      "type": "Query",
+      "inputs": {
+        "from": "@variables('ListCatalog')",
+        "where": "@and(equals(item()?['Hidden'],false),not(equals(item()?['BaseTemplate'],112)))"
+      }
+    },
+    "Eligible_Titles": {
+      "runAfter": {
+        "Eligible_Lists": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Eligible_Lists')",
+        "select": "@toLower(item()?['Title'])"
+      }
+    },
+    "Unknown_Lists": {
+      "runAfter": {
+        "Eligible_Titles": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Requested_Names')",
+        "where": "@not(contains(body('Eligible_Titles'),item()))"
+      }
+    },
+    "Check_Requested_Lists": {
+      "runAfter": {
+        "Unknown_Lists": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@empty(body('Unknown_Lists'))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Unknown_Lists_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('INVENTORY STOP: ','Not found, hidden or not exportable: ',join(body('Unknown_Lists'),', '),'. Check the list titles.'))"
+          }
+        }
+      }
+    },
+    "Record_Targets": {
+      "runAfter": {
+        "Check_Requested_Lists": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Eligible_Lists')",
+        "where": "@or(and(equals(outputs('Mode'),'PAGES'),equals(item()?['BaseTemplate'],119)),and(equals(outputs('Mode'),'RECORDS'),or(empty(body('Requested_Names')),contains(body('Requested_Names'),toLower(item()?['Title'])))))"
+      }
+    },
+    "Oversize_Lists": {
+      "runAfter": {
+        "Record_Targets": [
+          "Succeeded"
+        ]
+      },
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Record_Targets')",
+        "where": "@greater(coalesce(item()?['ItemCount'],0),19800)"
+      }
+    },
+    "Oversize_Titles": {
+      "runAfter": {
+        "Oversize_Lists": [
+          "Succeeded"
+        ]
+      },
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Oversize_Lists')",
+        "select": "@item()?['Title']"
+      }
+    },
+    "Check_List_Size": {
+      "runAfter": {
+        "Oversize_Titles": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@empty(body('Oversize_Titles'))",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Oversize_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('INVENTORY STOP: ','More than 19800 items (100-page limit): ',join(body('Oversize_Titles'),', ')))"
+          }
+        }
+      }
+    },
+    "Schema_Phase": {
+      "runAfter": {
+        "Check_List_Size": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@not(equals(outputs('Mode'),'RECORDS'))",
       "actions": {
-        "Reset_Views": {
-          "type": "SetVariable",
+        "Inspect_Lists": {
           "runAfter": {},
-          "inputs": {
-            "name": "ViewCatalog",
-            "value": []
-          }
-        },
-        "List_Resources": {
-          "runAfter": {
-            "Reset_Views": [
-              "Succeeded"
-            ]
-          },
           "type": "Foreach",
-          "foreach": [
-            {
-              "key": "fields",
-              "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/fields?$select=*,SchemaXml&$top=200')"
-            },
-            {
-              "key": "views",
-              "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/views?$top=200')"
-            },
-            {
-              "key": "content-types",
-              "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/ContentTypes?$top=200')"
-            }
-          ],
+          "foreach": "@variables('ListCatalog')",
           "actions": {
-            "List_Start": {
+            "Reset_Views": {
               "type": "SetVariable",
               "runAfter": {},
               "inputs": {
-                "name": "NextUri",
-                "value": "@items('List_Resources')?['uri']"
+                "name": "ViewCatalog",
+                "value": []
               }
             },
-            "List_Reset_Page": {
-              "type": "SetVariable",
+            "List_Resources": {
               "runAfter": {
-                "List_Start": [
+                "Reset_Views": [
                   "Succeeded"
                 ]
               },
-              "inputs": {
-                "name": "PageNumber",
-                "value": 0
-              }
-            },
-            "List_Pages": {
-              "type": "Until",
-              "runAfter": {
-                "List_Reset_Page": [
-                  "Succeeded"
-                ]
-              },
-              "expression": "@equals(variables('NextUri'),'')",
-              "limit": {
-                "count": 100,
-                "timeout": "PT1H"
-              },
-              "actions": {
-                "List_Check_Budget": {
-                  "runAfter": {},
-                  "type": "If",
-                  "expression": "@lessOrEquals(variables('RequestCount'),996)",
-                  "actions": {},
-                  "else": {
-                    "actions": {
-                      "List_Budget_Error": {
-                        "runAfter": {},
-                        "type": "Compose",
-                        "inputs": "@int('INVENTORY STOP: 1000-connector-request safety limit reached; partial export retained.')"
-                      }
-                    }
-                  }
-                },
-                "List_Check_Uri": {
-                  "runAfter": {
-                    "List_Check_Budget": [
-                      "Succeeded"
-                    ]
-                  },
-                  "type": "If",
-                  "expression": "@startsWith(variables('NextUri'),'_api/web')",
-                  "actions": {},
-                  "else": {
-                    "actions": {
-                      "List_Uri_Error": {
-                        "runAfter": {},
-                        "type": "Compose",
-                        "inputs": "@int('INVENTORY STOP: Unexpected continuation URL; partial export retained.')"
-                      }
-                    }
-                  }
-                },
-                "List_Read": {
-                  "runAfter": {
-                    "List_Check_Uri": [
-                      "Succeeded"
-                    ]
-                  },
-                  "type": "OpenApiConnection",
-                  "inputs": {
-                    "host": {
-                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                      "connectionName": "shared_sharepointonline",
-                      "operationId": "HttpRequest"
-                    },
-                    "parameters": {
-                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
-                      "parameters/method": "GET",
-                      "parameters/uri": "@variables('NextUri')",
-                      "parameters/headers": {
-                        "Accept": "application/json;odata=nometadata",
-                        "Content-Type": "application/json;odata=nometadata"
-                      }
-                    },
-                    "authentication": "@parameters('$authentication')"
-                  }
-                },
-                "List_Count": {
-                  "type": "IncrementVariable",
-                  "runAfter": {
-                    "List_Read": [
-                      "Succeeded"
-                    ]
-                  },
-                  "inputs": {
-                    "name": "RequestCount",
-                    "value": 2
-                  }
-                },
-                "List_Page": {
-                  "type": "IncrementVariable",
-                  "runAfter": {
-                    "List_Count": [
-                      "Succeeded"
-                    ]
-                  },
-                  "inputs": {
-                    "name": "PageNumber",
-                    "value": 1
-                  }
-                },
-                "List_Save": {
-                  "runAfter": {
-                    "List_Page": [
-                      "Succeeded"
-                    ]
-                  },
-                  "type": "OpenApiConnection",
-                  "inputs": {
-                    "host": {
-                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                      "connectionName": "shared_sharepointonline",
-                      "operationId": "HttpRequest"
-                    },
-                    "parameters": {
-                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
-                      "parameters/method": "POST",
-                      "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Inspect_Lists')?['Id'],'-',items('List_Resources')?['key'],'-',string(variables('PageNumber')),'.json')}',overwrite=false)",
-                      "parameters/headers": {
-                        "Accept": "application/json;odata=nometadata",
-                        "Content-Type": "application/json;odata=nometadata"
-                      },
-                      "parameters/body": "@string(body('List_Read'))"
-                    },
-                    "authentication": "@parameters('$authentication')"
-                  }
-                },
-                "List_Catalog": {
-                  "runAfter": {
-                    "List_Save": [
-                      "Succeeded"
-                    ]
-                  },
-                  "type": "If",
-                  "expression": "@equals(items('List_Resources')?['key'],'views')",
-                  "actions": {
-                    "List_Catalog_Rows": {
-                      "runAfter": {},
-                      "type": "Foreach",
-                      "foreach": "@body('List_Read')?['value']",
-                      "actions": {
-                        "List_Append": {
-                          "type": "AppendToArrayVariable",
-                          "runAfter": {},
-                          "inputs": {
-                            "name": "ViewCatalog",
-                            "value": "@items('List_Catalog_Rows')"
-                          }
-                        }
-                      },
-                      "runtimeConfiguration": {
-                        "concurrency": {
-                          "repetitions": 1
-                        }
-                      }
-                    }
-                  },
-                  "else": {
-                    "actions": {}
-                  }
-                },
-                "List_Next": {
-                  "type": "SetVariable",
-                  "runAfter": {
-                    "List_Catalog": [
-                      "Succeeded"
-                    ]
-                  },
-                  "inputs": {
-                    "name": "NextUri",
-                    "value": "@replace(coalesce(body('List_Read')?['odata.nextLink'],body('List_Read')?['@odata.nextLink'],''),'https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/','')"
-                  }
-                }
-              }
-            },
-            "List_Complete": {
-              "runAfter": {
-                "List_Pages": [
-                  "Succeeded"
-                ]
-              },
-              "type": "If",
-              "expression": "@empty(variables('NextUri'))",
-              "actions": {},
-              "else": {
-                "actions": {
-                  "List_Truncated": {
-                    "runAfter": {},
-                    "type": "Compose",
-                    "inputs": "@int('INVENTORY STOP: 100-page resource limit reached; export is incomplete.')"
-                  }
-                }
-              }
-            }
-          },
-          "runtimeConfiguration": {
-            "concurrency": {
-              "repetitions": 1
-            }
-          }
-        },
-        "View_Fields": {
-          "runAfter": {
-            "List_Resources": [
-              "Succeeded"
-            ]
-          },
-          "type": "Foreach",
-          "foreach": "@variables('ViewCatalog')",
-          "actions": {
-            "Check_View_Budget": {
-              "runAfter": {},
-              "type": "If",
-              "expression": "@lessOrEquals(variables('RequestCount'),996)",
-              "actions": {},
-              "else": {
-                "actions": {
-                  "View_Budget_Error": {
-                    "runAfter": {},
-                    "type": "Compose",
-                    "inputs": "@int('INVENTORY STOP: 1000-connector-request safety limit reached; partial export retained.')"
-                  }
-                }
-              }
-            },
-            "Read_View_Fields": {
-              "runAfter": {
-                "Check_View_Budget": [
-                  "Succeeded"
-                ]
-              },
-              "type": "OpenApiConnection",
-              "inputs": {
-                "host": {
-                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                  "connectionName": "shared_sharepointonline",
-                  "operationId": "HttpRequest"
-                },
-                "parameters": {
-                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
-                  "parameters/method": "GET",
-                  "parameters/uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/views(guid''',items('View_Fields')?['Id'],''')/ViewFields')",
-                  "parameters/headers": {
-                    "Accept": "application/json;odata=nometadata",
-                    "Content-Type": "application/json;odata=nometadata"
-                  }
-                },
-                "authentication": "@parameters('$authentication')"
-              }
-            },
-            "Count_View_Requests": {
-              "type": "IncrementVariable",
-              "runAfter": {
-                "Read_View_Fields": [
-                  "Succeeded"
-                ]
-              },
-              "inputs": {
-                "name": "RequestCount",
-                "value": 2
-              }
-            },
-            "Save_View_Fields": {
-              "runAfter": {
-                "Count_View_Requests": [
-                  "Succeeded"
-                ]
-              },
-              "type": "OpenApiConnection",
-              "inputs": {
-                "host": {
-                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                  "connectionName": "shared_sharepointonline",
-                  "operationId": "HttpRequest"
-                },
-                "parameters": {
-                  "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
-                  "parameters/method": "POST",
-                  "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Inspect_Lists')?['Id'],'-view-',items('View_Fields')?['Id'],'-fields.json')}',overwrite=false)",
-                  "parameters/headers": {
-                    "Accept": "application/json;odata=nometadata",
-                    "Content-Type": "application/json;odata=nometadata"
-                  },
-                  "parameters/body": "@string(body('Read_View_Fields'))"
-                },
-                "authentication": "@parameters('$authentication')"
-              }
-            }
-          },
-          "runtimeConfiguration": {
-            "concurrency": {
-              "repetitions": 1
-            }
-          }
-        },
-        "Business_Records": {
-          "runAfter": {
-            "View_Fields": [
-              "Succeeded"
-            ]
-          },
-          "type": "If",
-          "expression": "@and(equals(items('Inspect_Lists')?['Hidden'],false),not(equals(items('Inspect_Lists')?['BaseTemplate'],112)))",
-          "actions": {
-            "Record_Resources": {
-              "runAfter": {},
               "type": "Foreach",
               "foreach": [
                 {
-                  "key": "@concat(items('Inspect_Lists')?['Id'],'-items')",
-                  "uri": "@if(equals(items('Inspect_Lists')?['BaseType'],1),concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/items?$select=*,HasUniqueRoleAssignments,File/Length,File/UniqueId,File/ServerRelativeUrl,Folder/ServerRelativeUrl&$expand=File,Folder&$orderby=Id asc&$top=200'),concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/items?$select=*,HasUniqueRoleAssignments&$orderby=Id asc&$top=200'))"
+                  "key": "fields",
+                  "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/fields?$select=*,SchemaXml&$top=200')"
+                },
+                {
+                  "key": "views",
+                  "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/views?$top=200')"
+                },
+                {
+                  "key": "content-types",
+                  "uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/ContentTypes?$top=200')"
                 }
               ],
               "actions": {
-                "Record_Start": {
+                "List_Start": {
                   "type": "SetVariable",
                   "runAfter": {},
                   "inputs": {
                     "name": "NextUri",
-                    "value": "@items('Record_Resources')?['uri']"
+                    "value": "@items('List_Resources')?['uri']"
                   }
                 },
-                "Record_Reset_Page": {
+                "List_Reset_Page": {
                   "type": "SetVariable",
                   "runAfter": {
-                    "Record_Start": [
+                    "List_Start": [
                       "Succeeded"
                     ]
                   },
@@ -925,10 +814,10 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     "value": 0
                   }
                 },
-                "Record_Pages": {
+                "List_Pages": {
                   "type": "Until",
                   "runAfter": {
-                    "Record_Reset_Page": [
+                    "List_Reset_Page": [
                       "Succeeded"
                     ]
                   },
@@ -938,14 +827,14 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                     "timeout": "PT1H"
                   },
                   "actions": {
-                    "Record_Check_Budget": {
+                    "List_Check_Budget": {
                       "runAfter": {},
                       "type": "If",
                       "expression": "@lessOrEquals(variables('RequestCount'),996)",
                       "actions": {},
                       "else": {
                         "actions": {
-                          "Record_Budget_Error": {
+                          "List_Budget_Error": {
                             "runAfter": {},
                             "type": "Compose",
                             "inputs": "@int('INVENTORY STOP: 1000-connector-request safety limit reached; partial export retained.')"
@@ -953,9 +842,9 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         }
                       }
                     },
-                    "Record_Check_Uri": {
+                    "List_Check_Uri": {
                       "runAfter": {
-                        "Record_Check_Budget": [
+                        "List_Check_Budget": [
                           "Succeeded"
                         ]
                       },
@@ -964,7 +853,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                       "actions": {},
                       "else": {
                         "actions": {
-                          "Record_Uri_Error": {
+                          "List_Uri_Error": {
                             "runAfter": {},
                             "type": "Compose",
                             "inputs": "@int('INVENTORY STOP: Unexpected continuation URL; partial export retained.')"
@@ -972,9 +861,9 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         }
                       }
                     },
-                    "Record_Read": {
+                    "List_Read": {
                       "runAfter": {
-                        "Record_Check_Uri": [
+                        "List_Check_Uri": [
                           "Succeeded"
                         ]
                       },
@@ -997,10 +886,10 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "authentication": "@parameters('$authentication')"
                       }
                     },
-                    "Record_Count": {
+                    "List_Count": {
                       "type": "IncrementVariable",
                       "runAfter": {
-                        "Record_Read": [
+                        "List_Read": [
                           "Succeeded"
                         ]
                       },
@@ -1009,10 +898,10 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "value": 2
                       }
                     },
-                    "Record_Page": {
+                    "List_Page": {
                       "type": "IncrementVariable",
                       "runAfter": {
-                        "Record_Count": [
+                        "List_Count": [
                           "Succeeded"
                         ]
                       },
@@ -1021,9 +910,9 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "value": 1
                       }
                     },
-                    "Record_Save": {
+                    "List_Save": {
                       "runAfter": {
-                        "Record_Page": [
+                        "List_Page": [
                           "Succeeded"
                         ]
                       },
@@ -1037,33 +926,67 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                         "parameters": {
                           "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
                           "parameters/method": "POST",
-                          "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Record_Resources')?['key'],'-',string(variables('PageNumber')),'.json')}',overwrite=false)",
+                          "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Inspect_Lists')?['Id'],'-',items('List_Resources')?['key'],'-',string(variables('PageNumber')),'.json')}',overwrite=false)",
                           "parameters/headers": {
                             "Accept": "application/json;odata=nometadata",
                             "Content-Type": "application/json;odata=nometadata"
                           },
-                          "parameters/body": "@string(body('Record_Read'))"
+                          "parameters/body": "@string(body('List_Read'))"
                         },
                         "authentication": "@parameters('$authentication')"
                       }
                     },
-                    "Record_Next": {
+                    "List_Catalog": {
+                      "runAfter": {
+                        "List_Save": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": "@equals(items('List_Resources')?['key'],'views')",
+                      "actions": {
+                        "List_Catalog_Rows": {
+                          "runAfter": {},
+                          "type": "Foreach",
+                          "foreach": "@body('List_Read')?['value']",
+                          "actions": {
+                            "List_Append": {
+                              "type": "AppendToArrayVariable",
+                              "runAfter": {},
+                              "inputs": {
+                                "name": "ViewCatalog",
+                                "value": "@items('List_Catalog_Rows')"
+                              }
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "concurrency": {
+                              "repetitions": 1
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      }
+                    },
+                    "List_Next": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Record_Save": [
+                        "List_Catalog": [
                           "Succeeded"
                         ]
                       },
                       "inputs": {
                         "name": "NextUri",
-                        "value": "@replace(coalesce(body('Record_Read')?['odata.nextLink'],body('Record_Read')?['@odata.nextLink'],''),'https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/','')"
+                        "value": "@replace(coalesce(body('List_Read')?['odata.nextLink'],body('List_Read')?['@odata.nextLink'],''),'https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/','')"
                       }
                     }
                   }
                 },
-                "Record_Complete": {
+                "List_Complete": {
                   "runAfter": {
-                    "Record_Pages": [
+                    "List_Pages": [
                       "Succeeded"
                     ]
                   },
@@ -1072,7 +995,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                   "actions": {},
                   "else": {
                     "actions": {
-                      "Record_Truncated": {
+                      "List_Truncated": {
                         "runAfter": {},
                         "type": "Compose",
                         "inputs": "@int('INVENTORY STOP: 100-page resource limit reached; export is incomplete.')"
@@ -1086,10 +1009,128 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
                   "repetitions": 1
                 }
               }
+            },
+            "View_Fields": {
+              "runAfter": {
+                "List_Resources": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@variables('ViewCatalog')",
+              "actions": {
+                "Check_View_Budget": {
+                  "runAfter": {},
+                  "type": "If",
+                  "expression": "@lessOrEquals(variables('RequestCount'),996)",
+                  "actions": {},
+                  "else": {
+                    "actions": {
+                      "View_Budget_Error": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('INVENTORY STOP: 1000-connector-request safety limit reached; partial export retained.')"
+                      }
+                    }
+                  }
+                },
+                "Read_View_Fields": {
+                  "runAfter": {
+                    "Check_View_Budget": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "GET",
+                      "parameters/uri": "@concat('_api/web/lists(guid''',items('Inspect_Lists')?['Id'],''')/views(guid''',items('View_Fields')?['Id'],''')/ViewFields')",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Count_View_Requests": {
+                  "type": "IncrementVariable",
+                  "runAfter": {
+                    "Read_View_Fields": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "name": "RequestCount",
+                    "value": 2
+                  }
+                },
+                "Save_View_Fields": {
+                  "runAfter": {
+                    "Count_View_Requests": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Inspect_Lists')?['Id'],'-view-',items('View_Fields')?['Id'],'-fields.json')}',overwrite=false)",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@string(body('Read_View_Fields'))"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              }
             }
           },
-          "else": {
-            "actions": {}
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    },
+    "Estimate_Records": {
+      "runAfter": {
+        "Schema_Phase": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@body('Record_Targets')",
+      "actions": {
+        "Add_Estimate": {
+          "type": "IncrementVariable",
+          "runAfter": {},
+          "inputs": {
+            "name": "RecordEstimate",
+            "value": "@mul(2,max(1,div(add(coalesce(items('Estimate_Records')?['ItemCount'],0),199),200)))"
           }
         }
       },
@@ -1097,6 +1138,256 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         "concurrency": {
           "repetitions": 1
         }
+      }
+    },
+    "Check_Record_Budget": {
+      "runAfter": {
+        "Estimate_Records": [
+          "Succeeded"
+        ]
+      },
+      "type": "If",
+      "expression": "@lessOrEquals(add(add(variables('RequestCount'),variables('RecordEstimate')),2),996)",
+      "actions": {},
+      "else": {
+        "actions": {
+          "Record_Estimate_Error": {
+            "runAfter": {},
+            "type": "Compose",
+            "inputs": "@int(concat('INVENTORY STOP: ','Records need about ',string(variables('RecordEstimate')),' requests; ',string(variables('RequestCount')),' already used of 1000. No records were read. Rerun in RECORDS mode naming fewer lists.'))"
+          }
+        }
+      }
+    },
+    "Export_Records": {
+      "runAfter": {
+        "Check_Record_Budget": [
+          "Succeeded"
+        ]
+      },
+      "type": "Foreach",
+      "foreach": "@body('Record_Targets')",
+      "actions": {
+        "Record_Resources": {
+          "runAfter": {},
+          "type": "Foreach",
+          "foreach": [
+            {
+              "key": "@concat(items('Export_Records')?['Id'],'-items')",
+              "uri": "@if(equals(items('Export_Records')?['BaseType'],1),concat('_api/web/lists(guid''',items('Export_Records')?['Id'],''')/items?$select=*,HasUniqueRoleAssignments,File/Length,File/UniqueId,File/ServerRelativeUrl,Folder/ServerRelativeUrl&$expand=File,Folder&$orderby=Id asc&$top=200'),concat('_api/web/lists(guid''',items('Export_Records')?['Id'],''')/items?$select=*,HasUniqueRoleAssignments&$orderby=Id asc&$top=200'))"
+            }
+          ],
+          "actions": {
+            "Record_Start": {
+              "type": "SetVariable",
+              "runAfter": {},
+              "inputs": {
+                "name": "NextUri",
+                "value": "@items('Record_Resources')?['uri']"
+              }
+            },
+            "Record_Reset_Page": {
+              "type": "SetVariable",
+              "runAfter": {
+                "Record_Start": [
+                  "Succeeded"
+                ]
+              },
+              "inputs": {
+                "name": "PageNumber",
+                "value": 0
+              }
+            },
+            "Record_Pages": {
+              "type": "Until",
+              "runAfter": {
+                "Record_Reset_Page": [
+                  "Succeeded"
+                ]
+              },
+              "expression": "@equals(variables('NextUri'),'')",
+              "limit": {
+                "count": 100,
+                "timeout": "PT1H"
+              },
+              "actions": {
+                "Record_Check_Budget": {
+                  "runAfter": {},
+                  "type": "If",
+                  "expression": "@lessOrEquals(variables('RequestCount'),996)",
+                  "actions": {},
+                  "else": {
+                    "actions": {
+                      "Record_Budget_Error": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('INVENTORY STOP: 1000-connector-request safety limit reached; partial export retained.')"
+                      }
+                    }
+                  }
+                },
+                "Record_Check_Uri": {
+                  "runAfter": {
+                    "Record_Check_Budget": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": "@startsWith(variables('NextUri'),'_api/web')",
+                  "actions": {},
+                  "else": {
+                    "actions": {
+                      "Record_Uri_Error": {
+                        "runAfter": {},
+                        "type": "Compose",
+                        "inputs": "@int('INVENTORY STOP: Unexpected continuation URL; partial export retained.')"
+                      }
+                    }
+                  }
+                },
+                "Record_Read": {
+                  "runAfter": {
+                    "Record_Check_Uri": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "GET",
+                      "parameters/uri": "@variables('NextUri')",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      }
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Record_Count": {
+                  "type": "IncrementVariable",
+                  "runAfter": {
+                    "Record_Read": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "name": "RequestCount",
+                    "value": 2
+                  }
+                },
+                "Record_Page": {
+                  "type": "IncrementVariable",
+                  "runAfter": {
+                    "Record_Count": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "name": "PageNumber",
+                    "value": 1
+                  }
+                },
+                "Record_Save": {
+                  "runAfter": {
+                    "Record_Page": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
+                      "parameters/method": "POST",
+                      "parameters/uri": "_api/web/GetFolderByServerRelativeUrl('@{outputs('Export_Folder')}')/Files/add(url='@{concat(items('Record_Resources')?['key'],'-',string(variables('PageNumber')),'.json')}',overwrite=false)",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata"
+                      },
+                      "parameters/body": "@string(body('Record_Read'))"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Record_Next": {
+                  "type": "SetVariable",
+                  "runAfter": {
+                    "Record_Save": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "name": "NextUri",
+                    "value": "@replace(coalesce(body('Record_Read')?['odata.nextLink'],body('Record_Read')?['@odata.nextLink'],''),'https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP/','')"
+                  }
+                }
+              }
+            },
+            "Record_Complete": {
+              "runAfter": {
+                "Record_Pages": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@empty(variables('NextUri'))",
+              "actions": {},
+              "else": {
+                "actions": {
+                  "Record_Truncated": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('INVENTORY STOP: 100-page resource limit reached; export is incomplete.')"
+                  }
+                }
+              }
+            }
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          }
+        }
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Completion": {
+      "runAfter": {
+        "Export_Records": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose",
+      "inputs": {
+        "schemaVersion": "ERP-SITE-INVENTORY-1",
+        "version": "1.1.0",
+        "runId": "@outputs('Run_Id')",
+        "completedUtc": "@utcNow()",
+        "mode": "@outputs('Mode')",
+        "schemaExported": "@not(equals(outputs('Mode'),'RECORDS'))",
+        "requestedLists": "@body('Requested_Names')",
+        "catalogListCount": "@length(variables('ListCatalog'))",
+        "recordListCount": "@length(body('Record_Targets'))",
+        "recordRequestEstimate": "@variables('RecordEstimate')",
+        "connectorRequestsWithoutRetries": "@variables('RequestCount')",
+        "folder": "@outputs('Export_Folder')",
+        "status": "COMPLETE"
       }
     },
     "Write_Complete": {
@@ -1124,23 +1415,6 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         },
         "authentication": "@parameters('$authentication')"
       }
-    },
-    "Completion": {
-      "runAfter": {
-        "Inspect_Lists": [
-          "Succeeded"
-        ]
-      },
-      "type": "Compose",
-      "inputs": {
-        "schemaVersion": "ERP-SITE-INVENTORY-1",
-        "runId": "@outputs('Run_Id')",
-        "completedUtc": "@utcNow()",
-        "catalogListCount": "@length(variables('ListCatalog'))",
-        "connectorRequestsWithoutRetries": "@variables('RequestCount')",
-        "folder": "@outputs('Export_Folder')",
-        "status": "COMPLETE"
-      }
     }
   }
 }
@@ -1148,7 +1422,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $work "build.py"), $code, $utf8)
     [System.IO.File]::WriteAllText((Join-Path $work "contract.json"), $contract, $utf8)
-    $output = Join-Path $OutputDirectory "ERP_Site_Inventory_v1.0.0.zip"
+    $output = Join-Path $OutputDirectory "ERP_Site_Inventory_v1.1.0.zip"
     & $PythonPath (Join-Path $work "build.py") $StarterPackage $output (Join-Path $work "contract.json")
     if ($LASTEXITCODE -ne 0) { throw "Inventory ZIP build failed." }
     Write-Host "Built: $output" -ForegroundColor Green

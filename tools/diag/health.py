@@ -8,6 +8,7 @@ Reads the folder written by the "ERP Health Check" flow (schema ERP-HEALTH-CHECK
   fill        per-field fill rate for every field a flow writes (0 % = writer never lands)
   chain       each source file followed through every ERP list that references it
   tracker     newest PO Tracker per folder vs the latest ERP Import Runs record
+  procurement dangling lookups, vendor-name variants, repeat imports, tracker content (procurement.py)
   activity    list last-modified ages
 
 Every finding carries a tag: OBSERVED (read from the export) or DERIVED (computed from it).
@@ -24,6 +25,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+from . import procurement
 from .ingest import BAD_STATUS_RE, package_files
 
 SCHEMA = "ERP-HEALTH-CHECK-1"
@@ -105,9 +107,12 @@ def load_export(source: str | Path) -> dict[str, Any]:
             items, item_pages = pages(f"source-{m.group(1)}-items")
             sources[m.group(1).lower()] = {"meta": {}, "items": items, "itemPages": item_pages}
     site = {key: doc(f"site-{key}-1.json") for key in ("web", "currentuser", "permissions", "timezone")}
+    tracker_files = {m.group(1).lower(): members[name] for name in members
+                     if (m := re.fullmatch(r"tracker-([0-9a-fA-F-]{36})\.xlsx", name))}
     return {"root": root.rstrip("/"), "start": doc("START.json", {}), "complete": doc("COMPLETE.json"),
             "errors": doc("errors.json"), "probes": doc("probe-results.json"), "site": site,
-            "lists": lists, "sources": sources, "members": sorted(members)}
+            "lists": lists, "sources": sources, "members": sorted(members),
+            "trackers": doc("trackers.json", []), "trackerFiles": tracker_files}
 
 
 # ---------------------------------------------------------------- checks
@@ -185,10 +190,15 @@ def check_schema(exp: dict[str, Any], export_dir: Path | None, pipeline: dict[st
                                     "no list with that title/id.", list=entry.get("title"), components=writers or
                                     sorted(entry.get("readers", {}))))
             continue
-        live_fields = {f.get("InternalName") for f in live["fields"]} | {f.get("Title") for f in live["fields"]}
+        live_by_name = {f.get("InternalName"): f for f in live["fields"] if f.get("InternalName")}
+        live_fields = set(live_by_name) | {f.get("Title") for f in live["fields"]}
         if not live["fields"]:
             continue
         for field, comps in sorted(entry.get("fieldsWritten", {}).items()):
+            lookup_name = field[:-2] if field.endswith("Id") else None
+            lookup_field = live_by_name.get(lookup_name) if lookup_name else None
+            if lookup_field and str(lookup_field.get("TypeAsString", "")).startswith(("Lookup", "User")):
+                continue
             if field not in live_fields:
                 out.append(_finding("DEFECT", "FIELD_WRITTEN_NOT_IN_LIVE_SCHEMA", "DERIVED",
                                     f"{live['meta'].get('Title')}: flows write '{field}' but the live list has no "
@@ -331,43 +341,102 @@ def _file_keys(f: dict[str, Any]) -> set[str]:
     return keys
 
 
+LIBRARY_TOKEN_RE = re.compile(r"(?<!\d)(\d{6})[ _]projects", re.I)
+BULK_MINUTE_FILES = 50
+
+
+def _library_number(text: Any) -> str | None:
+    m = re.match(r"\s*(\d{6})", str(text or ""))
+    return m.group(1) if m else None
+
+
+def _row_library(row: dict[str, Any]) -> str | None:
+    for field in ("SourceRecordKey", "SourcePath", "Title"):
+        if m := LIBRARY_TOKEN_RE.search(str(row.get(field) or "")):
+            return m.group(1)
+    return None
+
+
+def _change_profile(files: list[dict[str, Any]]) -> dict[str, Any]:
+    """When, by whom and where unreferenced files changed, so a bulk change stands out."""
+    minutes: dict[str, Counter] = defaultdict(Counter)
+    days, editors, folders = Counter(), Counter(), Counter()
+    for f in files:
+        modified = str(f.get("Modified") or "")
+        editor = (f.get("Editor") or {}).get("Title") or "(unknown)"
+        parts = urllib.parse.unquote(str(f.get("FileRef") or "")).split("/")
+        days[modified[:10]] += 1
+        editors[editor] += 1
+        folders[parts[4] if len(parts) > 5 else "(library root)"] += 1
+        minutes[modified[:16]][editor] += 1
+    minute, by_editor = max(minutes.items(), key=lambda kv: (sum(kv[1].values()), kv[0]), default=("", Counter()))
+    return {"byDay": dict(sorted(days.items())), "topEditors": editors.most_common(5),
+            "topFolders": folders.most_common(5),
+            "largestSameMinute": {"minute": minute, "count": sum(by_editor.values()),
+                                  "editors": by_editor.most_common(3)}}
+
+
 def check_chain(exp: dict[str, Any], library_roots: dict[str, str]) -> tuple[list, dict]:
+    """Where source files stop along the chain.
+
+    A file counts as not taken in only after its own library's first Intake Log
+    record (each library's intake flow starts on its own date) and before the
+    export started (the ERP lists are read before the source libraries).
+    """
     out: list[dict[str, Any]] = []
     index: dict[str, set[str]] = defaultdict(set)
     rows_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    entry = next((t for l in _visible(exp) if any(c in (t := str(l["meta"].get("Title", ""))).lower()
+                                                for c in CHAIN_ENTRY)), None)
+    entry_by_key: dict[str, dt.datetime] = {}
+    entry_by_library: dict[str, dt.datetime] = {}
+    first_intake: dt.datetime | None = None
     for lst in _visible(exp):
         title = lst["meta"].get("Title") or lst["meta"].get("Id")
         for row in lst["items"]:
-            for key in _row_keys(row):
+            keys = _row_keys(row)
+            for key in keys:
                 index[key].add(title)
                 rows_by_key.setdefault((title, key), row)
+            if title == entry and (created := _parse_time(row.get("Created"))):
+                first_intake = min(created, first_intake or created)
+                for key in keys:
+                    entry_by_key[key] = min(created, entry_by_key.get(key, created))
+                if lib := _row_library(row):
+                    entry_by_library[lib] = min(created, entry_by_library.get(lib, created))
     if not exp["sources"]:
         return [_finding("WARN", "NO_SOURCE_METADATA", "OBSERVED", "No source library files in the export.")], {}
-    entry = next((t for l in _visible(exp) if any(c in (t := str(l["meta"].get("Title", ""))).lower()
-                                                for c in CHAIN_ENTRY)), None)
-    first_intake = None
-    if entry:
-        times = [t for l in _visible(exp) if l["meta"].get("Title") == entry
-                 for r in l["items"] if (t := _parse_time(r.get("Created")))]
-        first_intake = min(times) if times else None
+    export_start = _parse_time((exp.get("start") or {}).get("startedUtc"))
     reach: Counter = Counter()
     per_library = {}
     for lib_id, src in exp["sources"].items():
         root = library_roots.get(lib_id) or src["meta"].get("Title") or lib_id
-        files = [r for r in src["items"] if str(r.get("FSObjType")) == "0"]
+        files = [(r, _file_keys(r)) for r in src["items"] if str(r.get("FSObjType")) == "0"]
+        starts = [entry_by_key[k] for _, keys in files for k in keys if k in entry_by_key]
+        if (number := _library_number(root)) in entry_by_library:
+            starts.append(entry_by_library[number])
+        lib_start = min(starts, default=None)
+        window_start = lib_start or first_intake
+        basis = "LIBRARY_FIRST_INTAKE" if lib_start else "SITE_FIRST_INTAKE" if first_intake else None
         stats = Counter()
-        not_taken, stalled = [], defaultdict(list)
-        for f in files:
-            keys = _file_keys(f)
+        not_taken, before_start, stalled = [], [], defaultdict(list)
+        for f, keys in files:
             lists_hit = set().union(*(index.get(k, set()) for k in keys)) if keys else set()
             stats["files"] += 1
             for t in lists_hit:
                 reach[t] += 1
             if not lists_hit:
                 modified = _parse_time(f.get("Modified"))
-                if first_intake and modified and modified >= first_intake:
-                    stats["notIntakenSinceFirstIntake"] += 1
+                if not (first_intake and modified and modified >= first_intake):
+                    continue
+                if export_start and modified >= export_start:
+                    stats["modifiedAfterExportStart"] += 1
+                elif modified >= window_start:
+                    stats["notIntakenSinceLibraryIntake"] += 1
                     not_taken.append(f)
+                else:
+                    stats["notIntakenBeforeLibraryIntake"] += 1
+                    before_start.append(f)
                 continue
             stats["referenced"] += 1
             downstream = {t for t in lists_hit if not any(c in t.lower() for c in CHAIN_ENTRY + CHAIN_STAGING)}
@@ -377,14 +446,40 @@ def check_chain(exp: dict[str, Any], library_roots: dict[str, str]) -> tuple[lis
                 ext = Path(str(f.get("FileLeafRef") or f.get("FileRef") or "")).suffix.lower() or "(none)"
                 stalled[ext].append((f, keys, sorted(lists_hit)))
                 stats["stalledBeforeTargets"] += 1
-        per_library[root] = dict(stats)
+        per_library[root] = {**stats, "intakeStartUtc": window_start.isoformat() if window_start else None,
+                             "intakeStartBasis": basis}
+        cutoff = f" and before the export started ({export_start:%Y-%m-%d %H:%M} UTC)" if export_start else ""
         if not_taken:
+            since = (f"after this library's first Intake Log record ({window_start:%Y-%m-%d %H:%M} UTC)"
+                     if basis == "LIBRARY_FIRST_INTAKE" else
+                     f"after the site's first Intake Log record ({window_start:%Y-%m-%d %H:%M} UTC); no Intake "
+                     "Log row belongs to this library, so its intake flow may never have logged a file")
             out.append(_finding("WARN", "SOURCE_NOT_INTAKEN", "DERIVED",
-                                f"{root}: {len(not_taken)} file(s) modified after the first Intake Log record "
-                                f"({first_intake:%Y-%m-%d}) are referenced by no ERP list.", library=root,
-                                count=len(not_taken), examples=[{"FileRef": f.get("FileRef"), "Modified": f.get(
-                                    "Modified"), "Editor": (f.get("Editor") or {}).get("Title")}
-                                    for f in not_taken[:5]]))
+                                f"{root}: {len(not_taken)} file(s) modified {since}{cutoff} are referenced by no "
+                                "ERP list.", library=root, count=len(not_taken),
+                                intakeStartUtc=window_start.isoformat(), intakeStartBasis=basis,
+                                profile=_change_profile(not_taken), examples=[{
+                                    "FileRef": f.get("FileRef"), "Modified": f.get("Modified"),
+                                    "Editor": (f.get("Editor") or {}).get("Title")} for f in not_taken[:5]]))
+        if before_start:
+            out.append(_finding("INFO", "SOURCE_CHANGED_BEFORE_LIBRARY_INTAKE", "DERIVED",
+                                f"{root}: {len(before_start)} file(s) referenced by no ERP list were modified after "
+                                f"the site's first Intake Log record ({first_intake:%Y-%m-%d %H:%M} UTC) but before "
+                                f"this library's first one ({window_start:%Y-%m-%d %H:%M} UTC). They fall outside "
+                                "this library's live intake window; they are not intake misses. Take them in "
+                                "with a reconciliation backfill if they are needed.", library=root,
+                                count=len(before_start), intakeStartUtc=window_start.isoformat(),
+                                profile=_change_profile(before_start)))
+        changed = not_taken + before_start
+        burst = _change_profile(changed)["largestSameMinute"] if changed else {}
+        if burst.get("count", 0) >= BULK_MINUTE_FILES:
+            who = ", ".join(f"{e} {n}" for e, n in burst["editors"])
+            out.append(_finding("INFO", "SOURCE_BULK_CHANGE_SUSPECTED", "INFERRED",
+                                f"{root}: {burst['count']} unreferenced file(s) share the modified minute "
+                                f"{burst['minute']} UTC ({who}). That pattern fits a bulk change such as a copy, "
+                                "move, metadata edit or sync. Confirm it in the source version history (look "
+                                "only) before treating these files as intake misses.", library=root,
+                                count=burst["count"], minute=burst["minute"], editors=burst["editors"]))
         for ext, entries in sorted(stalled.items(), key=lambda kv: -len(kv[1])):
             examples = []
             for f, keys, hit in entries[:5]:
@@ -640,13 +735,133 @@ def library_roots(readme: Path = Path(__file__).resolve().parents[2] / "README.m
     return {guid.lower(): root for root, guid in rows}
 
 
-def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
+# ---------------------------------------------------------------- Part SOURCE resume runs (v1.1.2+)
+
+SOURCE_ERROR_RE = re.compile(r"^source-([0-9a-fA-F-]{36})-")
+
+
+def export_part(exp: dict[str, Any]) -> str:
+    """Exports before v1.1.2 have no part; they read ERP and source in one run (ALL)."""
+    return str((exp["start"] or {}).get("part") or "ALL").upper()
+
+
+def _errors(exp: dict[str, Any]) -> list[dict[str, Any]]:
+    return [e for e in exp["errors"] or [] if isinstance(e, dict)]
+
+
+def _source_lib(err: dict[str, Any]) -> str | None:
+    m = SOURCE_ERROR_RE.match(str(err.get("resource") or ""))
+    return m.group(1).lower() if m else None
+
+
+def _attempted(exp: dict[str, Any]) -> set[str]:
+    return set(exp["sources"]) | {lib for e in _errors(exp) if (lib := _source_lib(e))}
+
+
+def base_index(exps: list[dict[str, Any]]) -> int:
+    """The one ALL/ERP export; every other export must be a Part SOURCE resume of it."""
+    parts = [export_part(e) for e in exps]
+    bases = [i for i, p in enumerate(parts) if p in ("ALL", "ERP")]
+    others = sorted({p for p in parts if p not in ("ALL", "ERP", "SOURCE")})
+    if others:
+        raise ValueError(f"Unknown Health Check part(s) {', '.join(others)}; expected ALL, ERP or SOURCE")
+    if not bases:
+        raise ValueError("Only Part SOURCE exports given; pass the ALL or ERP export they resume as well")
+    if len(bases) > 1:
+        raise ValueError("More than one ALL/ERP Health Check export given; pass one, plus its Part SOURCE resume runs")
+    sites = {str(e["start"].get("site") or "").lower() for e in exps} - {""}
+    if len(sites) > 1:
+        raise ValueError("Health Check exports come from different sites: " + ", ".join(sorted(sites)))
+    return bases[0]
+
+
+def merge_exports(exps: list[dict[str, Any]]) -> dict[str, Any]:
+    """One export view: ERP part from the base, each source library from the latest run that read it fully."""
+    base = exps[base_index(exps)]
+    if len(exps) == 1:
+        return base
+    ordered = sorted(exps, key=lambda e: str(e["start"].get("startedUtc") or ""))
+    sources: dict[str, Any] = {}
+    errors: list[dict[str, Any]] = []
+    for lib in sorted(set().union(*(_attempted(e) for e in exps))):
+        tried = [e for e in ordered if lib in _attempted(e)]
+        full = [e for e in tried if lib in e["sources"] and not any(_source_lib(x) == lib for x in _errors(e))]
+        chosen = (full or tried)[-1]
+        if lib in chosen["sources"]:
+            sources[lib] = chosen["sources"][lib]
+        errors += [x for x in _errors(chosen) if _source_lib(x) == lib]
+    tracker_files: dict[str, bytes] = {}
+    trackers: dict[str, dict[str, Any]] = {}
+    for e in ordered:
+        tracker_files.update(e["trackerFiles"])
+        for t in e["trackers"] or []:
+            trackers[str(t.get("UniqueId") or t.get("FileRef")).lower()] = t
+    seen = {json.dumps(x, sort_keys=True) for x in errors}
+    for e in ordered:
+        for x in _errors(e):
+            resource = str(x.get("resource") or "").lower()
+            key = json.dumps(x, sort_keys=True)
+            if _source_lib(x) or key in seen:
+                continue
+            if resource.startswith("tracker-") and resource[len("tracker-"):] in tracker_files:
+                continue
+            if e is not base and not resource.startswith("tracker"):
+                continue
+            seen.add(key)
+            errors.append(x)
+    runs = [{"runId": e["start"].get("runId"), "part": export_part(e),
+             "requestedLibraries": e["start"].get("requestedLibraries") or [],
+             "startedUtc": e["start"].get("startedUtc"), "status": (e["complete"] or {}).get("status", "NOT_COMPLETE"),
+             "requests": (e["complete"] or {}).get("connectorRequestsWithoutRetries"),
+             "resumeLibraries": (e["complete"] or {}).get("resumeLibraries")} for e in ordered]
+    complete = None
+    if all(e["complete"] for e in exps):
+        complete = {"schemaVersion": SCHEMA, "runId": base["start"].get("runId"),
+                    "status": "COMPLETE" if not errors else "COMPLETE_WITH_ERRORS", "errorCount": len(errors),
+                    "completedUtc": base["complete"].get("completedUtc"),
+                    "connectorRequestsWithoutRetries": sum(
+                        int(e["complete"].get("connectorRequestsWithoutRetries") or 0) for e in exps)}
+    return dict(base, complete=complete, errors=errors, sources=sources, mergedRuns=runs,
+                trackers=sorted(trackers.values(), key=lambda t: str(t.get("Modified") or ""), reverse=True),
+                trackerFiles=tracker_files)
+
+
+def check_parts(exp: dict[str, Any], roots: dict[str, str]) -> list[dict[str, Any]]:
+    out = []
+    runs = exp.get("mergedRuns")
+    if runs:
+        out.append(_finding("INFO", "EXPORT_MERGED", "DERIVED",
+                            f"{len(runs)} Health Check runs analyzed as one: " + "; ".join(
+                                f"{r['part']} {r['runId']}" + (f" ({', '.join(r['requestedLibraries'])})"
+                                                                if r["requestedLibraries"] else "") for r in runs)
+                            + ". Source rows of resumed libraries were read later than the ERP records, so files "
+                              "added in between can show as not taken in.", runs=runs))
+    if export_part(exp) == "ERP" and not exp["sources"]:
+        out.append(_finding("INFO", "SOURCE_PART_NOT_READ", "OBSERVED",
+                            "Part ERP export: no source library or PO Tracker was read, so chain coverage, accuracy "
+                            "against the project roots and the tracker checks have no source data."))
+    unread = {lib for e in _errors(exp) if (lib := _source_lib(e))}
+    attempted = set(exp["sources"]) | unread
+    unread |= {lib for lib in roots if lib not in attempted}
+    if unread:
+        tokens = sorted(roots[lib][:6] if lib in roots else lib for lib in unread)
+        out.append(_finding("INFO", "RESUME_SOURCE_LIBRARIES", "DERIVED",
+                            f"Source libraries not fully read: {', '.join(tokens)}. Run the Health Check with Part "
+                            f"SOURCE and libraries '{','.join(tokens)}', then pass this export and the new one to "
+                            "`python -m tools.diag health`.", libraries=tokens))
+    return out
+
+
+def analyze_export(source: str | Path | list[str | Path], pipeline: dict[str, Any] | None = None,
                    baseline: str | Path | None = None, library_roots: dict[str, str] | None = None,
                    stuck_hours: float = 24, stale_days: float = 7) -> dict[str, Any]:
-    exp = load_export(source)
+    paths = list(source) if isinstance(source, (list, tuple)) else [source]
+    exps = [load_export(p) for p in paths]
+    source = paths[base_index(exps)]
+    exp = merge_exports(exps)
     now = _parse_time((exp["complete"] or {}).get("completedUtc")) or _parse_time(exp["start"].get("startedUtc")) \
         or dt.datetime.now(dt.timezone.utc)
-    findings = check_export(exp)
+    findings = check_export(exp) + check_parts(exp, library_roots or {})
     with tempfile.TemporaryDirectory() as tmp:
         files = package_files(source)
         root = exp["root"] + "/" if exp["root"] else ""
@@ -663,8 +878,12 @@ def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
     chain_findings, chain = check_chain(exp, library_roots or {})
     fidelity_findings, fidelity = check_fidelity(exp, library_roots or {})
     tracker_findings, tracker = check_tracker(exp, now, stale_days)
+    lookup_findings, lookups = procurement.check_lookups(exp)
+    vendor_findings, vendors = procurement.check_vendors(exp)
+    import_findings, imports = procurement.check_imports(exp)
+    content_findings, content = procurement.check_tracker_content(exp)
     findings += probe_findings + status_findings + fill_findings + chain_findings + fidelity_findings \
-        + tracker_findings
+        + tracker_findings + lookup_findings + vendor_findings + import_findings + content_findings
     order = {"DEFECT": 0, "WARN": 1, "INFO": 2}
     findings.sort(key=lambda f: (order.get(f["severity"], 3), f["code"]))
     user = exp["site"].get("currentuser") or {}
@@ -672,6 +891,10 @@ def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
         "schemaVersion": "ERP-HEALTH-REPORT-1", "runId": exp["start"].get("runId"),
         "flowVersion": exp["start"].get("version"), "startedUtc": exp["start"].get("startedUtc"),
         "export": {"status": (exp["complete"] or {}).get("status", "NOT_COMPLETE"),
+                   "part": export_part(exp),
+                   "parts": exp.get("mergedRuns") or [{"runId": exp["start"].get("runId"), "part": export_part(exp),
+                                                        "requestedLibraries": exp["start"].get("requestedLibraries")
+                                                        or []}],
                    "requests": (exp["complete"] or {}).get("connectorRequestsWithoutRetries"),
                    "errors": len(exp["errors"] or []), "lists": len(exp["lists"]),
                    "listsWithRecords": len(_visible(exp)), "sourceLibraries": len(exp["sources"]),
@@ -682,6 +905,7 @@ def analyze_export(source: str | Path, pipeline: dict[str, Any] | None = None,
         "findings": findings, "lists": check_activity(exp, now), "probes": probe_rows,
         "statuses": status_table, "fillRates": fill_table, "chain": chain, "fidelity": fidelity,
         "tracker": tracker,
+        "procurement": {"lookups": lookups, "vendors": vendors, "imports": imports, "trackerContent": content},
         "schemaAudit": {"status": audit_result["status"], "baselineRunId": audit_result["baselineRunId"]}
         if audit_result else None,
         "pipelineUsed": bool(pipeline),
@@ -694,6 +918,9 @@ def render_markdown(r: dict[str, Any]) -> str:
              f"Export {e['status']} · {e['lists']} lists ({e['listsWithRecords']} with records) · "
              f"{e['sourceLibraries']} source libraries / {e['sourceFiles']} source rows · "
              f"{e['requests']} requests · {e['errors']} export errors",
+             "Parts: " + "; ".join(f"{p['part']} {p['runId']}" + (f" (libraries {', '.join(p['requestedLibraries'])})"
+                                                                  if p.get("requestedLibraries") else "")
+                                   for p in e.get("parts") or []),
              f"Run as {r['runAs'].get('Title')} (site admin: {r['runAs'].get('IsSiteAdmin')}) · "
              f"time zone {r['timeZone']} · pipeline map {'used' if r['pipelineUsed'] else 'NOT used'} · "
              f"schema audit {(r['schemaAudit'] or {}).get('status', 'not run')}", "",
@@ -705,15 +932,26 @@ def render_markdown(r: dict[str, Any]) -> str:
             lines.append(f"  - detail: `{str(f['detail'])[:400]}`")
         for t, n in f.get("topErrors") or []:
             lines.append(f"  - {n}× `{t}`")
+        if p := f.get("profile"):
+            burst = p.get("largestSameMinute") or {}
+            lines += ["  - changed per day: " + ", ".join(f"{d} {n}" for d, n in (p.get("byDay") or {}).items()),
+                      "  - top editors: " + ", ".join(f"{e} {n}" for e, n in p.get("topEditors") or []),
+                      "  - top folders: " + ", ".join(f"{d} {n}" for d, n in p.get("topFolders") or []),
+                      f"  - largest same minute: {burst.get('minute')} UTC, {burst.get('count')} file(s)"]
         for ex in (f.get("examples") or [])[:3]:
             lines.append(f"  - e.g. `{json.dumps(ex, default=str)[:400]}`")
     lines += ["", "## Chain coverage", "",
-              f"First Intake Log record: {r['chain'].get('firstIntakeUtc')}", "",
-              "| Library | Files | Referenced | Reached target list | Stalled | Not taken in |",
-              "|---|---|---|---|---|---|"]
+              f"First Intake Log record (site): {r['chain'].get('firstIntakeUtc')}. \"Not taken in\" counts "
+              "unreferenced files modified after the library's own first Intake Log record and before the export "
+              "started.", "",
+              "| Library | Files | Referenced | Reached target list | Stalled | Intake start (basis) | Not taken in "
+              "| Before intake start | Changed during export |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for lib, s in sorted((r["chain"].get("libraries") or {}).items()):
+        start = f"{s['intakeStartUtc'][:16]} ({s.get('intakeStartBasis')})" if s.get("intakeStartUtc") else "-"
         lines.append(f"| {lib} | {s.get('files', 0)} | {s.get('referenced', 0)} | {s.get('reachedTargetList', 0)} | "
-                     f"{s.get('stalledBeforeTargets', 0)} | {s.get('notIntakenSinceFirstIntake', 0)} |")
+                     f"{s.get('stalledBeforeTargets', 0)} | {start} | {s.get('notIntakenSinceLibraryIntake', 0)} | "
+                     f"{s.get('notIntakenBeforeLibraryIntake', 0)} | {s.get('modifiedAfterExportStart', 0)} |")
     lines += ["", "Source files referenced per ERP list: " + ", ".join(
         f"{k} {v}" for k, v in (r["chain"].get("filesReachingList") or {}).items()), ""]
     fd = r.get("fidelity") or {}
@@ -744,6 +982,31 @@ def render_markdown(r: dict[str, Any]) -> str:
     for t in r["tracker"]["trackers"]:
         lines.append(f"- {t['folder']}/{t['file']}: modified {t['modified']} by {t['editor']} ({t['ageDays']} days)")
     lines.append(f"- Latest Import Runs record: `{json.dumps(r['tracker']['latestImportRun'], default=str)[:400]}`")
+    pr = r.get("procurement") or {}
+    if pr.get("imports"):
+        lines += ["", "## PO Tracker imports", "", "| Project | Runs | Succeeded | No-change | Last file | Newest tracker |",
+                  "|---|---|---|---|---|---|"]
+        for project, i in pr["imports"].items():
+            lines.append(f"| {project} | {i['runs']} | {i['succeeded']} | {i['noChangeRuns']} | {i['lastFile']} | "
+                         f"{i['newestTracker']} ({i['newestTrackerModified']}) |")
+    for ref, book in (pr.get("trackerContent") or {}).items():
+        lines += ["", f"## Tracker content — {ref}", "",
+                  f"Sheet read by importer: {book['importedSheet']} · {book['blocks']} PO blocks · "
+                  f"{book['lineRows']} line rows · importer's current pick: {book['importerReads']} · "
+                  "sheets: " + ", ".join(f"{s['name']} ({s['rows']} rows, {s['headerRows']} headers)"
+                                        for s in book["sheets"]), "",
+                  "| Column | Filled | Of lines | Samples |", "|---|---|---|---|"]
+        for name, c in book["columns"].items():
+            lines.append(f"| {name} | {c['filled']} | {c['lines']} | {'; '.join(c['samples'])} |")
+    vend = pr.get("vendors") or {}
+    if vend.get("bySupplier"):
+        lines += ["", "## Suppliers (active PO lines)", "", "| Supplier | Lines | POs | Commitment |", "|---|---|---|---|"]
+        for name, v in sorted(vend["bySupplier"].items(), key=lambda kv: -kv[1]["commitment"]):
+            lines.append(f"| {name or '(blank)'} | {v['lines']} | {v['pos']} | {v['commitment']:,.2f} |")
+    if pr.get("lookups"):
+        lines += ["", "## Lookups", "", "| List.field | Target | Rows | Empty | Dangling |", "|---|---|---|---|---|"]
+        for name, l in sorted(pr["lookups"].items()):
+            lines.append(f"| {name} | {l['target']} | {l['rows']} | {l['empty']} | {l['dangling']} |")
     lines += ["", "## Field fill rates (fields flows write)", ""]
     for lst, fields in sorted(r["fillRates"].items()):
         lines.append(f"- {lst}: " + ", ".join(

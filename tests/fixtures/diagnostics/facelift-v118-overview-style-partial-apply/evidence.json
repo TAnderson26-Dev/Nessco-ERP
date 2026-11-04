@@ -1,0 +1,132 @@
+{
+  "diagnosticSchemaVersion": "1.0",
+  "packageId": "FIXTURE-facelift-v118-overview-style-partial-apply",
+  "provenance": "RECONSTRUCTED",
+  "reconstructionSources": [
+    "ERROR LOG.md ERR-0056 (owner-supplied stop details and Read_Migrated_Canvas output, 2026-11-02)",
+    "packages/archive/ERP_Site_Facelift_v1.1.8.zip: written hero style and runAfter order"
+  ],
+  "environment": "production (Nessco tenant)",
+  "repositoryCommit": null,
+  "deployed": [
+    {
+      "componentId": "FACELIFT",
+      "version": "1.1.8"
+    }
+  ],
+  "missingEvidence": [
+    "Failure_Recovery_Details output (failure-handler status and the homepage at failure time)",
+    "Whether any Migrate_Workspaces iteration other than ERP-Overview.aspx failed (the loop continues after a failed iteration)",
+    "The backup copy of ERP-Overview.aspx and its ETag version in the run's backup folder",
+    "Read_Site_Presentation output (live HeaderLayout/HeaderEmphasis value types before the write)",
+    "Deployed flow export (the written canvas is taken from the built v1.1.8 package)",
+    "Which Restore version is imported in the tenant and whether it is turned on"
+  ],
+  "downstreamSymptoms": [
+    "PortalRunLock still held by run <run> (Release_Portal_Lock runs only after success)",
+    "Not reached (DERIVED from runAfter): Style_Library_Views, workspace menu, Verify_Site_Header, homepage activation"
+  ],
+  "runs": [
+    {
+      "runId": "RECON-FACELIFT-118-PREFLIGHT",
+      "componentId": "FACELIFT",
+      "flowName": "ERP Site Facelift",
+      "version": "1.1.8",
+      "mode": "preflight-only",
+      "runtimeStatus": "SUCCEEDED",
+      "writesPerformed": false,
+      "errors": [],
+      "checkpoints": [
+        {
+          "cp": "CP-080",
+          "seq": 1,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "obs": {
+            "Pages": "26",
+            "Views": "57"
+          }
+        }
+      ]
+    },
+    {
+      "runId": "RECON-FACELIFT-118-APPLY",
+      "componentId": "FACELIFT",
+      "flowName": "ERP Site Facelift",
+      "version": "1.1.8",
+      "mode": "apply",
+      "runtimeStatus": "FAILED",
+      "writesPerformed": true,
+      "expectedCheckpoints": [
+        "CP-080",
+        "CP-090",
+        "CP-100",
+        "CP-110"
+      ],
+      "errors": [
+        {
+          "action": "Migrated_Canvas_Mismatch",
+          "code": "Migrated_Canvas_Mismatch",
+          "message": "PORTAL STOP: ERP-Overview.aspx - SharePoint did not retain the expected title, canvas, layout or published state. Compare Read_Migrated_Canvas with the backup."
+        }
+      ],
+      "checkpoints": [
+        {
+          "cp": "CP-080",
+          "seq": 1,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "obs": {
+            "BackupFolder": "SiteAssets/ERP-Facelift-<run>"
+          }
+        },
+        {
+          "cp": "CP-090",
+          "seq": 2,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "mut": true,
+          "obs": {
+            "Step": "Apply_Site_Header (logo, HeaderLayout 2, HeaderEmphasis 1, horizontal quick launch)"
+          }
+        },
+        {
+          "cp": "CP-100",
+          "seq": 3,
+          "comp": "FACELIFT",
+          "rt": "SUCCEEDED",
+          "bv": "PASS",
+          "mut": true,
+          "obs": {
+            "Page": "ERP-Overview.aspx",
+            "HeroImgStyle": "display:block;width:100%;height:auto;max-height:420px"
+          }
+        },
+        {
+          "cp": "CP-110",
+          "seq": 4,
+          "comp": "FACELIFT",
+          "rt": "FAILED",
+          "bv": "FAIL",
+          "obs": {
+            "Page": "ERP-Overview.aspx",
+            "HeroImgStyle": "display&#58;block;width&#58;100%;height&#58;auto;max-height&#58;420px;",
+            "Title": "ERP Command Center",
+            "PageLayoutType": "Home",
+            "Level": 1,
+            "CheckOutType": 2,
+            "ETagVersion": 25
+          },
+          "err": {
+            "code": "Migrated_Canvas_Mismatch",
+            "message": "PORTAL STOP: ERP-Overview.aspx - SharePoint did not retain the expected title, canvas, layout or published state. Compare Read_Migrated_Canvas with the backup.",
+            "action": "Migrated_Canvas_Mismatch"
+          }
+        }
+      ]
+    }
+  ]
+}

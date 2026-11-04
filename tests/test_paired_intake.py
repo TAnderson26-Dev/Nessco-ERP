@@ -392,7 +392,7 @@ class PairedIntakeTests(unittest.TestCase):
                     self.assertEqual(p["dataset"], builder.ERP_SITE, name)
 
     def test_update_package_preserves_identity_and_connection_mapping(self):
-        starter = ROOT / "packages/releases/ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        starter = ROOT / "packages/archive/ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
         before = starter.read_bytes()
         with zipfile.ZipFile(starter) as z:
             name = next(n for n in z.namelist() if n.endswith("/definition.json"))

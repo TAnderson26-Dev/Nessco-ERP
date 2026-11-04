@@ -11,11 +11,22 @@ import zipfile
 import build_paired_intake as paired
 import build_po_automation as pdf
 from build_procurement_import_flow import (
-    ERP_SITE, compose, condition, field, foreach, query, sp_http,
+    ERP_SITE, compose, condition, field, foreach, query, select, sp_http,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.2.0"
+# Dispatch-only revision; the intake/setup/results packages stay at VERSION.
+DISPATCHER_VERSION = "1.2.2"
+TRACKER_VERSION = "1.2.1"
+WORKER_VERSION = "1.2.1"
+RECONCILIATION_VERSION = "1.2.2"
+RECON_CONTROL = "ERP Reconciliation Control"
+AUTO_LIBRARY = "AUTO"
+# Families with a business content route are selected before metadata-only rows.
+BUSINESS_FAMILIES = ("PURCHASE_ORDER", "PURCHASE_REQUISITION", "INVOICE")
+PRIORITY_BATCH = 3
+GENERAL_BATCH = 4
 QUEUE = "ERP Processing Queue"
 REGISTER = "ERP Document Register"
 CONTENT_PROTOCOL = "ERP-DOCUMENT-CONTENT-1"
@@ -275,7 +286,7 @@ def setup_definition():
         }, after=("Ensure_Jobs_Folder",)),
     }
     register_contract = next(spec for spec in json.loads(
-        (ROOT / "ERP_Portal_Schema.json").read_text())["lists"] if spec["title"] == REGISTER)
+        (ROOT / "schema/ERP_Portal_Schema.json").read_text())["lists"] if spec["title"] == REGISTER)
     written = {"ExternalKey", "SourceDocumentKey", "ProjectNumber", "DocumentFamily",
                "SourceSystem", "SourceUniqueId", "SourceVersion", "SourceRowKey", "SourcePath",
                "SourceModified", "LastIngestedAt", "LastWrittenRun", "IsActive",
@@ -953,6 +964,70 @@ def receive_content():
     }
 
 
+SELECTED = "union(body('Read_Priority_Requests')?['value'],body('Read_Pending_Requests')?['value'])"
+
+
+def prioritize_and_supersede(actions):
+    """Select business-route rows first and retire stale queued versions cheaply.
+
+    Both reads lead with the indexed Status column. Business families come
+    first so PO/PR/invoice work is not held behind the metadata-only backlog.
+    An older PENDING row whose file already has a newer PENDING version is set
+    to SUPERSEDED with one exact-ETag write before the claim loop; the source
+    is not read and nothing is registered for it, the same result the
+    source-version check reaches. The claim loop skips retired rows.
+    """
+    business = " or ".join("DocumentFamily eq '" + f + "'" for f in BUSINESS_FAMILIES)
+    other = " and ".join("DocumentFamily ne '" + f + "'" for f in BUSINESS_FAMILIES)
+    actions["Read_Priority_Requests"] = get(QUEUE,
+        "?$filter=(Status eq 'PENDING' or Status eq 'WAITING_CONTENT') and (" + business + ")"
+        "&$orderby=LastCheckedAt asc,Id asc&$top=" + str(PRIORITY_BATCH))
+    actions["Read_Priority_Requests"]["runAfter"] = {
+        "Sync_Waiting_Requests": ["Succeeded", "Failed", "TimedOut"],
+    }
+    actions["Read_Pending_Requests"] = get(QUEUE,
+        "?$filter=Status eq 'PENDING' and " + other +
+        "&$orderby=LastCheckedAt asc,Id asc&$top=" + str(GENERAL_BATCH),
+        after=("Read_Priority_Requests",))
+    actions["Initialize_RetiredRequestIds"] = pdf.init(
+        "RetiredRequestIds", [], "array", after=("Read_Pending_Requests",))
+    row = "items('Retire_Stale_Requests')"
+    newer = "body('Find_Newer_Queued_Version')?['value']"
+    stale = "body('Read_Stale_Request')?['d']"
+    actions["Retire_Stale_Requests"] = foreach("@" + SELECTED, {
+        "Find_Newer_Queued_Version": get(QUEUE,
+            "?$select=Id,Title,SourceModified&$filter=Status eq 'PENDING' and SourceRecordKey eq '@{replace("
+            + row + "?['SourceRecordKey'],'''','''''')}' and Id gt @{" + row + "?['Id']}"
+            "&$orderby=Id desc&$top=1"),
+        "Check_Newer_Version": condition(
+            "@and(equals(" + row + "?['Status'],'PENDING'),equals(length(" + newer + "),1),"
+            "greater(ticks(coalesce(first(" + newer + ")?['SourceModified'],'1900-01-01T00:00:00Z')),"
+            "ticks(" + row + "?['SourceModified'])))", {
+                "Read_Stale_Request": sp_http(ERP_SITE, "GET", uri(QUEUE, "(@{" + row + "?['Id']})"),
+                                              headers={"Accept": "application/json;odata=verbose"}),
+                "Check_Stale_Request_Unclaimed": condition(
+                    "@and(equals(" + stale + "?['Status'],'PENDING'),empty(" + stale + "?['RunOwner']),"
+                    "equals(" + stale + "?['SourceRecordKey']," + row + "?['SourceRecordKey']))", {
+                        "Supersede_Stale_Request": merge(QUEUE, "@{" + row + "?['Id']}", {
+                            "Status": "SUPERSEDED", "RunOwner": "", "ProcessorVersion": DISPATCHER_VERSION,
+                            "LastCheckedAt": "@utcNow()",
+                            "LastError": "@concat('Superseded by newer queued version ',first(" + newer +
+                                         ")?['Title'],'. Older version not read or registered.')",
+                        }, "@" + stale + "?['__metadata']?['etag']"),
+                        "Record_Retired_Request": {
+                            "runAfter": {"Supersede_Stale_Request": ["Succeeded"]},
+                            "type": "AppendToArrayVariable",
+                            "inputs": {"name": "RetiredRequestIds", "value": "@" + row + "?['Id']"},
+                        },
+                    }, after=("Read_Stale_Request",)),
+            }, after=("Find_Newer_Queued_Version",)),
+    }, after=("Initialize_RetiredRequestIds",))
+    actions["Select_Unretired_Requests"] = query("@" + SELECTED,
+        "@not(contains(variables('RetiredRequestIds'),item()?['Id']))", after=("Retire_Stale_Requests",))
+    actions["Process_Requests"]["foreach"] = "@body('Select_Unretired_Requests')"
+    actions["Process_Requests"]["runAfter"] = {"Select_Unretired_Requests": ["Succeeded"]}
+
+
 def dispatcher_definition():
     q = "items('Process_Requests')"
     read = "body('Read_Processing_Claim')?['d']"
@@ -1003,7 +1078,7 @@ def dispatcher_definition():
             "Finish_Processing_Request": merge(QUEUE, "@{" + q + "?['Id']}", {
                 "Status": "@if(equals(actions('Process_Document')?['status'],'Succeeded'),"
                           "variables('ProcessorStatus'),'FAILED')",
-                "RunOwner": "", "LegacyJobKey": "@variables('ProcessorJob')", "ProcessorVersion": VERSION,
+                "RunOwner": "", "LegacyJobKey": "@variables('ProcessorJob')", "ProcessorVersion": DISPATCHER_VERSION,
                 "LastCheckedAt": "@utcNow()",
                 "StagedSourcePath": "@variables('ProcessorPath')",
                 "LastError": "@if(equals(actions('Process_Document')?['status'],'Succeeded'),"
@@ -1015,7 +1090,9 @@ def dispatcher_definition():
                 "DOCUMENT_PROCESSING_FAILED_SEE_QUEUE", ("Finish_Processing_Request",)),
         }, after=("Read_Pending_Requests",)),
         "Dispatch_Summary": compose({
-            "version": VERSION, "selected": "@length(body('Read_Pending_Requests')?['value'])",
+            "version": DISPATCHER_VERSION, "selected": "@length(" + SELECTED + ")",
+            "priority": "@length(body('Read_Priority_Requests')?['value'])",
+            "superseded": "@length(variables('RetiredRequestIds'))",
             "note": "REGISTERED is metadata only. WAITING_WORKER is not business-line completion.",
         }, after=("Process_Requests",)),
     }
@@ -1081,12 +1158,13 @@ def dispatcher_definition():
         "@equals(actions('Sync_Waiting_Requests')?['status'],'Succeeded')",
         "WORKER_STATUS_SYNC_FAILED_SEE_RUN_HISTORY", ("Process_Requests",))
     actions["Dispatch_Summary"]["runAfter"] = {"Check_Waiting_Sync_Succeeded": ["Succeeded"]}
+    prioritize_and_supersede(actions)
     definition = paired.manual(actions)
     definition["triggers"] = {"Recurrence": {
         "type": "Recurrence", "runtimeConfiguration": {"concurrency": {"runs": 1}},
         "recurrence": {"frequency": "Hour", "interval": 1},
     }}
-    definition["contentVersion"] = VERSION + ".0"
+    definition["contentVersion"] = DISPATCHER_VERSION + ".0"
     return definition
 
 
@@ -1173,7 +1251,7 @@ try {
         if (Test-Path -LiteralPath $contentTemporary) { Remove-Item -LiteralPath $contentTemporary }
     }
     [IO.File]::Replace($temporary, $worker, $null)
-    Write-Host "Worker updated for PR/invoice content and Dubai. Existing schedule, runner, state and sync path preserved."
+    Write-Host "Worker updated for document processing and bounded sync wait. Existing schedule, runner, state and sync path preserved."
 }
 finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
@@ -1183,7 +1261,7 @@ finally {
         "__CONTENT__", (ROOT / "document_content.py").read_text().rstrip())
 
 
-def tracker_consumer(original):
+def tracker_consumer(original, version=VERSION):
     """Preserve the verified Excel connection/importer, bind one queued file."""
     definition = copy.deepcopy(original)
     root = definition["actions"]
@@ -1259,6 +1337,11 @@ def tracker_consumer(original):
     }], after=("Tracker_Source_Superseded",))
     root["Claim_Tracker_Request"]["runAfter"] = {"Ensure_Lists": ["Succeeded"]}
     root["Import_Projects"]["runAfter"] = {"Claim_Tracker_Request": ["Succeeded"]}
+    reset_reason = root["Import_Projects"]["actions"].get("Reset_Stop_Reason")
+    if (not reset_reason or reset_reason.get("type") != "SetVariable" or
+            reset_reason.get("inputs", {}).get("name") != "StopReason"):
+        raise ValueError("Tracker import reset action differs from the verified contract.")
+    reset_reason["inputs"]["value"] = "@string('')"
     imp = root["Import_Projects"]["actions"]["Import_Project"]["actions"]
     for name in ("List_Tracker_Files", "Filter_Tracker_Files", "Check_Tracker_Found"):
         imp.pop(name)
@@ -1310,17 +1393,235 @@ def tracker_consumer(original):
         "@and(equals(actions('Import_Projects')?['status'],'Succeeded'),empty(variables('FailedProjects')))",
         "TRACKER_IMPORT_FAILED_SEE_QUEUE", ("Check_Failures",))
     definition["triggers"] = pdf.definition({}, 60)["triggers"]
-    definition["contentVersion"] = VERSION + ".0"
+    definition["contentVersion"] = version + ".0"
     return definition
+
+
+def build_tracker_update(procurement_export, directory):
+    """Build only the tracker consumer Update package; never rebuild handoffs."""
+    if directory.resolve() in (ROOT.resolve(), (ROOT / "packages/releases").resolve(),
+                               (ROOT / "packages/exports").resolve()):
+        raise ValueError("Build into a separate staging directory to preserve saved export identities.")
+    donor = ROOT / "packages/archive" / f"ERP_Procurement_Tracker_Only_v{VERSION}.zip"
+    if read_package(donor)["contentVersion"] != VERSION + ".0":
+        raise ValueError("Tracker donor is not the imported v" + VERSION + " package; nothing built.")
+    output = directory / f"ERP_Procurement_Tracker_Only_v{TRACKER_VERSION}.zip"
+    definition = tracker_consumer(read_package(procurement_export), version=TRACKER_VERSION)
+    paired.package(donor, output, definition,
+                   f"ERP Procurement Import - queued tracker consumer v{TRACKER_VERSION}", update=True)
+    with zipfile.ZipFile(output) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Corrupt staged Tracker package: " + output.name)
+    if read_package(output) != definition:
+        raise ValueError("Staged Tracker definition differs from the builder; nothing replaced.")
+    return output
+
+
+def build_worker_update(directory):
+    """Build the worker-only Update without recreating the handoffs bundle."""
+    if directory.resolve() in (ROOT.resolve(), (ROOT / "packages/releases").resolve(),
+                               (ROOT / "packages/exports").resolve()):
+        raise ValueError("Build into a separate staging directory to preserve release artifacts.")
+    output = directory / f"ERP_Processor_Worker_Update_v{WORKER_VERSION}.zip"
+    worker_name = f"ERP_Processor_Worker_Update_v{WORKER_VERSION}.ps1"
+    worker_bytes = worker_update().encode("utf-8-sig")
+    source_paths = (
+        "tools/build_document_processors.py", "po_automation_worker.py",
+        "document_content.py", "review_po_pdfs.py",
+    )
+    index = {
+        "version": WORKER_VERSION,
+        "tenantAccepted": False,
+        "scope": "Worker-PC update only; no tenant or flow changes.",
+        "workerUpdate": {worker_name: hashlib.sha256(worker_bytes).hexdigest()},
+        "sources": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+                    for name in source_paths},
+    }
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(worker_name, worker_bytes)
+        archive.writestr("PACKAGE_INDEX.json", json.dumps(index, indent=2))
+    with zipfile.ZipFile(output) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Corrupt staged worker package: " + output.name)
+        stored_index = json.loads(archive.read("PACKAGE_INDEX.json"))
+        if any(hashlib.sha256(archive.read(name)).hexdigest() != digest
+               for name, digest in stored_index["workerUpdate"].items()):
+            raise ValueError("Worker package checksum validation failed; nothing replaced.")
+    return output
+
+
+def build_dispatch_update(directory):
+    """Update-only Dispatch package that keeps the imported v1.2.0 flow identity."""
+    donor = ROOT / "packages/archive" / f"ERP_Processors_Dispatch_v{VERSION}.zip"
+    if read_package(donor)["contentVersion"] != VERSION + ".0":
+        raise ValueError("Dispatch donor is not the imported v" + VERSION + " package; nothing built.")
+    output = directory / f"ERP_Processors_Dispatch_v{DISPATCHER_VERSION}.zip"
+    definition = dispatcher_definition()
+    paired.package(donor, output, definition,
+                   f"ERP Processors Dispatch v{DISPATCHER_VERSION}", update=True)
+    with zipfile.ZipFile(output) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Corrupt staged package: " + output.name)
+    if read_package(output) != definition:
+        raise ValueError("Staged Dispatch definition differs from the builder; nothing replaced.")
+    return output
+
+
+def reconciliation_rotation(definition, version=RECONCILIATION_VERSION):
+    """Default AUTO runs take the least recently attempted unlocked library (ERR-0047).
+
+    Claim and release both write the control row, so its Modified time moves on
+    every attempted run, including one that does not advance the cursor.
+    """
+    definition = copy.deepcopy(definition)
+    root = definition["actions"]
+    roots = [entry["root"] for entry in paired.specs()]
+    library = definition["triggers"]["manual"]["inputs"]["schema"]["properties"]["library"]
+    single = "@equals(item()?['root'],coalesce(triggerBody()?['library'],'600000 Projects'))"
+    if (library.get("enum") != roots or root["Source_Libraries"]["inputs"] != paired.specs() or
+            root["Select_Source_Contract"]["inputs"]["where"] != single or
+            "outputs('Source_Contract')?['token']" not in json.dumps(root["Find_Backfill_Checkpoint"])):
+        raise ValueError("Reconciliation donor is not the v1.2.0 single-library contract; nothing built.")
+    library["enum"] = [AUTO_LIBRARY] + roots
+    library["default"] = AUTO_LIBRARY
+    mode = "coalesce(triggerBody()?['library'],'" + AUTO_LIBRARY + "')"
+    auto = "equals(" + mode + ",'" + AUTO_LIBRARY + "')"
+    candidates = "body('Filter_Rotation_Candidates')"
+    root["Select_Library_Tokens"] = select("@outputs('Source_Libraries')", "@item()?['token']",
+                                           after=("Source_Libraries",))
+    root["Read_Rotation_Controls"] = get(
+        RECON_CONTROL, "?$select=Id,Title,RunOwner,LastItemID,Modified"
+        "&$orderby=Modified asc,Id asc&$top=100", after=("Source_Libraries",))
+    root["Select_Control_Titles"] = select("@body('Read_Rotation_Controls')?['value']",
+                                           "@coalesce(item()?['Title'],'')",
+                                           after=("Read_Rotation_Controls",))
+    titles = "concat('|',join(body('Select_Control_Titles'),'|'),'|')"
+    title = "concat('|',coalesce(item()?['Title'],''),'|')"
+    # Mirror the pre-claim checks (lock, integer cursor >= 0, exactly one row per
+    # token) so a row they would stop on is passed over. Those stops write
+    # nothing, so the row would keep the oldest Modified and be picked forever.
+    # indexOf/lastIndexOf ignore case, like the Title eq lookup.
+    root["Filter_Rotation_Candidates"] = query(
+        "@body('Read_Rotation_Controls')?['value']",
+        "@and(contains(body('Select_Library_Tokens'),item()?['Title']),"
+        "empty(coalesce(item()?['RunOwner'],'')),"
+        "isInt(string(item()?['LastItemID'])),"
+        "greaterOrEquals(coalesce(item()?['LastItemID'],-1),0),"
+        "equals(indexOf(" + titles + "," + title + "),lastIndexOf(" + titles + "," + title + ")))",
+        after=("Select_Control_Titles", "Select_Library_Tokens"))
+    root["Validate_Rotation_Candidate"] = guard(
+        "@or(not(" + auto + "),not(empty(" + candidates + ")))",
+        "NO_ELIGIBLE_RECONCILIATION_LIBRARY", after=("Filter_Rotation_Candidates",))
+    root["Select_Source_Contract"]["runAfter"] = {"Validate_Rotation_Candidate": ["Succeeded"]}
+    root["Select_Source_Contract"]["inputs"]["where"] = (
+        "@if(" + auto + ",equals(item()?['token'],first(" + candidates + ")?['Title']),"
+        "equals(item()?['root'],triggerBody()?['library']))")
+    summary = root["Backfill_Summary"]["inputs"]
+    summary["selectionMode"] = "@" + mode
+    summary["rotationEligible"] = "@length(" + candidates + ")"
+    definition["contentVersion"] = version + ".0"
+    return definition
+
+
+def build_reconciliation_update(directory, donor=None):
+    """Update-only Reconciliation package that keeps the imported v1.2.0 flow identity."""
+    if directory.resolve() in (ROOT.resolve(), (ROOT / "packages/releases").resolve(),
+                               (ROOT / "packages/exports").resolve()):
+        raise ValueError("Build into a separate staging directory to preserve release artifacts.")
+    donor = donor or ROOT / "packages/archive" / f"ERP_Reconciliation_v{VERSION}.zip"
+    previous = read_package(donor)
+    if previous["contentVersion"] != VERSION + ".0":
+        raise ValueError("Reconciliation donor is not the v" + VERSION + " package; nothing built.")
+    output = directory / f"ERP_Reconciliation_v{RECONCILIATION_VERSION}.zip"
+    definition = reconciliation_rotation(previous)
+    paired.package(donor, output, definition,
+                   f"ERP Reconciliation - queued manual pilot v{RECONCILIATION_VERSION}", update=True)
+    with zipfile.ZipFile(output) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Corrupt staged Reconciliation package: " + output.name)
+    if read_package(output) != definition:
+        raise ValueError("Staged Reconciliation definition differs from the builder; nothing replaced.")
+    return output
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--procurement-export", type=Path, required=True,
+    parser.add_argument("--procurement-export", type=Path,
                         help="Saved live tracker-only export; check live config has not changed")
+    parser.add_argument("--dispatch-only", action="store_true",
+                        help=f"Build only the Update-only Dispatch v{DISPATCHER_VERSION} package")
+    parser.add_argument("--tracker-only", action="store_true",
+                        help=f"Build only the Update-only Tracker package v{TRACKER_VERSION}")
+    parser.add_argument("--worker-only", action="store_true",
+                        help=f"Build only the worker-PC update package v{WORKER_VERSION}")
+    parser.add_argument("--reconciliation-only", action="store_true",
+                        help=f"Build only the Update-only Reconciliation v{RECONCILIATION_VERSION} package")
     args = parser.parse_args()
     releases = ROOT / "packages/releases"
     releases.mkdir(parents=True, exist_ok=True)
+    selected_modes = sum((args.dispatch_only, args.tracker_only, args.worker_only,
+                          args.reconciliation_only))
+    if selected_modes > 1:
+        parser.error("Use only one of --dispatch-only, --tracker-only, --worker-only "
+                     "or --reconciliation-only")
+    if args.reconciliation_only:
+        # Supersede whichever Reconciliation release is current; the imported
+        # v1.2.0 package stays the Update donor.
+        target = releases / f"ERP_Reconciliation_v{RECONCILIATION_VERSION}.zip"
+        current = sorted(releases.glob("ERP_Reconciliation_v*.zip"))
+        if target.exists() or len(current) != 1:
+            raise FileExistsError(f"Expected exactly one older Reconciliation release and no "
+                                  f"{target.name}; found {[p.name for p in current]}.")
+        old = current[0]
+        archive = ROOT / "packages/archive" / old.name
+        if archive.exists():
+            raise FileExistsError("The archive already holds " + old.name + "; nothing moved.")
+        donor = old if old.name == f"ERP_Reconciliation_v{VERSION}.zip" else None
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".nessco-reconciliation-", dir=ROOT / "packages") as temporary:
+            staged = build_reconciliation_update(Path(temporary), donor)
+            old.replace(archive)
+            staged.replace(target)
+        print(f"Archived {old.name}; built {target.name} (Update of the existing flow). No tenant changes.")
+        return
+    if args.dispatch_only:
+        with tempfile.TemporaryDirectory(prefix=".nessco-dispatch-", dir=ROOT) as temporary:
+            staged = build_dispatch_update(Path(temporary))
+            staged.replace(releases / staged.name)
+        print(f"Built {staged.name} (Update of the existing Dispatch flow). No tenant changes.")
+        return
+    if args.worker_only:
+        old = releases / f"ERP_Processor_Handoffs_v{VERSION}.zip"
+        target = releases / f"ERP_Processor_Worker_Update_v{WORKER_VERSION}.zip"
+        archive = ROOT / "packages/archive" / old.name
+        if not old.is_file():
+            raise FileNotFoundError("Current handoffs bundle is missing: " + str(old))
+        if target.exists() or archive.exists():
+            raise FileExistsError("Worker v1.2.1 or its archived handoffs bundle already exists.")
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".nessco-worker-", dir=ROOT / "packages") as temporary:
+            staged = build_worker_update(Path(temporary))
+            old.replace(archive)
+            staged.replace(target)
+        print(f"Archived {old.name}; built {target.name}. No tenant changes.")
+        return
+    if args.tracker_only:
+        if args.procurement_export is None:
+            parser.error("--procurement-export is required with --tracker-only")
+        old = releases / f"ERP_Procurement_Tracker_Only_v{VERSION}.zip"
+        target = releases / f"ERP_Procurement_Tracker_Only_v{TRACKER_VERSION}.zip"
+        archive = ROOT / "packages/archive" / old.name
+        if target.exists() or archive.exists():
+            raise FileExistsError("Tracker v1.2.1 or its archived predecessor already exists.")
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".nessco-tracker-", dir=ROOT / "packages") as temporary:
+            staged = build_tracker_update(args.procurement_export, Path(temporary))
+            old.replace(archive)
+            staged.replace(target)
+        print(f"Archived {old.name}; built {target.name} (Update of the existing Tracker flow). No tenant changes.")
+        return
+    if args.procurement_export is None:
+        parser.error("--procurement-export is required unless --dispatch-only is used")
     with tempfile.TemporaryDirectory(prefix=".nessco-processors-", dir=ROOT) as temporary:
         staged = build_release(args.procurement_export, Path(temporary))
         for source in staged:
@@ -1342,7 +1643,7 @@ def build_release(procurement_export, directory):
     queued_tracker = tracker_consumer(tracker)
     outputs = []
     for spec in paired.specs():
-        old = ROOT / "packages/releases" / f"ERP_Intake_{spec['root'][:6]}_v{VERSION}.zip"
+        old = ROOT / "packages/archive" / f"ERP_Intake_{spec['root'][:6]}_v{VERSION}.zip"
         output = directory / f"ERP_Intake_{spec['root'][:6]}_v{VERSION}.zip"
         definition = read_package(old)
         triggers = list(definition["triggers"].values())
@@ -1354,15 +1655,16 @@ def build_release(procurement_export, directory):
         paired.package(old, output, patch_handoff(definition, True),
                        f"ERP Intake - {spec['root']} v{VERSION}", update=True)
         outputs.append(output)
-    old = ROOT / "packages/releases" / f"ERP_Reconciliation_v{VERSION}.zip"
+    old = ROOT / "packages/archive" / f"ERP_Reconciliation_v{VERSION}.zip"
     output = directory / f"ERP_Reconciliation_v{VERSION}.zip"
     paired.package(old, output, patch_handoff(read_package(old), False),
                    f"ERP Reconciliation - queued manual pilot v{VERSION}", update=True)
     outputs.append(output)
-    donor = ROOT / "packages/releases" / f"ERP_Intake_600000_v{VERSION}.zip"
+    donor = ROOT / "packages/archive" / f"ERP_Intake_600000_v{VERSION}.zip"
     for name, definition in (("Setup", setup_definition()), ("Dispatch", dispatcher_definition())):
-        output = directory / f"ERP_Processors_{name}_v{VERSION}.zip"
-        paired.package(donor, output, definition, f"ERP Processors {name} v{VERSION}")
+        version = DISPATCHER_VERSION if name == "Dispatch" else VERSION
+        output = directory / f"ERP_Processors_{name}_v{version}.zip"
+        paired.package(donor, output, definition, f"ERP Processors {name} v{version}")
         outputs.append(output)
     tracker_output = directory / f"ERP_Procurement_Tracker_Only_v{VERSION}.zip"
     paired.package(procurement_export, tracker_output, queued_tracker,
@@ -1394,7 +1696,7 @@ def build_release(procurement_export, directory):
                          "tools/build_paired_intake.py", "tools/build_intake_preflight.py",
                          "tools/build_procurement_import_flow.py", "tools/build_site_inventory_flow.py",
                          "po_automation_worker.py", "document_content.py", "review_po_pdfs.py",
-                         "ERP_Portal_Schema.json")},
+                         "schema/ERP_Portal_Schema.json")},
         }, indent=2))
     for package in outputs:
         with zipfile.ZipFile(package) as archive:

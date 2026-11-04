@@ -23,9 +23,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -36,9 +34,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -49,9 +45,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -62,9 +56,7 @@
         "TERMINATE"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "messages": [
         "Cursor unchanged. Review Backfill_Work and diagnostics; retry after fixing the cause."
@@ -78,9 +70,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -91,9 +81,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -125,6 +113,14 @@
       ],
       "origin": "FLOW"
     },
+    "CONTENT_LENGTH_MISMATCH": {
+      "meaning": "Stored byte length differs from the source byte length.",
+      "origin": "DIAGNOSTIC_ENGINE"
+    },
+    "CONTENT_SIGNATURE_INVALID": {
+      "meaning": "Stored file content does not start with the expected signature (e.g. %PDF-).",
+      "origin": "DIAGNOSTIC_ENGINE"
+    },
     "CONTROL_CHECKPOINT_INVALID_OR_LOCKED": {
       "meaning": null,
       "operatorAction": null,
@@ -132,9 +128,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -145,9 +139,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -158,9 +150,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -171,9 +161,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -184,9 +172,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -197,11 +183,27 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
+    },
+    "Companion_View_Missing_Or_Invalid": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift"
+      ],
+      "messages": [
+        "PORTAL STOP: Expected the named companion list and exactly one existing view before any writes."
+      ],
+      "origin": "FLOW"
+    },
+    "DELIBERATE_GUARD_CODE_NOT_CAPTURED": {
+      "meaning": "A deliberate int()/json() stop fired but its code text was not captured.",
+      "origin": "DIAGNOSTIC_ENGINE"
     },
     "DEPLOYED_DEFINITION_DRIFT": {
       "meaning": "The exported (running) flow differs from the built release package.",
@@ -221,8 +223,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -236,7 +237,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -259,8 +259,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -290,8 +289,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -305,8 +303,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -320,8 +317,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -335,8 +331,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -350,8 +345,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -365,7 +359,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -388,7 +381,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -403,7 +395,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -418,7 +409,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -433,7 +423,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -448,8 +437,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },
@@ -460,9 +448,7 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -470,7 +456,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -490,9 +476,8 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Intake_Error_Logging",
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -500,7 +485,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -520,9 +505,8 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Intake_Error_Logging",
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -530,7 +514,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -550,9 +534,8 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Intake_Error_Logging",
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -690,7 +673,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -710,7 +693,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs"
+        "ERP_Intake_Error_Logging"
       ],
       "origin": "FLOW"
     },
@@ -718,7 +701,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -738,7 +721,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs"
+        "ERP_Intake_Error_Logging"
       ],
       "origin": "FLOW"
     },
@@ -746,7 +729,7 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "LIve intake flow",
+        "flows/LIve intake flow",
         "powershell/ERP Live Intake.ps1"
       ],
       "kinds": [
@@ -766,7 +749,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs"
+        "ERP_Intake_Error_Logging"
       ],
       "origin": "FLOW"
     },
@@ -840,6 +823,17 @@
       ],
       "origin": "FLOW"
     },
+    "Keep_Workspace_Description_Page_State_Failed": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift"
+      ],
+      "origin": "FLOW"
+    },
     "Logo_Missing": {
       "meaning": null,
       "operatorAction": null,
@@ -854,6 +848,10 @@
       ],
       "origin": "FLOW"
     },
+    "METADATA_LOSS": {
+      "meaning": "A field value present at an earlier checkpoint is empty or truncated later.",
+      "origin": "DIAGNOSTIC_ENGINE"
+    },
     "Menu_Conflict": {
       "meaning": null,
       "operatorAction": null,
@@ -865,6 +863,17 @@
       ],
       "messages": [
         "PORTAL STOP: ERP Workspaces already exists. Review the previous run before rerunning."
+      ],
+      "origin": "FLOW"
+    },
+    "Migrated_Canvas_Mismatch": {
+      "meaning": "Facelift Apply wrote and published a workspace page (named in the message), then Read_Migrated_Canvas did not match the expected title, canvas, Home layout, published level or checkout state. The site header and other pages may already be changed: a partial apply. v1.1.8 stopped here on ERP-Overview.aspx because SharePoint appended ';' to the hero image style (ERR-0056).",
+      "operatorAction": "Do not rerun the Facelift or clear PortalRunLock. Send the Read_Migrated_Canvas output and Failure_Recovery_Details. Restore from this run's backup folder with the current Restore, then apply a fixed Facelift version.",
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift"
       ],
       "origin": "FLOW"
     },
@@ -903,23 +912,12 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Intake_518000",
-        "ERP_Intake_519000",
-        "ERP_Intake_520000",
-        "ERP_Intake_521000",
-        "ERP_Intake_522000",
-        "ERP_Intake_523000",
-        "ERP_Intake_524000",
-        "ERP_Intake_525000",
-        "ERP_Intake_526000",
-        "ERP_Intake_600000",
-        "ERP_Intake_700000",
-        "ERP_Intake_800000",
-        "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
         "ERP_Reconciliation"
       ],
-      "origin": "FLOW"
+      "origin": "FLOW",
+      "sources": [
+        "tools/build_intake_error_logging.py"
+      ]
     },
     "PAIRED INTAKE: BUSINESS_DESTINATION_SCHEMA_MISMATCH": {
       "meaning": null,
@@ -928,7 +926,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -940,7 +937,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -952,7 +948,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -964,7 +959,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -976,7 +970,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -988,7 +981,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1000,7 +992,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1012,7 +1003,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1024,7 +1014,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1036,7 +1025,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1048,7 +1036,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1060,7 +1047,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1085,7 +1071,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1097,7 +1083,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1109,7 +1094,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1121,7 +1105,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1133,7 +1116,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1145,7 +1127,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1157,8 +1138,34 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
+      ],
+      "origin": "FLOW"
+    },
+    "PAIRED INTAKE: INTAKE_LOG_DIAGNOSTIC_SCHEMA_INCOMPATIBLE": {
+      "meaning": null,
+      "operatorAction": null,
+      "sources": [
+        "tools/build_intake_error_logging.py"
+      ],
+      "kinds": [
+        "INT_LITERAL"
+      ],
+      "packages": [
+        "ERP_Intake_518000",
+        "ERP_Intake_519000",
+        "ERP_Intake_520000",
+        "ERP_Intake_521000",
+        "ERP_Intake_522000",
+        "ERP_Intake_523000",
+        "ERP_Intake_524000",
+        "ERP_Intake_525000",
+        "ERP_Intake_526000",
+        "ERP_Intake_600000",
+        "ERP_Intake_700000",
+        "ERP_Intake_800000",
+        "ERP_Intake_900000",
+        "ERP_Intake_Error_Logging"
       ],
       "origin": "FLOW"
     },
@@ -1169,7 +1176,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1181,7 +1187,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1206,7 +1211,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1231,7 +1236,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1243,7 +1248,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1268,7 +1272,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1280,7 +1284,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1292,7 +1295,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1304,8 +1306,18 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
+      ],
+      "origin": "FLOW"
+    },
+    "PAIRED INTAKE: NO_ELIGIBLE_RECONCILIATION_LIBRARY": {
+      "meaning": "Reconciliation v1.2.1+ AUTO run found no ERP Reconciliation Control row (SI_PROJECTS_<library>) that is unlocked (blank RunOwner) with a cursor (LastItemID) of 0 or more. Read-only stop before any claim; nothing was written.",
+      "operatorAction": "Check the control rows. A held RunOwner means an earlier run did not release its lock: confirm that run is no longer running before clearing only that owner (keep LastItemID). Never reset cursors. A specific library can still be run by choosing it instead of AUTO.",
+      "kinds": [
+        "INT_LITERAL"
+      ],
+      "packages": [
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -1316,7 +1328,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1328,7 +1339,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1340,7 +1350,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1352,7 +1361,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1364,7 +1372,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1376,7 +1383,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1388,7 +1394,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1400,7 +1405,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1412,7 +1416,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1424,7 +1427,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1436,7 +1438,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1448,7 +1449,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1460,7 +1460,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1472,7 +1471,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1484,7 +1482,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1496,7 +1493,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1521,7 +1517,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1546,7 +1542,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1571,7 +1567,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW"
@@ -1583,7 +1579,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1595,7 +1590,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Setup"
       ],
       "origin": "FLOW"
@@ -1607,7 +1601,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1619,7 +1612,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1631,7 +1623,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1643,7 +1634,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1655,7 +1645,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1667,7 +1656,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1679,7 +1667,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1691,7 +1678,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -1703,7 +1689,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1715,7 +1700,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -1727,7 +1711,6 @@
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Processors_Dispatch"
       ],
       "origin": "FLOW"
@@ -2515,8 +2498,7 @@
       "packages": [
         "ERP_Portal_Deploy",
         "ERP_Portal_Maintenance",
-        "ERP_Portal_Refresh",
-        "ERP_Site_Facelift"
+        "ERP_Portal_Refresh"
       ],
       "origin": "FLOW"
     },
@@ -2626,7 +2608,6 @@
         "TERMINATE"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
         "ERP_Procurement_Tracker_Only"
       ],
       "origin": "FLOW"
@@ -2705,16 +2686,14 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "Reconciliation flow",
+        "flows/Reconciliation flow",
         "powershell/ERP Reconciliation.ps1"
       ],
       "kinds": [
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -2722,16 +2701,14 @@
       "meaning": null,
       "operatorAction": null,
       "sources": [
-        "Reconciliation flow",
+        "flows/Reconciliation flow",
         "powershell/ERP Reconciliation.ps1"
       ],
       "kinds": [
         "INT_LITERAL"
       ],
       "packages": [
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW"
     },
@@ -2855,6 +2832,48 @@
       ],
       "messages": [
         "PORTAL STOP: Restored homepage/header not retained."
+      ],
+      "origin": "FLOW"
+    },
+    "Restore_Companion_Binding_Invalid": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift_Restore"
+      ],
+      "messages": [
+        "PORTAL STOP: Companion list/view identifiers and the ERP list root are required for this backup version."
+      ],
+      "origin": "FLOW"
+    },
+    "Restore_Companion_Contract_Mismatch": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift_Restore"
+      ],
+      "messages": [
+        "PORTAL STOP: This version's companion destinations must match the canonical page contract."
+      ],
+      "origin": "FLOW"
+    },
+    "Restore_Companion_View_Mismatch": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift_Restore"
+      ],
+      "messages": [
+        "PORTAL STOP: The companion IDs must match the independently captured list/view backup."
       ],
       "origin": "FLOW"
     },
@@ -3012,6 +3031,17 @@
       ],
       "origin": "FLOW"
     },
+    "Restore_Page_Description_Page_State_Failed": {
+      "meaning": null,
+      "operatorAction": null,
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift_Restore"
+      ],
+      "origin": "FLOW"
+    },
     "Restore_Page_Raced": {
       "meaning": null,
       "operatorAction": null,
@@ -3023,6 +3053,17 @@
       ],
       "messages": [
         "PORTAL STOP: Page changed during restore preflight; no overwrite."
+      ],
+      "origin": "FLOW"
+    },
+    "Restore_Page_Readback_Failed": {
+      "meaning": "Restore rewrote a page from the backup (named in the message), but Read_Restored_Page did not match the saved title, canvas, layout or published state. Earlier restore writes have happened.",
+      "operatorAction": "Do not clear PortalRunLock. Send Read_Restored_Page and Restore_Failure_Details and compare them with the backup page. After the cause is fixed, the same Restore can be rerun with the same backup folder (it rechecks every page and view).",
+      "kinds": [
+        "READABLE_STOP"
+      ],
+      "packages": [
+        "ERP_Site_Facelift_Restore"
       ],
       "origin": "FLOW"
     },
@@ -3110,6 +3151,10 @@
       ],
       "origin": "FLOW"
     },
+    "SCHEMA_VERSION_MISMATCH": {
+      "meaning": "Evidence diagnosticSchemaVersion major differs from the analyzer's; not analyzed.",
+      "origin": "DIAGNOSTIC_ENGINE"
+    },
     "SHAREPOINT_FIELD_CHANGED": {
       "meaning": "A tracked field attribute differs from the baseline.",
       "origin": "DIAGNOSTIC_ENGINE"
@@ -3126,8 +3171,8 @@
       "meaning": "Intake/Reconciliation write used ValidateUpdateListItem and SharePoint returned field-level validation errors (HasException) for at least one field.",
       "operatorAction": "Inspect the ValidateUpdateListItem response for the field with HasException=true and compare the value against the list schema (tools.diag schema-audit).",
       "sources": [
-        "LIve intake flow",
-        "Reconciliation flow",
+        "flows/LIve intake flow",
+        "flows/Reconciliation flow",
         "powershell/ERP Live Intake.ps1",
         "powershell/ERP Reconciliation.ps1"
       ],
@@ -3148,9 +3193,8 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
-        "ERP_Reconciliation",
-        "ERP_Reconciliation_SI_Projects_v0.3.1_REPAIR_PILOT.zip"
+        "ERP_Intake_Error_Logging",
+        "ERP_Reconciliation"
       ],
       "origin": "FLOW",
       "rootCauseClass": "WRITE_FAILURE"
@@ -3181,7 +3225,7 @@
       "meaning": "Live Intake (v1.0.8) Source_Link guard: no valid 32-hex source file GUID was resolved, so a Doc.aspx sourcedoc link cannot be built. Surfaces as the generic int() conversion error at action Source_Link.",
       "operatorAction": "Check the trigger's UniqueId/GUID outputs for the item; a path-only identifier is not accepted as identity.",
       "sources": [
-        "Reconciliation flow",
+        "flows/Reconciliation flow",
         "powershell/ERP Live Intake.ps1",
         "powershell/ERP Reconciliation.ps1"
       ],
@@ -3202,7 +3246,7 @@
         "ERP_Intake_700000",
         "ERP_Intake_800000",
         "ERP_Intake_900000",
-        "ERP_Processor_Handoffs",
+        "ERP_Intake_Error_Logging",
         "ERP_Reconciliation"
       ],
       "origin": "FLOW",
@@ -3292,8 +3336,7 @@
         "TERMINATE"
       ],
       "packages": [
-        "ERP_PDF_Results",
-        "ERP_Processor_Handoffs"
+        "ERP_PDF_Results"
       ],
       "origin": "FLOW"
     },

@@ -189,7 +189,7 @@ class BackfillTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix="flow2-regression-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.definitions = {}
-        builder = (ROOT / "Reconciliation flow").read_text()
+        builder = (ROOT / "flows/Reconciliation flow").read_text()
         for mode in (True, False):
             directory = Path(cls.temp.name) / str(mode)
             directory.mkdir()

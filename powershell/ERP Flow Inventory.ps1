@@ -145,10 +145,27 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       }
     },
-    "Initialize_AdminDenied": {
+    "Initialize_EmptyArray": {
       "type": "InitializeVariable",
       "runAfter": {
         "Initialize_Errors": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "EmptyArray",
+            "type": "array",
+            "value": []
+          }
+        ]
+      }
+    },
+    "Initialize_AdminDenied": {
+      "type": "InitializeVariable",
+      "runAfter": {
+        "Initialize_EmptyArray": [
           "Succeeded"
         ]
       },
@@ -233,7 +250,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
       "type": "Compose",
       "inputs": {
         "schemaVersion": "ERP-FLOW-INVENTORY-1",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "site": "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP",
         "runId": "@outputs('Run_Id')",
         "startedUtc": "@utcNow()",
@@ -358,7 +375,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         ]
       },
       "type": "Foreach",
-      "foreach": "@coalesce(body('List_Environments')?['value'],createArray())",
+      "foreach": "@coalesce(body('List_Environments')?['value'],variables('EmptyArray'))",
       "actions": {
         "List_My_Flows": {
           "runAfter": {},
@@ -515,7 +532,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
             ]
           },
           "type": "Foreach",
-          "foreach": "@coalesce(body('List_My_Flows')?['value'],createArray())",
+          "foreach": "@coalesce(body('List_My_Flows')?['value'],variables('EmptyArray'))",
           "actions": {
             "Definition_Guard": {
               "runAfter": {},
@@ -695,7 +712,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
         "completedUtc": "@utcNow()",
         "status": "@if(empty(variables('Errors')),'COMPLETE','COMPLETE_WITH_ERRORS')",
         "errorCount": "@length(variables('Errors'))",
-        "environments": "@length(coalesce(body('List_Environments')?['value'],createArray()))",
+        "environments": "@length(coalesce(body('List_Environments')?['value'],variables('EmptyArray')))",
         "flows": "@variables('FlowCount')",
         "definitions": "@variables('DefinitionCount')",
         "adminDefinitions": "@not(variables('AdminDenied'))",
@@ -734,7 +751,7 @@ build_package(sys.argv[1], sys.argv[2], json.loads(Path(sys.argv[3]).read_text(e
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $work "build.py"), $code, $utf8)
     [System.IO.File]::WriteAllText((Join-Path $work "contract.json"), $contract, $utf8)
-    $output = Join-Path $OutputDirectory "ERP_Flow_Inventory_v1.0.0.zip"
+    $output = Join-Path $OutputDirectory "ERP_Flow_Inventory_v1.0.1.zip"
     & $PythonPath (Join-Path $work "build.py") $StarterPackage $output (Join-Path $work "contract.json")
     if ($LASTEXITCODE -ne 0) { throw "Flow inventory ZIP build failed." }
     Write-Host "Built: $output" -ForegroundColor Green

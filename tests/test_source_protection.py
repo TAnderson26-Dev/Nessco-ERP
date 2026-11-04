@@ -33,7 +33,7 @@ def load_definition(path):
 
 class SourceProtectionTests(unittest.TestCase):
     def test_reporting_writes_only_to_dedicated_report_locations(self):
-        path = ROOT / "Flow4_Reporting.definition.json"
+        path = ROOT / "flows/Flow4_Reporting.definition.json"
         self.assertTrue(path.exists(), "generate Flow 4 before running protection checks")
         actions = dict(iter_actions(load_definition(path)["actions"]))
         library = "/sites/HoustonOperationsERP/ERP Reports"
@@ -93,7 +93,7 @@ class SourceProtectionTests(unittest.TestCase):
     def test_writes_only_target_houston_operations_erp(self):
         checked = 0
         for file_name in DEFINITIONS:
-            path = ROOT / file_name
+            path = ROOT / "flows" / file_name
             if not path.exists():
                 continue
             definition = load_definition(path)

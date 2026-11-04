@@ -52,6 +52,8 @@ class FlowInventoryBuilderTests(unittest.TestCase):
                 self.assertNotIn(f"variables('{action['inputs']['name']}')", json.dumps(action["inputs"]["value"]))
         self.assertTrue(operations <= set(builder.READ_OPERATIONS), operations)
         self.assertNotIn("SystemsIntegrationProjects", text)
+        self.assertIn("variables('EmptyArray')", text)
+        self.assertNotRegex(text, r"createArray\(\s*\)")
         with self.assertRaises(ValueError):
             builder.fm("StopFlow")
 
@@ -141,7 +143,9 @@ class FlowAnalyzerTests(unittest.TestCase):
             return F.analyze_flows(tmp)
 
     def test_bundled_copies_map_to_their_own_component(self):
-        bundled = [r for r in self.repo if r["bundle"] and r["displayName"] == self.intake["displayName"]]
+        archived = F.repo_flows(releases=ROOT / "packages/archive", exports=None)
+        bundled = [r for r in archived if r["bundle"] and
+                   r["displayName"].startswith("ERP Intake - 600000 ")]
         self.assertTrue(bundled)
         self.assertEqual({r["componentId"] for r in bundled}, {"INTAKE-600000"})
 

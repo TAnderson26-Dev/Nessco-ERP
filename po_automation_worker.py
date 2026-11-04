@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import uuid
 
 import review_po_pdfs as reader
@@ -19,6 +20,8 @@ CONTENT_PROTOCOL = "ERP-DOCUMENT-CONTENT-1"
 MAX_RESULT_BYTES = 1024 * 1024
 MAX_NOTE_CHARS = 50000
 MAX_LINES = 200
+SYNC_WAIT_SECONDS = 60
+SYNC_POLL_INTERVAL = 5
 JOB_ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-[0-9]{18}"
 
 
@@ -132,19 +135,32 @@ def note(value):
     return text
 
 
+def read_synced_input(source, expected_bytes):
+    deadline = time.monotonic() + SYNC_WAIT_SECONDS
+    while True:
+        try:
+            before = source.stat()
+            if before.st_size != expected_bytes:
+                raise ValueError("Input is not fully synced: byte count differs from the manifest.")
+            with source.open("rb") as handle:
+                content = handle.read(reader.MAX_BYTES + 1)
+            after = source.stat()
+            if (len(content) != expected_bytes or
+                    (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
+                raise ValueError("Input changed during reading; wait for OneDrive.")
+            return content
+        except (OSError, ValueError):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(SYNC_POLL_INTERVAL, remaining))
+
+
 def process_job(job):
     manifest = read_manifest(job)
     content_job = manifest["schemaVersion"] == CONTENT_PROTOCOL
     source = contained(job / ("input.bin" if content_job else "input.pdf"), job)
-    before = source.stat()
-    if before.st_size != manifest["sourceBytes"]:
-        raise ValueError("Input is not fully synced: byte count differs from the manifest.")
-    with source.open("rb") as handle:
-        content = handle.read(reader.MAX_BYTES + 1)
-    after = source.stat()
-    if (len(content) != manifest["sourceBytes"] or
-            (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
-        raise ValueError("Input changed during reading; wait for OneDrive.")
+    content = read_synced_input(source, manifest["sourceBytes"])
     if content_job:
         import document_content
         extracted = document_content.extract(

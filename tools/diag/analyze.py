@@ -27,13 +27,13 @@ from urllib.parse import unquote
 
 from . import DIAGNOSTIC_SCHEMA_VERSION, ENGINE_VERSION
 from .errcodes import load_registry, lookup
+from .flowpkg import STOP_PREFIXES as SAFE_STOP_PREFIXES
 from .manifest import load_components, match_component
 from .sanitize import sanitize
 
 ROOT = Path(__file__).resolve().parents[2]
 PASS_VALUES = {"PASS", "SUCCEEDED", "OK"}
 FAIL_VALUES = {"FAIL", "FAILED", "ERROR"}
-SAFE_STOP_PREFIXES = ("PORTAL STOP:", "INVENTORY STOP:", "ERP PDF STOP:", "PAIRED INTAKE:")
 INT_GUARD_MESSAGE = "The template language function 'int' was invoked with a parameter that is not valid"
 JSON_GUARD_MESSAGE = "The template language function 'json' parameter is not valid"
 PDF_SIGNATURE = "%PDF-"

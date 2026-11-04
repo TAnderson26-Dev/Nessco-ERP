@@ -12,6 +12,9 @@ over between sessions; use the repository records below as project memory.
    them rather than loading them whole.
 3. Before troubleshooting a recurring issue, search CHAT HISTORY.txt and the
    README for prior errors, diagnoses, and decisions on that topic.
+4. Before building or revising any package, read the Prevention rules in
+   [ERROR LOG.md](../ERROR%20LOG.md) and search it for the component and error
+   codes involved. Do not repeat a step an entry says caused a failure.
 
 ## Project rules (from the owner; do not relax)
 
@@ -56,9 +59,11 @@ over between sessions; use the repository records below as project memory.
    builder test.
 6. Other offline tools: `manifest` (what a package reads/writes),
    `flow-diff` (deployed export vs built ZIP), `schema-audit` (inventory vs
-   `tools/diag/registry/schema_baseline_20261020.json`, plus package field
-   writes), `error-codes` (refresh the registry after builder changes).
-   Tests: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents tests.test_diag_pipeline`.
+   `tools/diag/registry/schema_baseline_20261028.json`, plus package field
+   writes), `error-codes` (refresh the registry after builder changes),
+   `release-gate` (scan flow ZIPs for constructs Power Automate has rejected
+   before; run it on every new build before it goes in `packages/releases/`).
+   Tests: `python3 -m unittest tests.test_diag_tools tests.test_diag_incidents tests.test_diag_pipeline tests.test_release_gate`.
 7. Look at the whole chain, not just the failed run: `python -m tools.diag
    pipeline` (or [docs/ERP_Pipeline_Map.md](../docs/ERP_Pipeline_Map.md) when
    the release ZIPs are absent) shows who writes what each flow reads.
@@ -67,23 +72,38 @@ over between sessions; use the repository records below as project memory.
    rows in every list along the chain (`records/<n> <List>.csv`) and the
    deployed export; anything supplied is taken in.
 8. For whole-site health, ask for the ERP Health Check export
-   (`powershell/ERP Health Check.ps1` / `ERP_Health_Check_v1.0.0.zip`) and run
-   `python -m tools.diag health <zip>`. Read `health-report.md`, starting
-   with DEFECTs. The source → list chain table shows where files stop. The flow
+   (`powershell/ERP Health Check.ps1` / `ERP_Health_Check_v1.1.2.zip`) and run
+   `python -m tools.diag health <zip>`. If its `COMPLETE.json` lists
+   `resumeLibraries`, ask for a Part `SOURCE` run with that value and pass all
+   the exports to one `health` command. Read `health-report.md`, starting
+   with DEFECTs. The source → list chain table shows where files stop; its
+   "not taken in" counts start at each library's own first Intake Log row and
+   end when the export started (ERR-0008). The flow
    does not see run history; ask for portal run-history CSVs when needed.
    Tests: `tests.test_health_check tests.test_diag_health`.
 9. For the flows' real state (which flows are running, suspended, duplicated,
    or drifted from the built package) and for ERP-vs-project-root accuracy, also
-   ask for the ERP Flow Inventory export (`ERP_Flow_Inventory_v1.0.0.zip`). Pass
+   ask for the ERP Flow Inventory export (`ERP_Flow_Inventory_v1.0.1.zip`). Pass
    both exports to `python -m tools.diag health <health zip> <flows zip>`. The
    report then links stalled files to whether their consumer flow is running
    (`CHAIN_CONSUMER_*`), and its "Accuracy against the project roots" section
    compares ERP rows with the source folders (the truth). Tests:
    `tests.test_flow_inventory`.
+10. For procurement data quality (PO Lines, vendors, requisitions, PO Tracker
+   imports) the same Health Check export is enough: `tools/diag/procurement.py`
+   reports dangling lookups, vendor-name variants, non-vendor supplier values,
+   repeat imports of one tracker file, and reads the copied tracker workbooks
+   with the importer's header rules to tell a blank source cell from a column
+   the importer never reads. Tests: `tests.test_diag_procurement`.
 
 ## Keeping the project record
 
-- The README and CHAT HISTORY.txt are living records. Do not delete content
+- Whenever a package revision fails (local build/test, import, or tenant run),
+  or a diagnostic export reports a defect, add or update an entry in
+  ERROR LOG.md using its template: cause (Confirmed/Suspected), evidence
+  level, and the step not to repeat. Never delete entries; change status
+  with a dated note. Update its Prevention rules when a lesson is confirmed.
+- The README, CHAT HISTORY.txt and ERROR LOG.md are living records. Do not delete content
   unless it is wrong or an exact duplicate; annotate superseded statements with
   a dated note instead.
 - At the end of meaningful work, append a dated (UTC), task-labeled entry to
@@ -95,8 +115,31 @@ over between sessions; use the repository records below as project memory.
 ## Repository layout
 
 - `powershell/` — standalone PowerShell builders and Windows launchers.
-- `packages/releases/` — generated import ZIPs; `packages/exports/` — retained
-  live-flow exports and evidence (build/recovery inputs; preserve them).
+- `flows/` — flow definition snapshots (`*.definition.json`) and the
+  extensionless Flow 1/Flow 2 builders (`LIve intake flow`,
+  `Reconciliation flow`).
+- `schema/` — `ERP_Portal_Schema.json` and `ERP_Schema_Reference.md`.
+- `samples/` (git-ignored) — private business samples; owner-dropped list
+  CSV/workbook exports go in `samples/erp-exports/`.
+- `reference/` (git-ignored) — company documents (`company/`) and business
+  reference data (`data/`).
+- `diagnostics/` (git-ignored) — diagnostic packages (`inbox/`), health and
+  pipeline outputs.
+- The repository root holds only README.md, CHAT HISTORY.txt, ERROR LOG.md
+  and the three Windows worker modules (`review_po_pdfs.py`,
+  `po_automation_worker.py`, `document_content.py`). The workers stay at the
+  root on purpose: `review_po_pdfs.py` locates `samples/` beside itself, and
+  their source is embedded in the Windows installers. Do not leave new files at
+  the root.
+- `packages/releases/` — generated import ZIPs, latest revision of each package
+  only; `packages/archive/` — superseded revisions (never import; some are
+  Update donors or test fixtures); `packages/exports/` — retained live-flow
+  exports and evidence (build/recovery inputs; preserve them).
+- `packages/checklist.md` — fixes still owed on each current release. When a
+  fix version is built, move the version it supersedes to `packages/archive/`
+  in the same change, repoint donor/fixture paths, and update the checklist
+  (its release-file list must match `packages/releases/`). Check with
+  `python3 -m unittest tests.test_release_folder`.
 - `mockups/` — UI review pages; `docs/` — requirements and design records.
 - `tests/` — regression tests, including Power Automate simulators under
   `tests/harness/`.

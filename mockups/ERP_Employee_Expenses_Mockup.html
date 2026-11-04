@@ -52,7 +52,7 @@ svg.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-wid
 .site-nav .current { border-bottom-color: var(--theme-primary); font-weight: 600; }
 .nav-menu { position: relative; display: flex; }
 .nav-menu svg { font-size: 11px; }
-.nav-dropdown { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 240px; display: none; padding: 6px 0; background: #fff; border: 1px solid var(--neutral-light); box-shadow: 0 6px 16px rgba(9,29,53,.18); }
+.nav-dropdown { position: absolute; z-index: 5; top: 100%; right: 0; width: 240px; min-width: 0; max-width: calc(100vw - 32px); display: none; padding: 6px 0; background: #fff; border: 1px solid var(--neutral-light); box-shadow: 0 6px 16px rgba(9,29,53,.18); }
 .nav-menu:hover .nav-dropdown, .nav-menu:focus-within .nav-dropdown { display: block; }
 .nav-dropdown a { display: block; padding: 9px 16px; color: var(--neutral-primary); font-size: 14px; }
 .nav-dropdown a:hover, .nav-dropdown a:focus-visible { background: var(--theme-lighter-alt); color: var(--theme-primary); outline: 0; }
@@ -62,6 +62,7 @@ svg.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-wid
 main { display: block; }
 .sp-section { padding: 28px 32px; }
 .sp-section > .zone { max-width: 1204px; margin: 0 auto; display: grid; gap: 28px; }
+.sp-section > .zone > * { min-width: 0; }
 .cols-6-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cols-8-4 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .emphasis-0 { background: #fff; }
@@ -103,7 +104,7 @@ main { display: block; }
 .ql-compact a:hover, .ql-compact a:focus-visible { border-color: var(--theme-tertiary); outline: 0; }
 
 /* List web part. */
-.sp-list { border: 1px solid var(--neutral-light); background: #fff; }
+.sp-list { min-width: 0; overflow-x: auto; border: 1px solid var(--neutral-light); background: #fff; }
 .sp-list-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; }
 .sp-list-head strong { color: var(--neutral-primary); font-size: 16px; font-weight: 600; }
 .sp-list-head a { color: var(--theme-primary); font-size: 13px; font-weight: 600; }
@@ -125,7 +126,8 @@ main { display: block; }
 }
 @media (max-width: 760px) {
   .brand-bar { flex-wrap: wrap; gap: 6px 14px; padding: 8px 16px 0; }
-  .site-nav { width: 100%; margin: 0; overflow-x: auto; }
+  .site-nav { width: 100%; margin: 0; flex-wrap: wrap; }
+  .nav-dropdown { left: 0; right: auto; }
   .sp-section { padding: 22px 16px; }
   .cols-6-6 { grid-template-columns: 1fr; }
   .rte h1 { font-size: 30px; }
@@ -200,6 +202,6 @@ main { display: block; }
   <div class="site-actions"><span>&#9734; Following</span><span>Share</span></div>
 </header><main>
 <section class="sp-section emphasis-3" aria-label="Page title"><div class="zone"><div class="rte title-band"><p class="overline">NESSCO | HOUSTON OPERATIONS ERP</p><h1>Employee Expenses</h1><p class="lede">Restricted holding area; only the deploying account initially has access. Approve privacy, access and data authority before use. Destination schema prepared; no importer is connected. Agree business identity, source mapping, lifecycle and validation before ingestion.</p></div></div></section>
-<section class="sp-section emphasis-0" aria-label="Employee Expenses workspace"><div class="zone cols-8-4"><div><div class="rte"><h2>Privacy-sensitive workspace</h2><p>No records are displayed on this page. This page inherits the site's access; it does not enforce separate restrictions. Apply and verify approved page/list permissions before storing employee or financial data. A request form and owner mapping are also not connected.</p></div></div><div><h2 class="ql-title">Related workspaces</h2><div class="ql-list"><a class="ql-row" href="ERP_Command_Center_Mockup_v2.html"><svg class="icon"><use href="#i-Home"/></svg><div><strong>Command Center</strong></div></a><a class="ql-row" href="ERP_Projects_Mockup.html"><svg class="icon"><use href="#i-ProjectCollection"/></svg><div><strong>Projects</strong></div></a><a class="ql-row" href="ERP_Procurement_Mockup.html"><svg class="icon"><use href="#i-ShoppingCart"/></svg><div><strong>Procurement</strong></div></a><a class="ql-row" href="ERP_Receiving_Mockup.html"><svg class="icon"><use href="#i-Inbox"/></svg><div><strong>Receiving &amp; Logistics</strong></div></a><a class="ql-row" href="ERP_Documents_Mockup.html"><svg class="icon"><use href="#i-DocumentSet"/></svg><div><strong>Document Control</strong></div></a><a class="ql-row" href="ERP_Readiness_Mockup.html"><svg class="icon"><use href="#i-PlugConnected"/></svg><div><strong>Integration &amp; Health</strong></div></a></div></div></div></section>
+<section class="sp-section emphasis-0" aria-label="Employee Expenses workspace"><div class="zone cols-8-4"><div><div class="rte"><h2>Privacy-sensitive workspace</h2><p>No records are displayed on this page. This page inherits access from the site; it does not enforce separate restrictions. Apply and verify approved page/list permissions before storing employee or financial data. A request form and owner mapping are also not connected.</p></div></div><div><h2 class="ql-title">Related workspaces</h2><div class="ql-list"><a class="ql-row" href="ERP_Command_Center_Mockup_v2.html"><svg class="icon"><use href="#i-Home"/></svg><div><strong>Command Center</strong></div></a><a class="ql-row" href="ERP_Projects_Mockup.html"><svg class="icon"><use href="#i-ProjectCollection"/></svg><div><strong>Projects</strong></div></a><a class="ql-row" href="ERP_Procurement_Mockup.html"><svg class="icon"><use href="#i-ShoppingCart"/></svg><div><strong>Procurement</strong></div></a><a class="ql-row" href="ERP_Receiving_Mockup.html"><svg class="icon"><use href="#i-Inbox"/></svg><div><strong>Receiving &amp; Logistics</strong></div></a><a class="ql-row" href="ERP_Documents_Mockup.html"><svg class="icon"><use href="#i-DocumentSet"/></svg><div><strong>Document Control</strong></div></a><a class="ql-row" href="ERP_Readiness_Mockup.html"><svg class="icon"><use href="#i-PlugConnected"/></svg><div><strong>Integration &amp; Health</strong></div></a></div></div></div></section>
 
 </main><details class="review-notes"><summary>Review notes (not part of the SharePoint page)</summary><p>No business sample displayed.</p><p>Agree authoritative inputs, ownership, business identity and approval rules before treating this prepared register as an operational module.</p><p>Production uses native Text, Quick Links and List web parts only; it does not add search boxes, filters, forms, dialogs or other local interactions.</p></details></body></html>

@@ -60,6 +60,19 @@ class DownstreamFaceliftTests(unittest.TestCase):
                 self.assertFalse(before[row["Id"]])
         self.assertTrue(any(c[1].endswith("/ValidateUpdateListItem") for c in data["calls"]))
 
+    def test_restore_allows_generated_description_on_previously_blank_pages(self):
+        data = environment()
+        for page in data["lists"]["Site Pages"]:
+            if page["FileLeafRef"].startswith("ERP-"):
+                page["Description"] = None
+        data["publish_corrupts"] = "Description"
+        self.assertFalse(run(data).failed)
+        sim = self.restore(data)
+        self.assertFalse(sim.failed, sim.failed[:5])
+        self.assertEqual(data["welcome"], "SitePages/CollabHome.aspx")
+        complete = sim.results["Save_Restore_Complete_Content"]["outputs"]
+        self.assertTrue(any(w["stage"] == "Restore_Description_Preflight" for w in complete["warnings"]))
+
     def test_tenant_url_readback_variants_do_not_stop_after_migration(self):
         for mode, warned in (({"logo_readback": "lower", "nav_readback_lower": True}, False),
                              ({"logo_readback": "group"}, True)):

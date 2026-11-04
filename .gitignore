@@ -33,3 +33,5 @@ __pycache__/
 /diagnostics/
 # Package manifests are derived from git-ignored ZIPs (python -m tools.diag manifest) and change on every run.
 /packages/manifests/
+# Company documents and business reference data (moved from the root 2026-10-28); private, never committed.
+/reference/

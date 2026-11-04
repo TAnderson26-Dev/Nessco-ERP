@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RELEASES = ROOT / "packages" / "releases"
 MANIFESTS = ROOT / "packages" / "manifests"
 REGISTRY = Path(__file__).parent / "registry"
-DEFAULT_BASELINE = REGISTRY / "schema_baseline_20261020.json"
+DEFAULT_BASELINE = REGISTRY / "schema_baseline_20261028.json"
 
 
 def _zips(paths: list[str]) -> list[Path]:
@@ -138,21 +138,25 @@ def cmd_health(args) -> int:
         pipeline = None
     else:
         pipeline = json.loads(Path(args.pipeline).read_text(encoding="utf-8-sig"))
-    health_source = flow_source = None
+    health_sources, flow_source = [], None
     for export in args.export:
         schemas = _export_schemas(export)
         if HEALTH_SCHEMA in schemas:
-            health_source = export
+            health_sources.append(export)
         if flow_inventory.SCHEMA in schemas:
             flow_source = export
         if not schemas & {HEALTH_SCHEMA, flow_inventory.SCHEMA}:
             print(f"{export}: no Health Check or Flow Inventory START.json found", file=sys.stderr)
             return 1
     result = flows_result = None
-    if health_source:
-        result = analyze_export(health_source, pipeline=pipeline, baseline=args.baseline,
-                                library_roots=library_roots(), stuck_hours=args.stuck_hours,
-                                stale_days=args.stale_days)
+    if health_sources:
+        try:
+            result = analyze_export(health_sources, pipeline=pipeline, baseline=args.baseline,
+                                    library_roots=library_roots(), stuck_hours=args.stuck_hours,
+                                    stale_days=args.stale_days)
+        except ValueError as exc:
+            print(f"health: {exc}", file=sys.stderr)
+            return 1
     if flow_source:
         flows_result = flow_inventory.analyze_flows(flow_source, baseline=args.baseline)
     if result and flows_result:
@@ -162,6 +166,8 @@ def cmd_health(args) -> int:
         result["counts"] = dict(Counter(f["severity"] for f in result["findings"]))
         result["chainLinks"] = links
     run_id = (result or flows_result)["runId"] or Path(args.export[0]).stem
+    if len(health_sources) > 1:
+        run_id += f"-merged-{len(health_sources)}"
     out = Path(args.out) if args.out else ROOT / "diagnostics" / "health" / run_id
     out.mkdir(parents=True, exist_ok=True)
     if result:
@@ -188,6 +194,23 @@ def cmd_health(args) -> int:
     print(f"Report written to {out} (health-report.md, summary.json)")
     defects = (result or {}).get("counts", {}).get("DEFECT") or (flows_result or {}).get("counts", {}).get("DEFECT")
     return 2 if defects else 0
+
+
+def cmd_release_gate(args) -> int:
+    from .flowpkg import NoFlowDefinitionsError
+    from .release_gate import check_package
+    findings, checked = [], 0
+    for path in _zips(args.packages):
+        try:
+            findings.extend(check_package(path))
+        except NoFlowDefinitionsError:
+            continue
+        checked += 1
+    for finding in findings:
+        print(finding)
+    print(f"Release gate: {checked} flow ZIP(s), {len(findings)} finding(s). "
+          "A pass is a static check, not import or tenant acceptance.")
+    return 2 if findings else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -238,7 +261,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_pipeline)
 
     p = sub.add_parser("health", help="Analyze ERP Health Check and/or Flow Inventory exports (folders or ZIPs)")
-    p.add_argument("export", nargs="+", help="Health Check and/or Flow Inventory export(s); both are linked")
+    p.add_argument("export", nargs="+", help="Health Check and/or Flow Inventory export(s); both are linked. "
+                   "Part SOURCE Health Check exports are merged with the ALL/ERP export they resume")
     p.add_argument("--out", help="Output folder (default: diagnostics/health/<runId>)")
     p.add_argument("--pipeline", default="auto",
                    help="auto (build from packages/releases), none, or a pipeline.json path")
@@ -247,6 +271,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--stale-days", type=float, default=7, help="PO Tracker age reported as not updated")
     p.add_argument("--verbose", action="store_true", help="Print INFO findings too")
     p.set_defaults(func=cmd_health)
+
+    p = sub.add_parser("release-gate",
+                       help="Scan flow ZIPs for constructs Power Automate has rejected before (ERR-0029)")
+    p.add_argument("packages", nargs="*", help="ZIPs (default: packages/releases/*.zip)")
+    p.set_defaults(func=cmd_release_gate)
 
     args = parser.parse_args(argv)
     return args.func(args)

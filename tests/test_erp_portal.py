@@ -545,7 +545,7 @@ class PortalTests(unittest.TestCase):
     def test_generated_contracts_and_prepared_packages(self):
         self.assertEqual((ROOT / "powershell" / "ERP Portal.ps1").read_text(encoding="utf-8-sig"), portal.installer())
         self.assertEqual((ROOT / "mockups/ERP_Portal_Preview.html").read_text(), portal.preview())
-        schema = json.loads((ROOT / "ERP_Portal_Schema.json").read_text())
+        schema = json.loads((ROOT / "schema/ERP_Portal_Schema.json").read_text())
         self.assertEqual(schema["lists"], portal.schema())
         for kind, build in portal.FLOWS.items():
             with zipfile.ZipFile(ROOT / "packages/releases" / f"ERP_Portal_{kind}_v{portal.VERSION}.zip") as archive:

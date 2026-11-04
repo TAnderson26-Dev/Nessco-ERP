@@ -19,14 +19,16 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
 const homeFile = 'ERP_Command_Center_Mockup_v2.html';
 const projectsFile = 'ERP_Projects_Mockup.html';
 const procurementFile = 'ERP_Procurement_Mockup.html';
-const schema = JSON.parse(fs.readFileSync(path.join(root, 'ERP_Portal_Schema.json'), 'utf8'));
+const schema = JSON.parse(fs.readFileSync(path.join(root, 'schema/ERP_Portal_Schema.json'), 'utf8'));
 const csvRows = filename => JSON.parse(execFileSync('python', ['-c',
   'import csv,json,sys; source=open(sys.argv[1],newline="",encoding="utf-8-sig"); print(json.dumps(list(csv.DictReader(source))))',
   path.join(root, filename)], { encoding: 'utf8', maxBuffer: 8000000 }));
 const filenameFor = slug => `ERP_${slug.replaceAll('-', '_')}_Mockup.html`;
 const contract = JSON.parse(execFileSync('python', ['-c',
-  'import json,sys; sys.path.insert(0,sys.argv[1]); import build_erp_site_facelift as f; print(json.dumps(f.contract()))',
+  'import json,sys; sys.path.insert(0,sys.argv[1]); import build_erp_site_facelift as f; import build_erp_facelift_preview as p; contract=f.contract(); contract.update(p.shipped_contract()); print(json.dumps(contract))',
   path.join(root, 'tools')], { encoding: 'utf8', maxBuffer: 8000000 }));
+const reviewFilename = `ERP_Mockup_Review_v${contract.version}.zip`;
+if (fs.existsSync(path.join(releaseRoot, reviewFilename))) throw new Error('Refusing to overwrite released review bundle: ' + reviewFilename);
 const pageByName = new Map(contract.pages.map(page => [page.name, page]));
 const mockupFor = name => name === contract.pages[0].name ? homeFile : filenameFor(name.replace(/^ERP-/, '').replace(/\.aspx$/, ''));
 const icon = name => {
@@ -76,7 +78,7 @@ const workspaceSpecs = [
   ['Calendar','Operations Calendar','ERP Calendar','people','Coordinate project meetings, training, inspections and expected receiving dates.',['ProjectNumber','EventType','StartsAt','EndsAt','TimeZoneId','DateConfidence'],['meeting','fat']],
   ['Service','Service & Support','ERP Service Tickets','people','Follow regional service requests and accountable resolution teams.',['TicketNumber','Region','Priority','AssignedTeam','OpenedAt','Resolution'],['support','meeting']],
   ['Readiness','Integration Readiness','ERP Portal Modules','operations','Distinguish prepared destinations, built processors and accepted live behavior.',['Workspace','ConnectionState','Destination','ReadinessGate'],['support','report']],
-  ['Health','Automation Health','ERP Processing Queue','operations','Inspect queue outcomes and recorded diagnostics, not just successful flow runs.',['ProjectNumber','DocumentFamily','SourceName','Status','LastError'],['support','report']],
+  ['Health','Automation Health','ERP PDF Queue','operations','Inspect PDF job outcomes; broader Processing Queue metrics remain separate.',['Title','ProjectNumber','SourceName','JobState','ResultMessage'],['support','report']],
   ['Exceptions','Data Quality','ERP Import Exceptions','operations','Separate information, warnings and genuine processing failures before acting.',['ProjectNumber','Severity','ExceptionCode','Message'],['support','risk']],
   ['Housekeeping','Housekeeping Control','ERP Portal Maintenance','operations','Review eligible retired metrics without touching source documents or business records.',['SnapshotKey','ProposedAction','Decision','ExecutionState','Reason'],['approvals','support']],
   ['Bids','Bids','ERP Bids','management','Review proposal identity, response dates and customer references.',['ProjectNumber','BidNumber','CustomerReference','BidType','DueAt','Currency'],['change','meeting']],
@@ -100,11 +102,11 @@ extraData.set('Documents', csvRows('samples/erp-exports/ERP Source Documents (2)
   key: row.SourceRecordKey, cells: [row.ProjectNumber,row.DocumentFamily,row.FunctionalArea,row.ReviewState,row.SourceVersion],
   fields: [['Source record',row.SourceRecordKey],['Path',row.SourcePath],['Classification',row.ClassificationReason],['Attention',row.AttentionStatus],['Source URL',row.SourceDocumentURL || 'Not recorded']],
 })));
-const queuePath = 'ERP Processing Queue.csv';
+const queuePath = 'samples/erp-exports/ERP PDF Queue.csv';
 const queueRows = fs.existsSync(path.join(root,queuePath)) ? csvRows(queuePath) : [];
 extraData.set('Health', queueRows.slice(0,5).map(row => ({ key: row.Title,
-  cells: [row.ProjectNumber,row.DocumentFamily,row.SourceName,row.Status,row.LastError],
-  fields: [['Queue identity',row.Title],['Outcome',row.Status],['Diagnostic',row.LastError],['Observed at',row.LastCheckedAt],['Source version',row.SourceVersion]],
+  cells: [row.Title,row.ProjectNumber,row.SourceName,row.JobState,row.ResultMessage],
+  fields: [['Queue identity',row.Title],['Job state',row.JobState],['Result message',row.ResultMessage]],
 })));
 const readable = name => name.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/Id\b/g,' ID');
 const specialtyFor = slug => ({
@@ -116,7 +118,7 @@ const specialtyFor = slug => ({
   Exceptions: 'Information and warning findings are not all failures. Do not turn a raw finding count into a project risk score.',
   Housekeeping: 'Only explicitly approved retired portal metrics older than 90 days may be eligible. Active/previous generations, operational records, jobs, source documents and report baselines are protected. This page has no delete path.',
   Readiness: 'The latest documented Setup and empty Dispatch milestones do not establish real-document processing acceptance. Teams, email and Outlook synchronization remain required but unconnected targets.',
-  Health: `The supplied CSV contains ${queueRows.length} requests: ${queueRows.filter(row=>row.Status==='PENDING').length} PENDING and ${queueRows.filter(row=>row.Status==='SUPERSEDED').length} SUPERSEDED. The table shows only five selected rows, not the whole queue or current flow health.`,
+  Health: `The retained PDF Queue CSV contains ${queueRows.length} jobs. The table shows at most five historical jobs, not a live query or the separate ERP Processing Queue. The columns match the packaged PDF Jobs view contract.`,
   Service: 'Confirm the authorized IT provider ticketing system before enabling an ERP support intake. Dubai, Houston and UK/Aberdeen routing must be defined independently.',
 })[slug] || 'Agree authoritative inputs, ownership, business identity and approval rules before treating this prepared register as an operational module.';
 const workspaceStyles = `
@@ -139,23 +141,18 @@ const sampleTable = (label, columns, rows) => `<div class="records-wrap" role="r
 const skeletonRows = count => Array.from({ length: count }, (_, row) => `<tr>${[70, 85, 45, 60].map(width => `<td><span class="skeleton" style="width:${width - row * 7}%"></span></td>`).join('')}</tr>`).join('');
 const viewNote = view => `<div class="sp-list-note">Rows render from the ${escape(view)} view. Sample rows are historical evidence, not a live query.</div>`;
 const reviewNotes = (...paragraphs) => `<details class="review-notes"><summary>Review notes (not part of the SharePoint page)</summary>${paragraphs.map(text => `<p>${escape(text)}</p>`).join('')}<p>Production uses native Text, Quick Links and List web parts only; it does not add search boxes, filters, forms, dialogs or other local interactions.</p></details>`;
-const privacyMessage = `<div class="rte"><h2>Privacy-sensitive workspace</h2><p>No records are displayed on this page. This page inherits the site's access; it does not enforce separate restrictions. Apply and verify approved page/list permissions before storing employee or financial data. A request form and owner mapping are also not connected.</p></div>`;
-const companionLists = {
-  Requisitions: [['ERP Material Demand Lines', 'ERP Portal - Demand']],
-  Receiving: [['ERP Receipts', 'ERP Portal - Workspace']],
-  Documents: [['ERP Document Register', 'ERP Portal - Workspace']],
-  Procurement: [['ERP Import Exceptions', 'ERP Portal - Exceptions']],
-};
-
+const privacyMessage = `<div class="rte"><h2>Privacy-sensitive workspace</h2><p>No records are displayed on this page. This page inherits access from the site; it does not enforce separate restrictions. Apply and verify approved page/list permissions before storing employee or financial data. A request form and owner mapping are also not connected.</p></div>`;
 const projectRows = projects.map(record => `<tr><td>${record.key}</td><td>${escape(record.name)}</td><td class="${record.status === 'Not recorded' ? 'missing' : 'record-status'}">${escape(record.status)}</td><td>${escape(record.sync)}</td></tr>`).join('');
 const lineRows = lines.map(record => `<tr><td>${record.key}<br><span class="panel-kicker">PO 405002047</span></td><td>${escape(record.description)}</td><td>8 <span class="panel-kicker">${escape(record.unit)}</span></td><td class="missing">Not recorded</td><td class="record-status">Received</td><td>USD ${record.total}</td></tr>`).join('');
 const bodies = {
   Projects: {
+    list: 'ERP Projects',
     body: sampleTable('project', ['Project', 'Name', 'Recorded status', 'Last source sync (export)'], projectRows),
     notes: ['Five selected rows from the supplied October 15 export, not a full portfolio or live inventory. Original statuses and sync text are preserved; the export did not specify a time zone.',
       'Project status is the value recorded in the export, not evidence of overall completion or engineering progress. Missing status remains visible; no completion percentage, budget or risk rating is inferred.'],
   },
   Procurement: {
+    list: 'ERP PO Lines',
     body: sampleTable('purchase order', ['Part / PO', 'Description', 'Ordered', 'Received quantity', 'Tracker status', 'Line total'], lineRows),
     notes: ['Four selected rows from PO-Lines-Preview-625003-9-2-26.xlsx, not the entire 654-line tracker. Values are tracker evidence, not paid cost or approved financial balances.',
       'Receiving evidence gap: these lines have a tracker status of RECEIVED but no received quantity. Do not interpret the blanks as zero or calculate receipt percentages.'],
@@ -164,12 +161,12 @@ const bodies = {
 for (const [slug, , list, family, , columns] of workspaceSpecs) {
   const restricted = family === 'restricted' || Boolean(schema.lists.find(entry => entry.title === list)?.private);
   const rows = restricted ? [] : extraData.get(slug) || [];
-  const evidence = slug === 'Health' ? 'October 22 queue CSV' : rows.length ? 'Historical local CSV export' : 'No business sample displayed';
+  const evidence = rows.length ? 'Historical local CSV export' : 'No business sample displayed';
   const body = restricted ? privacyMessage
     : slug === 'Calendar' ? `<div class="sp-empty"><strong>Calendar view</strong><p>The List web part uses the configured ERP Calendar view. No local calendar, events, availability or Outlook synchronization are simulated here.</p></div>`
     : rows.length ? sampleTable(slug, columns.map(readable), rows.map(row => `<tr>${row.cells.map(cell => `<td>${escape(cell || 'Not recorded')}</td>`).join('')}</tr>`).join(''))
     : `<div class="sp-empty"><strong>No sample records to display</strong><p>No sample rows are included. This is not a live query and does not establish that the tenant list is empty.</p></div>`;
-  bodies[slug] = { body, restricted, notes: [evidence + '.', specialtyFor(slug)] };
+  bodies[slug] = { list, body, restricted, notes: [evidence + '.', specialtyFor(slug)] };
 }
 
 const writePage = (filename, title, content) => fs.writeFileSync(path.join(mockupRoot, filename), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nessco | ${escape(title)} Mockup</title><style>${approvedStyles}\n${workspaceStyles}</style></head><body>
@@ -181,10 +178,11 @@ for (const page of contract.pages.slice(1)) {
   const slug = page.name.replace(/^ERP-/, '').replace(/\.aspx$/, '');
   const spec = bodies[slug];
   if (!spec) throw new Error('No mockup content for package page ' + page.name);
+  if (spec.list !== page.list) throw new Error('Mockup sample list differs from package binding: ' + page.name);
   const related = contract.navigation.filter(item => item.page !== page.name).slice(0, 6)
     .map(item => `<a class="ql-row" href="${mockupFor(item.page)}">${icon(item.page)}<div><strong>${escape(item.title)}</strong></div></a>`).join('');
   const main = spec.restricted ? spec.body : listPart(page.list, spec.body + viewNote(page.view));
-  const companions = spec.restricted ? '' : (companionLists[slug] || []).map(([listTitle, view]) =>
+  const companions = spec.restricted || !page.companion?.list ? '' : [page.companion].map(({list: listTitle, view}) =>
     `<section class="sp-section emphasis-0" aria-label="${escape(listTitle)}" style="padding-top:0"><div class="zone"><div class="rte"><h2>${escape(listTitle.replace(/^ERP /, ''))}</h2></div>${listPart(listTitle, `<table><tbody>${skeletonRows(2)}</tbody></table>` + viewNote(view))}</div></section>`).join('');
   const filename = mockupFor(page.name);
   writePage(filename, page.title, `<main>
@@ -196,9 +194,9 @@ ${companions}${['Documents', 'Readiness'].includes(slug) ? directorySections : '
   console.log('Built ' + filename);
 }
 for (const stale of ['ERP_Reports_Mockup.html', 'ERP_Directory_Mockup.html']) fs.rmSync(path.join(mockupRoot, stale), { force: true });
-const index = { generatedAt: new Date().toISOString(), tenantDeployed: false, theme: 'Nessco Tech (custom SharePoint theme)', visualApproval: 'Tech-theme redesign awaiting owner review', pages: [homeFile, ...built] };
+const index = { generatedAt: new Date().toISOString(), packageVersion: contract.version, tenantDeployed: false, theme: 'Nessco Tech (optional custom SharePoint theme; not installed by the package)', visualApproval: 'Base UI review; owner will manage later theme and styling', pages: [homeFile, ...built] };
 fs.writeFileSync(path.join(mockupRoot, 'ERP_Mockup_Index.json'), JSON.stringify(index, null, 2) + '\n');
 execFileSync('python', ['-c',
-  'import json,pathlib,sys,zipfile; root=pathlib.Path(sys.argv[1]); destination=pathlib.Path(sys.argv[2]); index=json.loads((root/"ERP_Mockup_Index.json").read_text()); archive=zipfile.ZipFile(destination/"ERP_Mockup_Review.zip","w",zipfile.ZIP_DEFLATED); [archive.write(root/name,name) for name in index["pages"]+["ERP_Mockup_Index.json"]]; archive.writestr("READ_FIRST.txt", "NESSCO ERP DESIGN REVIEW - NESSCO TECH THEME\\nExtract the entire ZIP and open ERP_Command_Center_Mockup_v2.html.\\n" + str(len(index["pages"])) + " linked screens: the ERP Command Center landing page and every workspace page the facelift package creates.\\nThe design assumes the custom Nessco Tech SharePoint theme. Every element maps to a native SharePoint feature.\\nSample data is historical; unconnected areas use explicit empty states. Restricted pages contain no private business records.\\nLinks navigate only; forms, submissions and approval decisions are not implemented.\\nThe official company logo and data-center image require Internet access.\\nNo tenant changes, messaging, deletion, permissions or financial posting.\\n"); archive.close()',
-  mockupRoot, releaseRoot], { stdio: 'inherit' });
-console.log('Packaged ERP_Mockup_Review.zip (' + index.pages.length + ' screens)');
+  'import json,pathlib,sys,zipfile; root=pathlib.Path(sys.argv[1]); destination=pathlib.Path(sys.argv[2]); index=json.loads((root/"ERP_Mockup_Index.json").read_text()); archive=zipfile.ZipFile(destination,"x",zipfile.ZIP_DEFLATED); native=["ERP_Facelift_Native_Preview.html"]+[str(p.relative_to(root)) for p in sorted((root/"ERP_Facelift_Workspaces_Preview").glob("*.html"))]; [archive.write(root/name,name) for name in index["pages"]+["ERP_Mockup_Index.json"]+native]; archive.writestr("READ_FIRST.txt", "NESSCO ERP BASE UI REVIEW\\nExtract the entire ZIP and open ERP_Facelift_Native_Preview.html for the package-derived preview.\\nOpen ERP_Command_Center_Mockup_v2.html separately for the optional Nessco Tech design direction; the package does not install that theme.\\n" + str(len(index["pages"])) + " linked pages in each set. Native previews validate packaged list/view bindings and do not load records.\\nDesign-mockup sample data is historical; restricted pages contain no private business records.\\nLinks navigate only; forms, submissions and approval decisions are not implemented.\\nThe hero image requires Internet access. An approved ERP-hosted image remains a go-live prerequisite.\\nNo tenant changes, messaging, deletion, permissions or financial posting.\\n"); archive.close()',
+  mockupRoot, path.join(releaseRoot, reviewFilename)], { stdio: 'inherit' });
+console.log('Packaged ' + reviewFilename + ' (' + index.pages.length + ' pages in each preview set)');

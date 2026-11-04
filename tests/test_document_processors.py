@@ -81,23 +81,100 @@ class ProcessorSimulator(PdfSimulator):
                 if name == "Read_Processing_Claim" and self.store.pop("competing_owner", False):
                     current.update(_version=current.get("_version", 1) + 1, RunOwner="other-run")
                 return {"d": {**row, "__metadata": {"etag": '"' + str(row.get("_version", 1)) + '"'}}}
-            result = list(rows)
-            if "(Status eq 'PENDING' or Status eq 'WAITING_CONTENT')" in uri:
-                result = [r for r in result if r["Status"] in ("PENDING", "WAITING_CONTENT")]
-                uri = uri.replace("(Status eq 'PENDING' or Status eq 'WAITING_CONTENT')", "")
-            requisition = re.search(r"RequisitionId eq (\d+)", uri)
-            if requisition:
-                result = [r for r in result if r.get("RequisitionId") == int(requisition[1])]
-            for key, val in re.findall(
-                    r"(Title|Status|ProjectNumber|SourceItemnumber|InvoiceNumber|InvoiceDirection) eq '([^']+)'", uri):
-                result = [r for r in result if r.get(key) == val]
-            if "LastCheckedAt asc" in uri:
-                result.sort(key=lambda r: (r.get("LastCheckedAt", ""), r["Id"]))
-            else:
-                result.sort(key=lambda r: r["Id"])
-            top = re.search(r"\$top=(\d+)", uri)
-            return {"value": copy.deepcopy(result[:int(top[1])] if top else result)}
+            if title[1] == builder.QUEUE:
+                self.store.setdefault("queue_reads", []).append(uri)
+            result = odata_rows(rows, uri)
+            return {"value": copy.deepcopy(result)}
         return super().connector(name, inputs)
+
+
+ODATA_TOKEN = re.compile(r"\s*(\(|\)|'(?:[^']|'')*'|-?\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*)")
+
+
+def odata_filter(text):
+    """Parse the $filter subset the builders emit: and/or, parentheses, eq/ne/gt/lt/ge/le."""
+    tokens, position = [], 0
+    while position < len(text):
+        match = ODATA_TOKEN.match(text, position)
+        if not match:
+            raise AssertionError("Unsupported $filter syntax: " + text[position:])
+        tokens.append(match[1])
+        position = match.end()
+        while position < len(text) and text[position] == " ":
+            position += 1
+    cursor = [0]
+
+    def take():
+        token = tokens[cursor[0]]
+        cursor[0] += 1
+        return token
+
+    def peek():
+        return tokens[cursor[0]] if cursor[0] < len(tokens) else None
+
+    def literal(token):
+        if token.startswith("'"):
+            return token[1:-1].replace("''", "'")
+        return float(token) if "." in token else int(token)
+
+    def compare(op, actual, expected):
+        if op == "eq":
+            return actual == expected
+        if op == "ne":
+            return actual != expected
+        if actual is None:
+            return False
+        if isinstance(expected, (int, float)):
+            actual = float(actual)
+        return {"gt": actual > expected, "lt": actual < expected,
+                "ge": actual >= expected, "le": actual <= expected}[op]
+
+    def primary():
+        if peek() == "(":
+            take()
+            node = disjunction()
+            assert take() == ")"
+            return node
+        name, op, value = take(), take(), literal(take())
+        if op not in ("eq", "ne", "gt", "lt", "ge", "le"):
+            raise AssertionError("Unsupported $filter operator: " + op)
+        return lambda row: compare(op, row.get(name), value)
+
+    def conjunction():
+        nodes = [primary()]
+        while peek() == "and":
+            take()
+            nodes.append(primary())
+        return lambda row: all(node(row) for node in nodes)
+
+    def disjunction():
+        nodes = [conjunction()]
+        while peek() == "or":
+            take()
+            nodes.append(conjunction())
+        return lambda row: any(node(row) for node in nodes)
+
+    node = disjunction()
+    if peek() is not None:
+        raise AssertionError("Unparsed $filter tail: " + " ".join(tokens[cursor[0]:]))
+    return node
+
+
+def odata_rows(rows, uri):
+    query = uri.split("?", 1)[1] if "?" in uri else ""
+    options = dict(part.split("=", 1) for part in query.split("&$") if "=" in part)
+    options = {key.lstrip("$"): value for key, value in options.items()}
+    result = list(rows)
+    if "filter" in options:
+        matches = odata_filter(options["filter"])
+        result = [row for row in result if matches(row)]
+    order = [part.split() for part in options.get("orderby", "Id asc").split(",")]
+    for name, direction in reversed(order):
+        result.sort(key=lambda row: (row.get(name) is not None, row.get(name) or ""),
+                    reverse=direction == "desc")
+    if "top" in options:
+        result = result[:int(options["top"])]
+    return result
 
 
 def fixture(family="PURCHASE_ORDER", name=None, project="925001A"):
@@ -288,7 +365,7 @@ class DocumentProcessorTests(unittest.TestCase):
         self.assertEqual(data["lists"][builder.DEMAND], [])
 
     def test_handoff_rebuild_is_idempotent_and_rejects_unknown_wiring(self):
-        definition = builder.read_package(ROOT / "packages/releases/ERP_Intake_600000_v1.2.0.zip")
+        definition = builder.read_package(ROOT / "packages/archive/ERP_Intake_600000_v1.2.0.zip")
         once = builder.patch_handoff(definition, True)
         self.assertEqual(builder.patch_handoff(once, True), once)
         actions = once["actions"]["TRY_Intake_Orchestration"]["actions"]
@@ -327,7 +404,7 @@ class DocumentProcessorTests(unittest.TestCase):
     def test_all_rebuilt_live_intake_packages_reuse_existing_projects(self):
         for spec in builder.paired.specs():
             with self.subTest(library=spec["root"]):
-                package = ROOT / "packages/releases" / f"ERP_Intake_{spec['root'][:6]}_v{builder.VERSION}.zip"
+                package = ROOT / "packages/archive" / f"ERP_Intake_{spec['root'][:6]}_v{builder.VERSION}.zip"
                 definition = builder.read_package(package)
                 project = dict(builder.paired.walk(definition["actions"]))[
                     "Project_Maintenance_Upsert"]
@@ -480,9 +557,9 @@ class DocumentProcessorTests(unittest.TestCase):
             for spec in builder.paired.specs():
                 name = f"ERP_Intake_{spec['root'][:6]}_v1.2.0.zip"
                 expected = builder.patch_handoff(builder.read_package(
-                    ROOT / "packages/releases" / name), True)
+                    ROOT / "packages/archive" / name), True)
                 self.assertEqual(builder.read_package(by_name[name]), expected)
-            self.assertEqual(builder.read_package(by_name["ERP_Processors_Dispatch_v1.2.0.zip"]),
+            self.assertEqual(builder.read_package(by_name[f"ERP_Processors_Dispatch_v{builder.DISPATCHER_VERSION}.zip"]),
                              builder.dispatcher_definition())
             self.assertEqual(builder.read_package(by_name["ERP_Processors_Setup_v1.2.0.zip"]),
                              builder.setup_definition())
@@ -619,6 +696,139 @@ class DocumentProcessorTests(unittest.TestCase):
         self.assertFalse(sim.failed, sim.failed)
         self.assertEqual(data["lists"][builder.QUEUE][0]["Status"], "REGISTERED")
 
+    def newer_version(self, data, row, minutes=45):
+        older = data["lists"][builder.QUEUE][0]
+        modified = "2026-10-19T17:%02d:00Z" % minutes
+        newer = {**copy.deepcopy(older), "Id": older["Id"] + 1, "_version": 1,
+                 "Title": older["SourceRecordKey"] + "|v=2.0|m=" + modified,
+                 "SourceModified": modified, "SourceVersion": "2.0"}
+        data["lists"][builder.QUEUE].append(newer)
+        return older, newer, modified
+
+    def test_dispatch_update_keeps_imported_flow_identity(self):
+        donor = ROOT / "packages/archive/ERP_Processors_Dispatch_v1.2.0.zip"
+        with tempfile.TemporaryDirectory() as tmp:
+            output = builder.build_dispatch_update(Path(tmp))
+            self.assertEqual(output.name, f"ERP_Processors_Dispatch_v{builder.DISPATCHER_VERSION}.zip")
+            self.assertEqual(builder.read_package(output), builder.dispatcher_definition())
+
+            def identity(path):
+                with zipfile.ZipFile(path) as z:
+                    name = next(n for n in z.namelist() if n.endswith("/definition.json"))
+                    flow = json.loads(z.read(name).decode("utf-8-sig"))
+                    manifest = json.loads(z.read("manifest.json"))
+                return name.split("/")[-2], flow["name"], flow["id"], manifest
+
+            old_path, old_name, old_id, _ = identity(donor)
+            new_path, new_name, new_id, manifest = identity(output)
+            self.assertEqual((new_path, new_name, new_id), (old_path, old_name, old_id))
+            self.assertEqual(manifest["resources"][new_path]["suggestedCreationType"], "Update")
+
+    def test_tracker_update_fixes_reset_value_and_keeps_imported_flow_identity(self):
+        source = ROOT / "packages/exports/ERPProcurementexport_20261019191246.zip"
+        donor = ROOT / "packages/archive/ERP_Procurement_Tracker_Only_v1.2.0.zip"
+        with tempfile.TemporaryDirectory() as tmp:
+            output = builder.build_tracker_update(source, Path(tmp))
+            definition = builder.read_package(output)
+            reset = definition["actions"]["Import_Projects"]["actions"]["Reset_Stop_Reason"]
+            self.assertEqual(reset["inputs"]["value"], "@string('')")
+            self.assertEqual(definition["contentVersion"], builder.TRACKER_VERSION + ".0")
+
+            def identity(path):
+                with zipfile.ZipFile(path) as archive:
+                    name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
+                    flow = json.loads(archive.read(name).decode("utf-8-sig"))
+                    manifest = json.loads(archive.read("manifest.json"))
+                return name.split("/")[-2], flow["name"], flow["id"], manifest
+
+            old_path, old_name, old_id, _ = identity(donor)
+            new_path, new_name, new_id, manifest = identity(output)
+            self.assertEqual((new_path, new_name, new_id), (old_path, old_name, old_id))
+            self.assertEqual(manifest["resources"][new_path]["suggestedCreationType"], "Update")
+
+    def test_worker_only_update_is_versioned_and_checksum_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = builder.build_worker_update(Path(tmp))
+            self.assertEqual(output.name, f"ERP_Processor_Worker_Update_v{builder.WORKER_VERSION}.zip")
+            with zipfile.ZipFile(output) as archive:
+                worker_name = f"ERP_Processor_Worker_Update_v{builder.WORKER_VERSION}.ps1"
+                index = json.loads(archive.read("PACKAGE_INDEX.json"))
+                worker_bytes = archive.read(worker_name)
+                self.assertEqual(index["version"], builder.WORKER_VERSION)
+                self.assertFalse(index["tenantAccepted"])
+                self.assertEqual(
+                    hashlib.sha256(worker_bytes).hexdigest(),
+                    index["workerUpdate"][worker_name],
+                )
+                self.assertIn(b"SYNC_WAIT_SECONDS = 60", worker_bytes)
+                self.assertNotIn("ERP_Processor_Handoffs_v1.2.0.zip", archive.namelist())
+
+    def test_no_argument_free_create_array(self):
+        # Tenant 2026-10-28: Dispatch v1.2.1 stopped with InvalidTemplate on createArray().
+        # Allowed only as an unreached coalesce fallback (live Health Check v1.1.0).
+        text = json.dumps(builder.dispatcher_definition())
+        self.assertNotRegex(text, r"(?<!,)createArray\(\s*\)")
+
+    def test_business_rows_are_selected_before_metadata_backlog(self):
+        actions = builder.dispatcher_definition()["actions"]
+        rows = [{"Id": n, "Status": "PENDING", "DocumentFamily": "DRAWING",
+                 "LastCheckedAt": "1900-01-01T00:00:00Z"} for n in range(1, 41)]
+        rows += [{"Id": 41, "Status": "PENDING", "DocumentFamily": "PURCHASE_ORDER",
+                  "LastCheckedAt": "1900-01-01T00:00:00Z"},
+                 {"Id": 42, "Status": "WAITING_CONTENT", "DocumentFamily": "INVOICE",
+                  "LastCheckedAt": "1900-01-01T00:00:00Z"},
+                 {"Id": 43, "Status": "REGISTERED", "DocumentFamily": "INVOICE",
+                  "LastCheckedAt": "1900-01-01T00:00:00Z"}]
+
+        def read(name):
+            return odata_rows(rows, actions[name]["inputs"]["parameters"]["parameters/uri"])
+
+        priority, general = read("Read_Priority_Requests"), read("Read_Pending_Requests")
+        self.assertEqual([r["Id"] for r in priority], [41, 42])
+        self.assertEqual([r["Id"] for r in general], list(range(1, builder.GENERAL_BATCH + 1)))
+        self.assertEqual(len(priority), builder.PRIORITY_BATCH - 1)
+        self.assertEqual(len(general), builder.GENERAL_BATCH)
+        self.assertEqual(actions["Retire_Stale_Requests"]["foreach"], "@" + builder.SELECTED)
+        self.assertEqual(actions["Process_Requests"]["foreach"], "@body('Select_Unretired_Requests')")
+        self.assertEqual(builder.dispatcher_definition()["contentVersion"],
+                         builder.DISPATCHER_VERSION + ".0")
+
+    def test_older_pending_version_is_retired_without_source_read(self):
+        data, row, _ = fixture("DRAWING", "drawing.pdf")
+        older, newer, modified = self.newer_version(data, row)
+        row["Modified"] = row["File"]["TimeLastModified"] = modified
+        sim = ProcessorSimulator(builder.dispatcher_definition(), data).run()
+        self.assertFalse(sim.failed, sim.failed)
+        self.assertEqual(older["Status"], "SUPERSEDED")
+        self.assertEqual(older["ProcessorVersion"], builder.DISPATCHER_VERSION)
+        self.assertTrue(older["LastError"].startswith("Superseded by newer queued version " + newer["Title"]))
+        self.assertEqual(older["RunOwner"], "")
+        self.assertEqual(newer["Status"], "REGISTERED")
+        self.assertEqual(newer["ProcessorVersion"], builder.DISPATCHER_VERSION)
+        self.assertEqual([r["SourceVersion"] for r in data["lists"][builder.REGISTER]], ["2.0"])
+        self.assertEqual(sim.results["Dispatch_Summary"]["outputs"]["superseded"], 1)
+
+    def test_newer_id_with_older_source_time_does_not_retire_current_version(self):
+        data, row, _ = fixture("DRAWING", "drawing.pdf")
+        older, newer, _ = self.newer_version(data, row, minutes=0)
+        newer["SourceModified"] = "2026-10-19T09:00:00Z"
+        newer["Title"] = newer["SourceRecordKey"] + "|v=2.0|m=" + newer["SourceModified"]
+        sim = ProcessorSimulator(builder.dispatcher_definition(), data).run()
+        self.assertFalse(sim.failed, sim.failed)
+        self.assertEqual(older["Status"], "REGISTERED")
+        self.assertEqual(newer["Status"], "SUPERSEDED")
+        self.assertFalse(newer["LastError"].startswith("Superseded by newer queued version"))
+        self.assertEqual(sim.results["Dispatch_Summary"]["outputs"]["superseded"], 0)
+
+    def test_claimed_older_version_is_not_retired_or_stolen(self):
+        data, row, _ = fixture("DRAWING", "drawing.pdf")
+        older, newer, _ = self.newer_version(data, row)
+        older["RunOwner"] = "still-active-old-run"
+        sim = ProcessorSimulator(builder.dispatcher_definition(), data).run()
+        self.assertTrue(sim.failed)
+        self.assertEqual(older["Status"], "PENDING")
+        self.assertEqual(older["RunOwner"], "still-active-old-run")
+
     def test_existing_owner_never_stolen(self):
         data, _, _ = fixture("DRAWING", "drawing.pdf")
         data["lists"][builder.QUEUE][0]["RunOwner"] = "still-active-old-run"
@@ -683,7 +893,7 @@ class DocumentProcessorTests(unittest.TestCase):
             "InternalName": "Title", "TypeAsString": "Text", "Required": True,
             "ReadOnlyField": False, "EnforceUniqueValues": True, "Indexed": True,
         }]
-        contract = next(s for s in json.loads((ROOT / "ERP_Portal_Schema.json").read_text())["lists"]
+        contract = next(s for s in json.loads((ROOT / "schema/ERP_Portal_Schema.json").read_text())["lists"]
                         if s["title"] == builder.REGISTER)
         data["fields"][builder.REGISTER].extend({
             "InternalName": s["name"], "TypeAsString": s["expectedType"],
@@ -709,7 +919,7 @@ class DocumentProcessorTests(unittest.TestCase):
     def test_handoffs_precede_replay_skip_and_preserve_triggers(self):
         for name, live in (("ERP_Intake_600000_v1.2.0.zip", True),
                            ("ERP_Reconciliation_v1.2.0.zip", False)):
-            old = builder.read_package(ROOT / "packages/releases" / name)
+            old = builder.read_package(ROOT / "packages/archive" / name)
             patched = builder.patch_handoff(old, live)
             self.assertEqual(old["triggers"], patched["triggers"])
             actions = dict((n, a) for n, _, a in flatten(patched["actions"]))
@@ -723,8 +933,9 @@ class DocumentProcessorTests(unittest.TestCase):
         for definition in (builder.setup_definition(), builder.dispatcher_definition(),
                            builder.tracker_consumer(builder.read_package(
                                ROOT / "packages/exports/ERPProcurementexport_20261019191246.zip")),
-                           builder.patch_handoff(builder.read_package(ROOT / "packages/releases/ERP_Intake_600000_v1.2.0.zip"), True),
-                           builder.patch_handoff(builder.read_package(ROOT / "packages/releases/ERP_Reconciliation_v1.2.0.zip"), False)):
+                           builder.patch_handoff(builder.read_package(ROOT / "packages/archive/ERP_Intake_600000_v1.2.0.zip"), True),
+                           builder.patch_handoff(builder.read_package(ROOT / "packages/archive/ERP_Reconciliation_v1.2.0.zip"), False),
+                           builder.reconciliation_rotation(builder.read_package(ROOT / "packages/archive/ERP_Reconciliation_v1.2.0.zip"))):
             pairs = list(flatten(definition["actions"]))
             names = [n for n, _, _ in pairs]
             self.assertEqual(len(names), len(set(names)))
@@ -771,6 +982,182 @@ class DocumentProcessorTests(unittest.TestCase):
                         self.assertEqual(p["dataset"], builder.ERP_SITE)
                     else:
                         self.assertIn("d1f286d1-90a5-4906-9760-756acc4eb537", p["source"])
+
+
+RECON_DONOR = ROOT / "packages/archive/ERP_Reconciliation_v1.2.0.zip"
+SELECTION = ("Source_Libraries", "Select_Library_Tokens", "Read_Rotation_Controls",
+             "Select_Control_Titles", "Filter_Rotation_Candidates", "Validate_Rotation_Candidate",
+             "Select_Source_Contract", "Validate_Source_Selection", "Source_Contract")
+# ERP Reconciliation Control as exported on 2026-10-28 (ERR-0047): no locks held.
+CONTROL_SNAPSHOT = [
+    (1, "600000", 1039, "2026-10-19T15:52:32Z"), (2, "518000", 0, "2026-10-21T18:55:00Z"),
+    (3, "519000", 2242, "2026-10-21T18:58:50Z"), (4, "520000", 0, "2026-10-21T17:14:07Z"),
+    (5, "521000", 0, "2026-10-21T17:14:08Z"), (6, "522000", 0, "2026-10-21T17:14:09Z"),
+    (7, "523000", 0, "2026-10-21T17:14:10Z"), (8, "524000", 0, "2026-10-21T17:14:11Z"),
+    (9, "525000", 0, "2026-10-21T17:14:12Z"), (10, "526000", 53, "2026-10-21T18:46:12Z"),
+    (11, "700000", 0, "2026-10-21T17:14:15Z"), (12, "800000", 0, "2026-10-21T17:14:16Z"),
+    (13, "900000", 0, "2026-10-21T17:14:17Z"),
+]
+
+
+class RotationSimulator(PdfSimulator):
+    """Runs the library-selection actions against an in-memory control list."""
+    STRICT_PROPERTIES = True
+
+    def __init__(self, definition, rows, library):
+        actions = {name: definition["actions"][name] for name in SELECTION}
+        super().__init__({"actions": actions}, {"lists": {}, "now": "2026-11-03T08:00:00Z"})
+        self.rows, self.library = rows, library
+
+    def call(self, name, values):
+        if name == "triggerBody":
+            return {} if self.library is None else {"library": self.library}
+        return super().call(name, values)
+
+    def connector(self, name, inputs):
+        p = self.evaluate(inputs["parameters"])
+        uri = p["parameters/uri"]
+        if (p["dataset"] != builder.ERP_SITE or p["parameters/method"] != "GET" or
+                "getbytitle('ERP Reconciliation Control')" not in uri or
+                "$orderby=Modified asc,Id asc" not in uri):
+            raise AssertionError((name, p))
+        ordered = sorted(self.rows, key=lambda row: (row["Modified"], row["Id"]))
+        return {"value": [copy.deepcopy(row) for row in ordered]}
+
+
+@unittest.skipUnless(RECON_DONOR.is_file(), "archived Reconciliation v1.2.0 donor required")
+class ReconciliationRotationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.definition = builder.reconciliation_rotation(builder.read_package(RECON_DONOR))
+
+    @staticmethod
+    def control_rows():
+        return [{"Id": i, "Title": "SI_PROJECTS_" + digits, "LastItemID": float(cursor),
+                 "RunOwner": None, "Modified": modified}
+                for i, digits, cursor, modified in CONTROL_SNAPSHOT]
+
+    def select(self, rows, library="AUTO"):
+        sim = RotationSimulator(self.definition, rows, library).run()
+        token = sim.results.get("Source_Contract", {}).get("outputs")
+        return (token or {}).get("token"), sim.failed
+
+    @staticmethod
+    def attempt(rows, token, clock, advance=True, release=True):
+        # Claim and release are MERGE writes; SharePoint moves Modified on each
+        # (518000 on 10/21: Modified changed while its cursor stayed 0).
+        row = next(r for r in rows if r["Title"] == token)
+        row["RunOwner"], row["Modified"] = "run|" + clock, clock
+        if release:
+            row["LastItemID"] += 50 if advance else 0
+            row["RunOwner"] = None
+
+    def test_every_library_gets_a_turn_and_a_stuck_library_cannot_block_others(self):
+        rows, picks = self.control_rows(), []
+        for hour in range(26):
+            token, failed = self.select(rows)
+            self.assertFalse(failed, failed)
+            picks.append(token)
+            clock = "2026-11-%02dT%02d:00:00Z" % (3 + hour // 24, hour % 24)
+            # 518000 has no files (10/27 Health Check), so it never advances;
+            # 523000's release fails on its turn and leaves the lock held.
+            self.attempt(rows, token, clock, advance=token != "SI_PROJECTS_518000",
+                         release=token != "SI_PROJECTS_523000")
+        expected = ["SI_PROJECTS_" + d for d in (
+            "600000", "520000", "521000", "522000", "523000", "524000", "525000",
+            "700000", "800000", "900000", "526000", "518000", "519000")]
+        self.assertEqual(picks[:13], expected)
+        self.assertEqual(sorted(picks[13:25]), sorted(t for t in expected if t != "SI_PROJECTS_523000"))
+        self.assertEqual(picks.count("SI_PROJECTS_523000"), 1)
+        self.assertEqual(picks.count("SI_PROJECTS_518000"), 2)
+        self.assertEqual(picks[25], picks[13])
+
+    def test_explicit_library_still_wins_over_rotation(self):
+        rows = self.control_rows()
+        self.assertEqual(self.select(rows, "900000 Projects Dubai")[0], "SI_PROJECTS_900000")
+        for row in rows:
+            row["RunOwner"] = "other-run|2026-11-03T00:00:00Z"
+        # A locked explicit choice is still handed to the existing lock check.
+        token, failed = self.select(rows, "519000 Projects")
+        self.assertEqual((token, failed), ("SI_PROJECTS_519000", []))
+
+    def test_missing_input_defaults_to_auto(self):
+        self.assertEqual(self.select(self.control_rows(), None)[0], "SI_PROJECTS_600000")
+
+    def test_unusable_or_foreign_rows_are_skipped_and_none_left_stops(self):
+        rows = self.control_rows()
+        rows[0]["LastItemID"] = None
+        rows[3]["LastItemID"] = -1.0
+        rows.append({"Id": 99, "Title": "OTHER_CONTROL", "LastItemID": 0.0,
+                     "RunOwner": None, "Modified": "2026-01-01T00:00:00Z"})
+        self.assertEqual(self.select(rows)[0], "SI_PROJECTS_521000")
+        for row in rows:
+            row["RunOwner"] = "other-run|2026-11-03T00:00:00Z"
+        token, failed = self.select(rows)
+        self.assertIsNone(token)
+        self.assertTrue(any(f.startswith("Stop_NO_ELIGIBLE_RECONCILIATION_LIBRARY") for f in failed), failed)
+
+    def test_rows_the_claim_checks_would_stop_on_are_passed_over(self):
+        # The duplicate-row and cursor-format stops come before the claim and
+        # write nothing, so such a row would keep the oldest Modified forever.
+        rows = self.control_rows()
+        rows[0]["LastItemID"] = 1039.5
+        rows.append({"Id": 14, "Title": "si_projects_520000", "LastItemID": 0.0,
+                     "RunOwner": None, "Modified": "2026-11-01T00:00:00Z"})
+        rows.append({"Id": 15, "Title": "SI_PROJECTS_521000", "LastItemID": 0.0,
+                     "RunOwner": None, "Modified": "2026-11-01T00:00:01Z"})
+        picks = []
+        for hour in range(11):
+            token, failed = self.select(rows)
+            self.assertFalse(failed, failed)
+            picks.append(token)
+            self.attempt(rows, token, "2026-11-03T%02d:00:00Z" % hour)
+        skipped = {"SI_PROJECTS_600000", "SI_PROJECTS_520000", "SI_PROJECTS_521000"}
+        self.assertFalse(skipped & set(picks), picks)
+        self.assertEqual(len(set(picks[:10])), 10)
+        self.assertEqual(picks[10], picks[0])
+        # Naming one of them still reaches the existing stop codes.
+        self.assertEqual(self.select(rows, "521000 Projects"), ("SI_PROJECTS_521000", []))
+
+    def test_update_keeps_identity_and_changes_only_selection(self):
+        from tools.diag.release_gate import check_package
+        donor = builder.read_package(RECON_DONOR)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = builder.build_reconciliation_update(Path(tmp))
+            definition = builder.read_package(output)
+            self.assertEqual(output.name, f"ERP_Reconciliation_v{builder.RECONCILIATION_VERSION}.zip")
+            self.assertEqual(definition, self.definition)
+            self.assertEqual(definition["contentVersion"], builder.RECONCILIATION_VERSION + ".0")
+            self.assertEqual(check_package(output), [])
+
+            def identity(path):
+                with zipfile.ZipFile(path) as archive:
+                    name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
+                    flow = json.loads(archive.read(name).decode("utf-8-sig"))
+                    manifest = json.loads(archive.read("manifest.json"))
+                return name.split("/")[-2], flow["name"], flow["id"], manifest
+
+            old_path, old_name, old_id, _ = identity(RECON_DONOR)
+            new_path, new_name, new_id, manifest = identity(output)
+            self.assertEqual((new_path, new_name, new_id), (old_path, old_name, old_id))
+            self.assertEqual(manifest["resources"][new_path]["suggestedCreationType"], "Update")
+        library = definition["triggers"]["manual"]["inputs"]["schema"]["properties"]["library"]
+        self.assertEqual(library["default"], "AUTO")
+        self.assertEqual(library["enum"], ["AUTO"] + [e["root"] for e in builder.paired.specs()])
+        self.assertEqual(definition["triggers"]["manual"]["runtimeConfiguration"],
+                         donor["triggers"]["manual"]["runtimeConfiguration"])
+        added = {"Select_Library_Tokens", "Read_Rotation_Controls", "Select_Control_Titles",
+                 "Filter_Rotation_Candidates", "Validate_Rotation_Candidate"}
+        self.assertEqual(set(definition["actions"]) - set(donor["actions"]), added)
+        for name, action in donor["actions"].items():
+            if name not in ("Select_Source_Contract", "Backfill_Summary"):
+                self.assertEqual(definition["actions"][name], action, name)
+        summary = dict(definition["actions"]["Backfill_Summary"]["inputs"])
+        self.assertEqual(set(summary) - set(donor["actions"]["Backfill_Summary"]["inputs"]),
+                         {"selectionMode", "rotationEligible"})
+        released = ROOT / "packages/releases" / output.name
+        if released.is_file():
+            self.assertEqual(builder.read_package(released), self.definition)
 
 
 if __name__ == "__main__":

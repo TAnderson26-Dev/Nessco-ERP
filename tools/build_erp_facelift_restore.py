@@ -22,17 +22,27 @@ def safe_guid(value):
     return f"and(equals(length({value}),36),empty({remainder}))"
 
 
-HISTORICAL_VERSIONS = ("1.1.3", "1.1.4", "1.1.5", "1.1.6")
+STRONG_HEADER_VERSIONS = ("1.1.3", "1.1.4", "1.1.5", "1.1.6")
+HISTORICAL_VERSIONS = (*STRONG_HEADER_VERSIONS, "1.1.7", "1.1.8", "1.1.9")
+# Releases whose backups carry the independent companion list/view contract (ERR-0052).
+COMPANION_VERSIONS = ("1.1.8", "1.1.9", VERSION)
+COMPANION_BACKUP = ("contains(createArray(" + ",".join(portal.lit(v) for v in COMPANION_VERSIONS) +
+                    "),body('Restore_Backup')?['version'])")
+STABLE_PAGE_FIELDS = tuple(key for key in flow.page_specs()[0] if key not in {"canvas", "companion"})
 
 
 def packaged_page_specs():
     specs_by_version = {}
     current_specs = {spec["name"]: spec for spec in flow.page_specs()}
-    stable_fields = tuple(key for key in flow.page_specs()[0] if key != "canvas")
     for version in HISTORICAL_VERSIONS:
-        path = ROOT / "packages/releases" / f"ERP_Site_Facelift_v{version}.zip"
-        if not path.is_file():
-            raise FileNotFoundError(f"Required historical recovery package is missing: {path}")
+        candidates = [ROOT / "packages" / folder / f"ERP_Site_Facelift_v{version}.zip"
+                      for folder in ("archive", "releases")]
+        paths = [path for path in candidates if path.is_file()]
+        if not paths:
+            raise FileNotFoundError(f"Required historical recovery package is missing: {candidates[0]}")
+        if len(paths) != 1:
+            raise ValueError(f"Historical recovery package v{version} exists in both release folders")
+        path = paths[0]
         with ZipFile(path) as archive:
             definition_path = next(name for name in archive.namelist()
                                    if name.endswith("/definition.json"))
@@ -42,7 +52,7 @@ def packaged_page_specs():
         if len(by_name) != len(current_specs) or set(by_name) != set(current_specs):
             raise ValueError(f"Historical v{version} package has an unexpected workspace page set")
         for name, spec in by_name.items():
-            if any(spec.get(key) != current_specs[name].get(key) for key in stable_fields):
+            if any(spec.get(key) != current_specs[name].get(key) for key in STABLE_PAGE_FIELDS):
                 raise ValueError(f"Historical v{version} package changed stable metadata for {name}")
         specs_by_version[version] = by_name
     return specs_by_version
@@ -59,7 +69,7 @@ def definition():
         "body('Restore_Backup')?['siteId']", "body('Restore_Backup')?['webId']")
     expected = {
         "Title": saved + "?['spec']?['title']",
-        "CanvasContent1": target,
+        "CanvasContent1": "outputs('Expected_Restore_Canvas')",
         "LayoutWebpartsContent": "'<div></div>'",
         "PageLayoutType": "'Home'",
     }
@@ -73,9 +83,9 @@ def definition():
     allowed = ",".join(allowed_fields)
     web_keys = ("SiteLogoUrl", "HeaderLayout", "HeaderEmphasis", "HorizontalQuickLaunch", "QuickLaunchEnabled")
     applied_web = ("body('Restore_Backup')?['logo']", "2", "1", "true", "true")
-    # v1.1.3-v1.1.6 deployments applied a Strong (3) header; v1.1.7 applies Neutral (1).
+    # v1.1.3-v1.1.6 applied Strong (3); later versions apply Neutral (1).
     historical_emphasis = ("and(equals(body('Read_Restore_Web')?['HeaderEmphasis'],3),contains(createArray(" +
-                           ",".join(portal.lit(version) for version in HISTORICAL_VERSIONS) +
+                           ",".join(portal.lit(version) for version in STRONG_HEADER_VERSIONS) +
                            "),body('Restore_Backup')?['version']))")
     live_logo, saved_logo = "body('Read_Restore_Web')?['SiteLogoUrl']", "body('Restore_Backup')?['web']?['SiteLogoUrl']"
     web_allowed = ",".join(
@@ -197,17 +207,58 @@ def definition():
                         + "and(" + ",".join(
                             "equals(first(body('Find_Backup_Page'))?['spec']?['" + key +
                             "'],items('Validate_Restore_Page_Set')?['" + key + "'])"
-                            for key in flow.page_specs()[0] if key != "canvas"
+                            for key in STABLE_PAGE_FIELDS
                         ) + "))",
                         "Restore_Page_Contract_Mismatch", "Backup must contain each canonical workspace exactly once.",
                         after=("Find_Backup_Page",)),
+                "Require_Backup_Companion_Contract": portal.check(
+                    "@or(not(" + COMPANION_BACKUP + "),"
+                    "equals(first(body('Find_Backup_Page'))?['spec']?['companion'],"
+                    "items('Validate_Restore_Page_Set')?['companion']))",
+                    "Restore_Companion_Contract_Mismatch",
+                    "This version's companion destinations must match the canonical page contract.",
+                    after=("Require_One_Backup_Page",)),
+                "Require_Backup_Companion_Binding": portal.check(
+                    "@or(not(" + COMPANION_BACKUP + "),"
+                    "if(empty(items('Validate_Restore_Page_Set')?['companion']),"
+                    "empty(first(body('Find_Backup_Page'))?['companion']),"
+                    "and(equals(first(body('Find_Backup_Page'))?['companion']?['list']?['Title'],"
+                    "items('Validate_Restore_Page_Set')?['companion']?['list']),"
+                    "equals(first(body('Find_Backup_Page'))?['companion']?['view']?['Title'],"
+                    "items('Validate_Restore_Page_Set')?['companion']?['view']),"
+                    + safe_guid("coalesce(first(body('Find_Backup_Page'))?['companion']?['list']?['Id'],'')") + ","
+                    + safe_guid("coalesce(first(body('Find_Backup_Page'))?['companion']?['view']?['Id'],'')") + ","
+                    "not(equals(first(body('Find_Backup_Page'))?['companion']?['list']?['Id'],"
+                    "first(body('Find_Backup_Page'))?['list']?['Id'])),"
+                    "startsWith(coalesce(first(body('Find_Backup_Page'))?['companion']?['list']?"
+                    "['RootFolder']?['ServerRelativeUrl'],''),'" + portal.SITE_PATH + "/'))))",
+                    "Restore_Companion_Binding_Invalid",
+                    "Companion list/view identifiers and the ERP list root are required for this backup version.",
+                    after=("Require_Backup_Companion_Contract",)),
+                "Find_Backup_Companion_View": query("@body('Restore_Backup')?['libraries']",
+                    "@and(equals(item()?['list']?['Title'],"
+                    "items('Validate_Restore_Page_Set')?['companion']?['list']),"
+                    "equals(item()?['view']?['Title'],items('Validate_Restore_Page_Set')?['companion']?['view']))",
+                    after=("Require_Backup_Companion_Binding",)),
+                "Require_Consistent_Companion_View": portal.check(
+                    "@or(not(" + COMPANION_BACKUP + "),"
+                    "empty(items('Validate_Restore_Page_Set')?['companion']),"
+                    "and(equals(length(body('Find_Backup_Companion_View')),1),"
+                    "equals(first(body('Find_Backup_Companion_View'))?['list']?['Id'],"
+                    "first(body('Find_Backup_Page'))?['companion']?['list']?['Id']),"
+                    "equals(first(body('Find_Backup_Companion_View'))?['view']?['Id'],"
+                    "first(body('Find_Backup_Page'))?['companion']?['view']?['Id'])))",
+                    "Restore_Companion_View_Mismatch",
+                    "The companion IDs must match the independently captured list/view backup.",
+                    after=("Find_Backup_Companion_View",)),
                 }, after=("Require_Unedited_Restore_Chrome",)),
         "Preflight_Restore_Pages": foreach("@body('Restore_Backup')?['pages']", {
             "Read_Restore_Page": portal.get("Site Pages",
                 "/items(@{items('Preflight_Restore_Pages')?['page']?['Id']})?"
                 "$select=Id,FileLeafRef,Title,Description,CanvasContent1,LayoutWebpartsContent,PageLayoutType,"
                 "File/Level,File/CheckOutType&$expand=File"),
-            "Restore_Legacy_Canvas": compose("@" + flow.legacy_canvas(saved), after=("Read_Restore_Page",)),
+            "Expected_Restore_Canvas": compose("@" + target, after=("Read_Restore_Page",)),
+            "Restore_Legacy_Canvas": compose("@" + flow.legacy_canvas(saved), after=("Expected_Restore_Canvas",)),
             "Prepared_Restore_Legacy": compose(flow.legacy_prepared("outputs('Restore_Legacy_Canvas')"),
                                                after=("Restore_Legacy_Canvas",)),
             "Restore_Legacy_Tails": flow.legacy_attribute_tails("Prepared_Restore_Legacy", "Prepared_Restore_Legacy"),
@@ -293,7 +344,7 @@ def definition():
             after=("Read_Restore_Menu_Children",)),
         "Check_Restore_Menu_Children": foreach("@body('Read_Restore_Menu_Children')?['value']", {
             "Find_Planned_Restore_Child": query(flow.facelift.contract()["navigation"],
-                "@and(equals(item()?['title'],items('Check_Restore_Menu_Children')?['Title']),"
+                "@and(equals(item()?['title']," + flow.nav_title("items('Check_Restore_Menu_Children')?['Title']") + "),"
                 + flow.same_url("items('Check_Restore_Menu_Children')?['Url']",
                                 "concat('" + portal.SITE_PATH + "/SitePages/',item()?['page'])") + ")"),
             "Require_Planned_Restore_Child": portal.check(
@@ -488,7 +539,7 @@ def definition():
         "runAfter": {"Save_Restore_Failure": ["Succeeded", "Failed", "TimedOut"]},
         "inputs": {"runStatus": "Failed", "runError": {
             "code": "RESTORE_PARTIAL_OR_FAILED", "message": "@string(outputs('Restore_Failure_Details'))"}}}
-    hardening.harden(flow.finalize(a))
+    hardening.harden(flow.finalize(a), description_in_merge=False)
     a["Preflight_Restore_Pages"]["actions"]["Restore_Page_Checks"]["runAfter"] = run_after(
         "Original_Canvas_Tails")
     contract = portal.manual(a)

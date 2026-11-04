@@ -27,17 +27,28 @@ def walk(actions):
 
 
 class InventorySimulator(PdfSimulator):
-    def __init__(self, contract=None, external=False, denied=False, endless=False):
+    def __init__(self, contract=None, external=False, denied=False, endless=False,
+                 mode=None, lists=None, catalog=None):
         super().__init__(contract or builder.definition(), {
             "lists": {}, "now": "2026-10-20T13:00:00Z"})
         self.saved = {}
         self.reads = []
+        self.folder_created = False
         self.external, self.denied, self.endless = external, denied, endless
-        self.catalog = [
-            {"Id": "list-a", "Hidden": False, "BaseTemplate": 100, "BaseType": 0},
-            {"Id": "pages", "Hidden": False, "BaseTemplate": 119, "BaseType": 1},
-            {"Id": "users", "Hidden": True, "BaseTemplate": 112},
+        self.trigger = {k: v for k, v in (("text", mode), ("text_1", lists)) if v is not None}
+        self.catalog = catalog or [
+            {"Id": "list-a", "Title": "List A", "Hidden": False, "BaseTemplate": 100, "BaseType": 0,
+             "ItemCount": 2},
+            {"Id": "pages", "Title": "Site Pages", "Hidden": False, "BaseTemplate": 119, "BaseType": 1,
+             "ItemCount": 2},
+            {"Id": "users", "Title": "User Information List", "Hidden": True, "BaseTemplate": 112,
+             "ItemCount": 5},
         ]
+
+    def call(self, name, values):
+        extra = {"triggerBody": lambda: self.trigger, "trim": lambda text: text.strip(),
+                 "toUpper": lambda text: text.upper()}
+        return extra[name](*values) if name in extra else super().call(name, values)
 
     def connector(self, name, inputs):
         params = self.evaluate(inputs["parameters"])
@@ -49,6 +60,7 @@ class InventorySimulator(PdfSimulator):
                 self.assert_folder = params["parameters/body"]["ServerRelativeUrl"]
                 if not self.assert_folder.startswith(builder.BASE + "/ERP-Inventory-"):
                     raise AssertionError("Unexpected folder write")
+                self.folder_created = True
                 return {}
             match = re.search(r"Files/add\(url='([^']+)',overwrite=false\)", url)
             if not match:
@@ -83,22 +95,106 @@ class InventorySimulator(PdfSimulator):
             return {"value": []}
         return {"Title": "Houston ERP", "HasUniqueRoleAssignments": False}
 
+    def item_files(self):
+        return sorted(n for n in self.saved if "-items-" in n)
+
+    def schema_files(self):
+        return sorted(n for n in self.saved if "-fields-" in n or "-views-" in n or "-content-types-" in n)
+
+
+def stop_text(sim):
+    return " ".join(sim.failed)
+
 
 class SiteInventoryTests(unittest.TestCase):
-    def test_paged_business_records_views_and_completion(self):
-        sim = InventorySimulator().run()
+    def assert_complete(self, sim, mode):
         self.assertFalse(sim.failed, sim.failed)
-        self.assertEqual(sim.saved["COMPLETE.json"]["status"], "COMPLETE")
+        done = sim.saved["COMPLETE.json"]
+        self.assertEqual((done["status"], done["mode"]), ("COMPLETE", mode))
+        # Every read is paired with one save; folder, START and COMPLETE make up the initial 4.
+        self.assertEqual(done["connectorRequestsWithoutRetries"], 4 + 2 * len(sim.reads))
+        return done
+
+    def test_default_schema_mode_reads_every_list_schema_and_no_records(self):
+        sim = InventorySimulator().run()
+        done = self.assert_complete(sim, "SCHEMA")
+        self.assertTrue(done["schemaExported"])
+        self.assertEqual(sim.item_files(), [])
+        self.assertFalse(any("/items?" in url for url in sim.reads))
+        self.assertIn("users-fields-1.json", sim.saved)
+        self.assertIn("list-a-view-view-a-fields.json", sim.saved)
+        self.assertEqual(sim.saved["START.json"]["mode"], "SCHEMA")
+
+    def test_blank_or_lowercase_mode_means_schema(self):
+        for mode, expected in (("", "SCHEMA"), ("  schema ", "SCHEMA"), ("pages", "PAGES")):
+            self.assert_complete(InventorySimulator(mode=mode).run(), expected)
+
+    def test_pages_mode_adds_site_pages_records_only(self):
+        sim = InventorySimulator(mode="PAGES").run()
+        self.assert_complete(sim, "PAGES")
+        self.assertEqual(sim.item_files(), ["pages-items-1.json", "pages-items-2.json"])
+        self.assertIn("list-a-fields-1.json", sim.saved)
+        self.assertTrue(any("File/Length" in url and "guid'pages'" in url for url in sim.reads))
+
+    def test_records_mode_all_visible_lists_without_schema(self):
+        sim = InventorySimulator(mode="RECORDS").run()
+        done = self.assert_complete(sim, "RECORDS")
+        self.assertFalse(done["schemaExported"])
         self.assertEqual(sim.saved["list-a-items-2.json"]["value"][0]["Id"], 2)
         self.assertIn("pages-items-2.json", sim.saved)
         self.assertNotIn("users-items-1.json", sim.saved)
-        self.assertIn("list-a-view-view-a-fields.json", sim.saved)
-        self.assertIn("users-fields-1.json", sim.saved)
-        self.assertTrue(any("File/Length" in url and "guid'pages'" in url for url in sim.reads))
+        self.assertEqual(sim.schema_files(), [])
+        self.assertEqual(done["recordListCount"], 2)
         self.assertTrue(all("/roleassignments" not in url.lower() for url in sim.reads))
 
+    def test_records_mode_list_filter_is_trimmed_and_case_insensitive(self):
+        sim = InventorySimulator(mode="RECORDS", lists=" list a , ").run()
+        done = self.assert_complete(sim, "RECORDS")
+        self.assertEqual(sim.item_files(), ["list-a-items-1.json", "list-a-items-2.json"])
+        self.assertEqual(done["requestedLists"], ["list a"])
+
+    def test_unknown_or_hidden_list_stops_before_any_record_read(self):
+        for name in ("Not A List", "User Information List"):
+            sim = InventorySimulator(mode="RECORDS", lists="List A," + name).run()
+            self.assertIn("Not found, hidden or not exportable: " + name.lower(), stop_text(sim))
+            self.assertIn("START.json", sim.saved)
+            self.assertNotIn("COMPLETE.json", sim.saved)
+            self.assertFalse(any("/items?" in url for url in sim.reads))
+
+    def test_bad_inputs_stop_before_any_read_or_write(self):
+        for mode, lists, text in (("FULL", None, "is not SCHEMA, PAGES or RECORDS"),
+                                  ("SCHEMA", "List A", "applies only to RECORDS mode"),
+                                  (None, "List A", "applies only to RECORDS mode")):
+            sim = InventorySimulator(mode=mode, lists=lists).run()
+            self.assertIn(text, stop_text(sim))
+            self.assertEqual((sim.reads, sim.saved, sim.folder_created), ([], {}, False))
+
+    def test_record_estimate_over_budget_stops_before_reading_records(self):
+        catalog = [{"Id": "big", "Title": "Big", "Hidden": False, "BaseTemplate": 100, "BaseType": 0,
+                    "ItemCount": 19000}] * 1 + [
+                   {"Id": f"l{i}", "Title": f"L{i}", "Hidden": False, "BaseTemplate": 100, "BaseType": 0,
+                    "ItemCount": 19000} for i in range(5)]
+        sim = InventorySimulator(mode="RECORDS", catalog=catalog).run()
+        self.assertIn("Records need about 1140 requests", stop_text(sim))
+        self.assertIn("No records were read", stop_text(sim))
+        self.assertFalse(any("/items?" in url for url in sim.reads))
+        self.assertNotIn("COMPLETE.json", sim.saved)
+
+    def test_list_beyond_page_limit_is_refused_up_front(self):
+        catalog = [{"Id": "huge", "Title": "Huge", "Hidden": False, "BaseTemplate": 100, "BaseType": 0,
+                    "ItemCount": 20001}]
+        sim = InventorySimulator(mode="RECORDS", catalog=catalog).run()
+        self.assertIn("100-page limit): Huge", stop_text(sim))
+        self.assertFalse(any("/items?" in url for url in sim.reads))
+
+    def test_estimate_matches_page_cost(self):
+        catalog = [{"Id": "a", "Title": "A", "Hidden": False, "BaseTemplate": 100, "BaseType": 0, "ItemCount": n}
+                   for n in (0, 200, 201)]
+        sim = InventorySimulator(mode="RECORDS", catalog=[dict(c, Id=f"x{i}") for i, c in enumerate(catalog)]).run()
+        self.assertEqual(sim.saved["COMPLETE.json"]["recordRequestEstimate"], 2 * (1 + 1 + 2))
+
     def test_external_next_link_fails_without_complete(self):
-        sim = InventorySimulator(external=True).run()
+        sim = InventorySimulator(external=True, mode="RECORDS").run()
         self.assertTrue(sim.failed)
         self.assertNotIn("COMPLETE.json", sim.saved)
         self.assertFalse(any(url.startswith("https:") for url in sim.reads))
@@ -110,7 +206,7 @@ class SiteInventoryTests(unittest.TestCase):
         self.assertNotIn("COMPLETE.json", sim.saved)
 
     def test_page_limit_fails_instead_of_claiming_complete(self):
-        sim = InventorySimulator(endless=True).run()
+        sim = InventorySimulator(endless=True, mode="RECORDS", lists="List A").run()
         self.assertTrue(sim.failed)
         self.assertNotIn("COMPLETE.json", sim.saved)
         self.assertIn("list-a-items-100.json", sim.saved)
@@ -122,6 +218,15 @@ class SiteInventoryTests(unittest.TestCase):
         self.assertTrue(sim.failed)
         self.assertEqual(sim.reads, [])
         self.assertNotIn("COMPLETE.json", sim.saved)
+
+    def test_platform_limits(self):
+        contract = builder.definition()
+        text = json.dumps(contract)
+        names = [name for name, _ in walk(contract["actions"])]
+        self.assertEqual(len({n.lower() for n in names}), len(names))
+        self.assertLess(max(len(x) for x in re.findall(r'"(@[^"]*)"', text)), 8192)
+        self.assertNotIn('"pattern"', text)
+        self.assertFalse(any(a["type"] == "ParseJson" for _, a in walk(contract["actions"])))
 
     def test_references_dependencies_and_write_boundaries(self):
         contract = builder.definition()

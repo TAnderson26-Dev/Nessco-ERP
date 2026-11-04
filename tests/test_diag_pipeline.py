@@ -12,6 +12,7 @@ from pathlib import Path
 from tools.diag import DIAGNOSTIC_SCHEMA_VERSION
 from tools.diag.analyze import analyze, run_analysis, write_outputs
 from tools.diag.pipeline import RELEASES, build_pipeline, context_for, latest_packages
+from tools.diag.health import check_schema
 
 from tests.test_diag_tools import LIST_ID, http, inventory_dir, write_package
 
@@ -88,6 +89,20 @@ class PipelineTests(unittest.TestCase):
         self.assertIn(("READONLY_FIELD_WRITE", "Description"), found)
         self.assertNotIn(("FIELD_NOT_IN_SCHEMA", "ProjectId"), found)
         self.assertIn("LIST_NOT_IN_BASELINE", {x["code"] for x in self.p["findings"]})
+
+    def test_health_schema_check_accepts_lookup_and_user_id_writes(self):
+        exp = {"lists": {"l1": {"meta": {"Title": "ERP Projects"}, "fields": [
+            {"InternalName": "Project", "Title": "Project", "TypeAsString": "Lookup"},
+            {"InternalName": "Editor", "Title": "Modified By", "TypeAsString": "User"},
+            {"InternalName": "Title", "Title": "Title", "TypeAsString": "Text"},
+        ]}}}
+        pipeline = {"lists": {"projects": {
+            "site": "HoustonOperationsERP", "id": "l1", "title": "ERP Projects",
+            "fieldsWritten": {"ProjectId": ["INTAKE"], "EditorId": ["INTAKE"], "MissingId": ["INTAKE"]},
+        }}}
+        findings, _ = check_schema(exp, None, pipeline, None)
+        self.assertEqual([(f["code"], f.get("field")) for f in findings],
+                         [("FIELD_WRITTEN_NOT_IN_LIVE_SCHEMA", "MissingId")])
 
     def test_context_for_reader_names_upstream_writer(self):
         ctx = context_for(self.p, ["PROC-DISPATCH"], ["SourceDocumentURL"])

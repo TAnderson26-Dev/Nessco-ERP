@@ -18,6 +18,10 @@ LIST_TITLE_RE = re.compile(r"getbytitle\('([^']+)'\)", re.IGNORECASE)
 FILTER_RE = re.compile(r"[?&]\$filter=([^&'\"]+)")
 
 
+class NoFlowDefinitionsError(ValueError):
+    """The package is readable but contains no flow definitions."""
+
+
 @dataclass
 class Action:
     name: str
@@ -119,7 +123,7 @@ def load_package(source: str | Path) -> FlowPackage:
         details = json.loads(members["manifest.json"].decode("utf-8-sig")).get("details", {})
     flows = _flows_from_members(members)
     if not flows:
-        raise ValueError(f"{source}: no Microsoft.Flow/flows/*/definition.json found")
+        raise NoFlowDefinitionsError(f"{source}: no Microsoft.Flow/flows/*/definition.json found")
     return FlowPackage(source=source, sha256=_sha256(source), details=details, flows=flows)
 
 
@@ -140,6 +144,7 @@ def is_expression(text: str) -> bool:
 
 
 READABLE_STOP_RE = re.compile(r"^@(?:json|int)\(outputs\('([^']+)'\)\)$")
+STOP_PREFIXES = ("PORTAL STOP:", "INVENTORY STOP:", "ERP PDF STOP:", "PAIRED INTAKE:")
 
 
 def extract_stops(flow: Flow) -> list[dict[str, Any]]:
@@ -148,7 +153,8 @@ def extract_stops(flow: Flow) -> list[dict[str, Any]]:
     Three idioms exist in this repository:
       INT_LITERAL    int('CODE or message') inside any expression (older builders, PowerShell flows)
       READABLE_STOP  Compose <Name> = @json(outputs('<Name>_Details')) where <Name>_Details is the
-                     literal message (build_erp_portal.stop, facelift v1.1.7+, restore r2+)
+                     literal message (build_erp_portal.stop, facelift v1.1.7+, restore r2+), or a
+                     concat() that starts with a stop prefix and names the item (message None)
       TERMINATE      Terminate with runError.code
     """
     by_name = {a.name: a for a in flow.actions}
@@ -164,10 +170,17 @@ def extract_stops(flow: Flow) -> list[dict[str, Any]]:
         if action.type == "Compose" and isinstance(inputs, str):
             m = READABLE_STOP_RE.match(inputs)
             source = by_name.get(m.group(1)) if m else None
-            if source is not None and isinstance(source.raw.get("inputs"), str) \
-                    and not is_expression(source.raw["inputs"]):
+            text = source.raw.get("inputs") if source is not None else None
+            if isinstance(text, str) and not is_expression(text):
                 stops.append({"kind": "READABLE_STOP", "code": action.name, "path": action.path,
-                              "message": source.raw["inputs"]})
+                              "message": text})
+                continue
+            # Per-item readbacks build the message with the page name (Migrated_Canvas_Mismatch fired
+            # live 2026-11-02 unregistered, ERR-0057).
+            if isinstance(text, str) and m.group(1) == f"{action.name}_Details" \
+                    and any(f"'{prefix}" in text for prefix in STOP_PREFIXES):
+                stops.append({"kind": "READABLE_STOP", "code": action.name, "path": action.path,
+                              "message": None})
                 continue
         for text in iter_strings(inputs):
             for literal in ASSERT_RE.findall(text):

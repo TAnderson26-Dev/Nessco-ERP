@@ -83,7 +83,10 @@ def read_inventory(source: str | Path) -> dict[str, Any]:
         "site": start.get("site"),
         "startedUtc": start.get("startedUtc"),
         "complete": bool(complete and complete.get("status") == "COMPLETE"),
-        "completeSummary": {k: complete.get(k) for k in ("status", "catalogListCount")} if complete else None,
+        # v1.1.0 RECORDS mode completes without reading fields; v1.0.0 always read them.
+        "schemaExported": bool(complete) and complete.get("schemaExported", True) is not False,
+        "completeSummary": {k: complete.get(k) for k in ("status", "catalogListCount", "mode")
+                            if k in complete} if complete else None,
         "lists": dict(sorted(lists.items(), key=lambda kv: (kv[1].get("Title") or "", kv[0]))),
     }
 
@@ -92,6 +95,10 @@ def build_baseline(source: str | Path) -> dict[str, Any]:
     inv = read_inventory(source)
     if not inv["complete"]:
         raise InventoryError("INCOMPLETE_PACKAGE: inventory has no COMPLETE.json; refuse to baseline a partial read")
+    if not inv["schemaExported"]:
+        raise InventoryError("NO_SCHEMA: inventory was run in RECORDS mode and holds no field definitions; "
+                             "run ERP Site Inventory in SCHEMA or PAGES mode for a baseline")
+    inv.pop("schemaExported")
     inv["note"] = ("Schema only. No list items, item counts or user data. Regenerate with "
                    "`python -m tools.diag schema-baseline <inventory.zip>` after an approved schema change.")
     return inv
@@ -218,6 +225,10 @@ def audit(current_source: str | Path, baseline_path: str | Path,
     if not current["complete"]:
         findings.append({"code": "INCOMPLETE_PACKAGE", "severity": "FAIL",
                          "detail": "Inventory has no COMPLETE.json; results below may be partial"})
+    elif not current["schemaExported"]:
+        findings.append({"code": "NO_SCHEMA", "severity": "FAIL",
+                         "detail": "Inventory ran in RECORDS mode and holds no field definitions; "
+                                   "missing-field results below are not meaningful"})
     findings += compare_schema(baseline, current)
     for manifest in manifests or []:
         findings += check_manifest(manifest, current)

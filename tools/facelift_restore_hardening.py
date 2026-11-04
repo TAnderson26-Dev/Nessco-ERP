@@ -100,7 +100,7 @@ def stop(message):
     return f"@json('PORTAL STOP: {message}')"
 
 
-def patch_page_preflight(actions):
+def patch_page_preflight(actions, description_is_cosmetic=False):
     loop = actions["Preflight_Restore_Pages"]["actions"]
     check = loop["Require_Restore_Page_Unedited"]
     clauses = unwrap(condition(check), "and")
@@ -132,7 +132,10 @@ def patch_page_preflight(actions):
     portal_page = f"startsWith(coalesce({saved_description},''),'{PORTAL_MARKER}')"
     for key in ("title", "canvas", "layout", "layoutType"):
         passed[key] = f"or({passed[key]},{window},{portal_page})"
-    passed["description"] = f"or({passed['description']},{portal_page})"
+    if description_is_cosmetic:
+        passed.pop("description")
+    else:
+        passed["description"] = f"or({passed['description']},{portal_page})"
     check["runAfter"] = {"Restore_Page_Checks": ["Succeeded"]}
     set_condition(check, "@and(" + ",".join(passed.values()) + ")")
     failed = ",".join(f"if({value},'',' {key}')" for key, value in passed.items())
@@ -140,6 +143,18 @@ def patch_page_preflight(actions):
         "runAfter": {}, "type": "AppendToArrayVariable",
         "inputs": {"name": "RestoreProblems",
                    "value": f"@concat('Page ',{checks}?['page'],' failed:',{failed})"}}}
+    if description_is_cosmetic:
+        loop["Note_Restore_Description_Drift"] = {
+            "type": "If", "runAfter": {"Restore_Page_Checks": ["Succeeded"]},
+            "expression": {"and": [{"equals": [f"@{checks}?['description']", False]}]},
+            "actions": {"Record_Restore_Description_Warning": {
+                "type": "AppendToArrayVariable", "runAfter": {},
+                "inputs": {"name": "PresentationWarnings", "value": {
+                    "page": f"@{ITEM}?['spec']?['name']", "stage": "Restore_Description_Preflight",
+                    "message": "Description differs from the backup. This is optional metadata; "
+                               "critical page content, ownership and publishing checks still apply."}}}},
+            "else": {"actions": {}}}
+        check["runAfter"] = {"Note_Restore_Description_Drift": ["Succeeded"]}
 
 
 def patch_view_checks(actions):
@@ -174,14 +189,15 @@ def patch_view_checks(actions):
     write["CustomFormatter"] = f"@coalesce({saved},'')"
 
 
-def patch_page_restore(actions):
+def patch_page_restore(actions, description_in_merge=True):
     pages = actions["Restore_Presentation"]["actions"]["Restore_Workspaces"]["actions"]
     changed = pages["Restore_Changed_Page"]
     verify = changed["actions"]["Verify_Restored_Page"]
     saved = "items('Restore_Workspaces')?['saved']?['page']?['Description']"
     if "Description" in changed["actions"]["Write_Restore_Page"]["inputs"]["parameters"]["parameters/body"]:
         raise ValueError("Unexpected archived Write_Restore_Page")
-    flow.keep_description(changed["actions"], "Write_Restore_Page", "Publish_Restored_Page", saved)
+    if description_in_merge:
+        flow.keep_description(changed["actions"], "Write_Restore_Page", "Publish_Restored_Page", saved)
     # Publish re-syncs Description from SharePoint's stored page description, so it is neither a
     # reason to rewrite a page nor a restore check; Restore_Page_Description re-applies it afterwards.
     for action, live in ((changed, "body('Read_Restore_Current_Page')?['Description']"),
@@ -292,10 +308,10 @@ def check_publishing(actions):
     flow.finalize({"Require_Restore_Standard_Publishing": actions["Require_Restore_Standard_Publishing"]})
 
 
-def harden(actions):
-    patch_page_preflight(actions)
+def harden(actions, description_in_merge=True):
+    patch_page_preflight(actions, description_is_cosmetic=not description_in_merge)
     patch_view_checks(actions)
-    patch_page_restore(actions)
+    patch_page_restore(actions, description_in_merge=description_in_merge)
     patch_chrome(actions)
     patch_lock(actions)
     check_publishing(actions)

@@ -2,12 +2,17 @@
 
 import copy
 import json
+import re
 import unittest
 import zipfile
 
 from test_erp_facelift_flow import (
-    ROOT, FaceliftSimulator, environment, flow, portal, restore, run, walk,
+    ROOT, FaceliftSimulator, environment, flow, portal, restore, run, sharepoint_published_canvas, walk,
 )
+
+# Pages whose v1.1.8/v1.1.9 privacy text was "site's" (ERR-0056 open risk; v1.1.10 drops the apostrophe).
+PRIVACY_PAGES = {"ERP-Financial-Transactions.aspx", "ERP-Employee-Directory.aspx",
+                 "ERP-Employee-Expenses.aspx", "ERP-Time-Off.aspx"}
 
 
 def blank_formatters(views):
@@ -19,15 +24,17 @@ class FaceliftRecoveryTests(unittest.TestCase):
     def test_restore_accepts_supported_backup_versions_only(self):
         actions = restore.definition()["actions"]
         compatibility_check = json.dumps(actions["Require_Compatible_Backup"])
-        for version in ("1.1.3", "1.1.4", "1.1.5", "1.1.6", flow.VERSION):
+        for version in (*restore.HISTORICAL_VERSIONS, flow.VERSION):
             with self.subTest(version=version):
                 self.assertIn(version, compatibility_check)
         self.assertNotIn("1.1.2", compatibility_check)
 
     def test_restore_reverts_historical_release_deployments(self):
-        for version in ("1.1.3", "1.1.4", "1.1.5", "1.1.6"):
+        for version in restore.HISTORICAL_VERSIONS:
             with self.subTest(version=version):
-                package = ROOT / "packages/releases" / f"ERP_Site_Facelift_v{version}.zip"
+                package = ROOT / "packages/archive" / f"ERP_Site_Facelift_v{version}.zip"
+                if not package.exists():
+                    package = ROOT / "packages/releases" / package.name
                 with zipfile.ZipFile(package) as archive:
                     definition_path = next(
                         name for name in archive.namelist() if name.endswith("/definition.json"))
@@ -324,7 +331,7 @@ class FaceliftRecoveryTests(unittest.TestCase):
                 return json.loads(archive.read(name))["properties"]["definition"]
 
         cases = (("current", flow.definition(), restore.definition()),
-                 ("1.1.3-r1", load(ROOT / "packages/releases/ERP_Site_Facelift_v1.1.3.zip"), load(r1_path)))
+                 ("1.1.3-r1", load(ROOT / "packages/archive/ERP_Site_Facelift_v1.1.3.zip"), load(r1_path)))
         for label, deploy_definition, restore_definition in cases:
             for stage in (None, "Publish_Facelift_Page"):
                 with self.subTest(restore=label, stage=stage):
@@ -364,7 +371,7 @@ class FaceliftRecoveryTests(unittest.TestCase):
     def test_restore_v113_r1_changes_only_null_field_requirements(self):
         import build_erp_facelift_restore_v113r1 as r1
         r1.build()
-        with zipfile.ZipFile(ROOT / "packages/releases/ERP_Site_Facelift_Restore_v1.1.3.zip") as original, \
+        with zipfile.ZipFile(ROOT / "packages/archive/ERP_Site_Facelift_Restore_v1.1.3.zip") as original, \
                 zipfile.ZipFile(r1.TARGET) as patched:
             self.assertEqual(original.namelist(), patched.namelist())
             for name in original.namelist():
@@ -375,17 +382,17 @@ class FaceliftRecoveryTests(unittest.TestCase):
                     expected["details"]["description"] = "ERP Site Facelift Restore 1.1.3-r1 - presentation only"
                 self.assertEqual(json.loads(patched.read(name)), expected, name)
 
-    def tenant_restore(self, deploy_definition, restore_definition, stage=None, human=False, restore_fail=None,
-                       legacy=False, restore_modes=None):
-        """Deploy then restore with SharePoint's publish-time re-encoding, ETag bumps and omitted nulls."""
+    def tenant_environment(self):
+        """Live-shaped site: SharePoint's publish-time re-encoding, ETag bumps and omitted nulls."""
         modes = ("publish_normalizes", "publish_encodes_urls", "publish_bumps_etag", "publish_reserializes",
-                 "publish_regenerates_description")
+                 "publish_regenerates_description", "formatter_encodes_html", "nav_title_encodes_html")
         data = environment()
         data["omit_nulls"] = True
         for index, row in enumerate(data["lists"]["Site Pages"]):
             row["odata.etag"] = f'"guid-{index},2"'
-            row["CanvasContent1"] = row["CanvasContent1"].replace(":", "&#58;").replace(
-                "{", "&#123;").replace("}", "&#125;")
+            # The live pages were published by SharePoint, so they are stored in its spelling
+            # (colour styles already ending in ";" in the 2026-10-20 preflight readback).
+            row["CanvasContent1"] = sharepoint_published_canvas(row["CanvasContent1"])
             # As in the real backup, only the portal-generated Overview keeps a Description.
             if index > 1:
                 row["Description"] = None
@@ -397,6 +404,12 @@ class FaceliftRecoveryTests(unittest.TestCase):
         # As live on 2025-10-20/21: publish puts back SharePoint's stored page description, discarding
         # a Description sent with the canvas MERGE.
         data["publish_resyncs_description"] = "NESSCO | HOUSTON OPERATIONS ERP Command Center (auto text)"
+        return data
+
+    def tenant_restore(self, deploy_definition, restore_definition, stage=None, human=False, restore_fail=None,
+                       legacy=False, restore_modes=None):
+        """Deploy then restore with SharePoint's publish-time re-encoding, ETag bumps and omitted nulls."""
+        data = self.tenant_environment()
         before = copy.deepcopy(data)
         if stage:
             data["fail_action"] = stage
@@ -445,8 +458,146 @@ class FaceliftRecoveryTests(unittest.TestCase):
                 name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
                 return json.loads(archive.read(name))["properties"]["definition"]
 
-        return (("1.1.3-r2", load(ROOT / "packages/releases/ERP_Site_Facelift_v1.1.3.zip"), load(r2.TARGET), True),
+        return (("1.1.3-r2", load(ROOT / "packages/archive/ERP_Site_Facelift_v1.1.3.zip"), load(r2.TARGET), True),
                 ("current", flow.definition(), restore.definition(), False))
+
+    def test_current_preflight_accepts_r2_recovered_legacy_pages_without_writes(self):
+        _, deployment, recovery, legacy = self.hardened_cases()[0]
+        before, data, restored, _ = self.tenant_restore(deployment, recovery, legacy=legacy)
+        self.assert_restored(before, data, restored)
+        data["calls"] = []
+        result = run(data, "facelift118-preflight", {"boolean": True})
+        self.assertFalse(result.failed, result.failed[:5])
+        self.assertIn("Preflight_Report", result.results)
+        self.assertFalse([call for call in data["calls"] if call[0] != "GET"])
+
+    def test_v118_overview_style_semicolon_partial_apply_restores_then_current_release_applies(self):
+        """Live 2026-11-02 (ERR-0056): SharePoint ended the Overview hero style with ";" and v1.1.8
+        stopped there after writing all pages and the header. The current restore must undo that
+        even when the page is past the version window, and the current release must then apply."""
+        package = next(path for path in (ROOT / "packages" / folder / "ERP_Site_Facelift_v1.1.8.zip"
+                                         for folder in ("archive", "releases")) if path.is_file())
+        with zipfile.ZipFile(package) as archive:
+            name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
+            deploy_118 = json.loads(archive.read(name))["properties"]["definition"]
+        live_text = "NESSCO | HOUSTON OPERATIONS ERP Command Center (live text without the portal marker)"
+        payload = lambda run_name: {"text": flow.BACKUP_ROOT + "/ERP-Facelift-" + run_name, "boolean": True}
+        # Whether the four v1.1.8 privacy pages (text "site's") also stopped on 2026-11-02 is unknown:
+        # it depends on how SharePoint stores an apostrophe. Recovery must work either way.
+        for extra_versions, apostrophe in ((0, None), (1, None), (0, "&#39;"), (1, "&#x27;")):
+            with self.subTest(extra_versions=extra_versions, apostrophe=apostrophe):
+                data = self.tenant_environment()
+                data["publish_regenerates_description"] = False
+                data["publish_resyncs_description"] = live_text
+                if apostrophe:
+                    data["publish_respells_apostrophes"] = apostrophe
+                overview = data["lists"]["Site Pages"][1]
+                self.assertEqual(overview["FileLeafRef"], "ERP-Overview.aspx")
+                overview.update(Description=live_text, **{"odata.etag": '"guid-1,23"'})
+                before = copy.deepcopy(data)
+
+                applying = FaceliftSimulator(deploy_118, data)
+                applying.run_name, applying.payload = "facelift1", {"boolean": False}
+                applied = applying.run()
+                stops = [failure for failure in applied.failed if "PORTAL STOP" in failure]
+                self.assertTrue(all("Migrated_Canvas_Mismatch" in stop for stop in stops), stops)
+                self.assertEqual(sorted(re.search(r"ERP-[\w-]+\.aspx", stop)[0] for stop in stops),
+                                 sorted({"ERP-Overview.aspx"} | (PRIVACY_PAGES if apostrophe else set())),
+                                 applied.failed)
+                self.assertIn('max-height&#58;420px;"', overview["CanvasContent1"])
+                self.assertEqual(overview["odata.etag"], '"guid-1,25"')
+                self.assertEqual(sum(row["CanvasContent1"] != old["CanvasContent1"] for row, old in zip(
+                    data["lists"]["Site Pages"], before["lists"]["Site Pages"])), 26)
+                self.assertNotEqual(data["web"], before["web"])
+                for key in ("navigation", "views", "welcome"):
+                    self.assertEqual(data[key], before[key], key)
+                details = applied.results["Failure_Recovery_Details"]["outputs"]
+                self.assertEqual(details["status"], "FAILED_OR_PARTIAL_NOT_ROLLED_BACK")
+                self.assertEqual(details["actualHomepage"], before["welcome"])
+
+                # A further system update puts the Overview past the restore's version window.
+                head, _, count = overview["odata.etag"].strip('"').rpartition(",")
+                overview["odata.etag"] = f'"{head},{int(count) + extra_versions}"'
+                restoring = FaceliftSimulator(restore.definition(), data)
+                restoring.run_name, restoring.payload = "restore1", payload("facelift1")
+                self.assert_restored(before, data, restoring.run())
+
+                current = FaceliftSimulator(flow.definition(), data)
+                current.run_name, current.payload = "facelift2", {"boolean": False}
+                result = current.run()
+                self.assertFalse(result.failed, result.failed[:5])
+                self.assertEqual(data["welcome"], "SitePages/ERP-Overview.aspx")
+                self.assertIn("Receiving &amp; Logistics", [link["Title"] for link in data["child_links"]])
+                row_format = json.dumps(flow.facelift.contract()["rowFormat"], separators=(",", ":"))
+                self.assertTrue(any(view.get("CustomFormatter") == row_format
+                                    for views in data["views"].values() for view in views))
+                restoring = FaceliftSimulator(restore.definition(), data)
+                restoring.run_name, restoring.payload = "restore2", payload("facelift2")
+                self.assert_restored(before, data, restoring.run())
+
+    def test_library_title_apostrophe_applies_and_restores_in_any_sharepoint_spelling(self):
+        """ERR-0056 open risk: no live readback shows how SharePoint stores "'". Library titles are the
+        only run-time text the Apply writes into page text; the live ones have none (inventories
+        2026-10-20/28), but a library can be renamed later."""
+        def site(spelling):
+            data = self.tenant_environment()
+            title, root = "Owner's Files", portal.SITE_PATH + "/OwnersFiles"
+            data["lists"][title] = []
+            data["meta"][title] = {"Id": portal.gid(title), "Title": title, "Hidden": False,
+                                   "BaseTemplate": 101, "RootFolder": {"ServerRelativeUrl": root}}
+            data["views"][title] = [dict(data["views"]["Documents"][0], Id=portal.gid(title + "default"),
+                                         ServerRelativeUrl=root + "/Forms/AllItems.aspx")]
+            data["publish_respells_apostrophes"] = spelling
+            return data
+
+        directory_pages = ["ERP-Documents.aspx", "ERP-Overview.aspx", "ERP-Readiness.aspx"]
+        payload = {"text": flow.BACKUP_ROOT + "/ERP-Facelift-facelift1", "boolean": True}
+        for spelling in ("'", "&#39;", "&#x27;", "&apos;"):
+            with self.subTest(spelling=spelling):
+                data = site(spelling)
+                before = copy.deepcopy(data)
+                applied = run(data)
+                self.assertFalse(applied.failed, applied.failed[:5])
+                self.assertEqual(data["welcome"], "SitePages/ERP-Overview.aspx")
+                for name in directory_pages:
+                    page = next(p for p in data["lists"]["Site Pages"] if p["FileLeafRef"] == name)
+                    self.assertIn(f">Owner{spelling}s Files</a>", page["CanvasContent1"], name)
+                self.assert_restored(before, data, run(data, "restore1", payload, restoring=True))
+
+        # The same site stops v1.1.9, which compared "&#39;" as "&#x27;" and left "'" unchanged: on the
+        # library directory pages and on its own privacy pages ("site's").
+        package = next(path for path in (ROOT / "packages" / folder / "ERP_Site_Facelift_v1.1.9.zip"
+                                         for folder in ("archive", "releases")) if path.is_file())
+        with zipfile.ZipFile(package) as archive:
+            name = next(n for n in archive.namelist() if n.endswith("/definition.json"))
+            deploy_119 = json.loads(archive.read(name))["properties"]["definition"]
+        data = site("&#39;")
+        welcome = data["welcome"]
+        applying = FaceliftSimulator(deploy_119, data)
+        applying.run_name, applying.payload = "facelift1", {"boolean": False}
+        stops = [failure for failure in applying.run().failed if "PORTAL STOP" in failure]
+        self.assertTrue(all("Migrated_Canvas_Mismatch" in stop for stop in stops), stops)
+        self.assertEqual(sorted(re.search(r"ERP-[\w-]+\.aspx", stop)[0] for stop in stops),
+                         sorted(set(directory_pages) | PRIVACY_PAGES))
+        self.assertEqual(data["welcome"], welcome)
+
+    def test_packaged_page_text_uses_only_spellings_seen_in_live_readbacks(self):
+        """Prevention rule 43: a construct with no saved tenant readback is a named risk. Page text in
+        the 30 saved live canvases (inventories 2026-10-20/28, Overview readback 2026-11-02) holds
+        letters, digits, space and , - . / ; | plus ":" (stored as &#58;), &amp; and &gt;."""
+        allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ,-./;|:")
+        for spec in flow.page_specs():
+            canvas = spec["canvas"].replace("__FACELIFT_LIBRARIES__", "")
+            for text in re.split(r"<[^>]*>", canvas):
+                with self.subTest(page=spec["name"], text=text[:60]):
+                    self.assertTrue(set(re.findall(r"&#?\w+;", text)) <= {"&amp;", "&gt;"}, text)
+                    self.assertTrue(set(re.sub(r"&#?\w+;", "", text)) <= allowed, text)
+
+    def test_row_format_has_no_characters_sharepoint_reencodes_in_view_formatters(self):
+        # Tenant inventory 2026-10-28: a stored CustomFormatter had ">" as "&gt;", so an exact
+        # readback of a formatter containing "<", ">" or "&" would stop after pages were migrated.
+        row_format = json.dumps(flow.facelift.contract()["rowFormat"], separators=(",", ":"))
+        self.assertFalse(set("<>&") & set(row_format), row_format)
 
     def test_hardened_restores_undo_tenant_transformed_deployments_and_reruns(self):
         for label, deploy_definition, restore_definition, legacy in self.hardened_cases():
@@ -626,7 +777,7 @@ class FaceliftRecoveryTests(unittest.TestCase):
     def test_restore_v113_r2_is_r1_plus_shared_hardening(self):
         import build_erp_facelift_restore_v113r2 as r2
         r2.build()
-        with zipfile.ZipFile(ROOT / "packages/releases/ERP_Site_Facelift_Restore_v1.1.3.zip") as original, \
+        with zipfile.ZipFile(ROOT / "packages/archive/ERP_Site_Facelift_Restore_v1.1.3.zip") as original, \
                 zipfile.ZipFile(r2.TARGET) as patched:
             self.assertEqual(original.namelist(), patched.namelist())
             for name in original.namelist():

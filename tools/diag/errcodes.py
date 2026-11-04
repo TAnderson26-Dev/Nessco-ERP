@@ -16,7 +16,7 @@ from .flowpkg import ASSERT_RE, extract_stops, load_package
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_FILE = Path(__file__).parent / "registry" / "error_codes.json"
-SOURCE_GLOBS = ["tools/*.py", "powershell/*.ps1", "LIve intake flow", "Reconciliation flow"]
+SOURCE_GLOBS = ["tools/*.py", "powershell/*.ps1", "flows/LIve intake flow", "flows/Reconciliation flow"]
 # Literals that look like stops but are not (status text compared elsewhere, templates).
 NOT_A_CODE = {"PyMuPDF ready"}
 _TEMPLATE_MARKERS = ("$", "{", "\" +", "' +", "+ \"")

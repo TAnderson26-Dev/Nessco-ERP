@@ -2,9 +2,11 @@
 
 import html
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import zipfile
 
 import build_erp_portal as portal
@@ -14,7 +16,7 @@ from build_procurement_import_flow import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.1.7"
+VERSION = "1.1.10"
 NAME = "ERP Site Facelift"
 BACKUP_ROOT = portal.SITE_PATH + "/SiteAssets"
 LOGO_DEFAULT = portal.SITE_PATH + "/SiteAssets/Nessco-Logo.jpg"
@@ -24,26 +26,38 @@ QUICK_LINKS_LAYOUT_ID = "706e33c8-af37-4e7b-9d22-6e5694d92a6f"
 SITE_ORIGIN = portal.ERP_SITE.removesuffix(portal.SITE_PATH)
 PAGE_FIELDS = ("Title", "Description", "CanvasContent1", "LayoutWebpartsContent", "PageLayoutType")
 WEB_FIELDS = ("SiteLogoUrl", "HeaderLayout", "HeaderEmphasis", "HorizontalQuickLaunch", "QuickLaunchEnabled")
+COMPANIONS = {
+    "ERP-Requisitions.aspx": {"list": "ERP Material Demand Lines", "view": "ERP Portal - Demand"},
+    "ERP-Receiving.aspx": {"list": "ERP Receipts", "view": "ERP Portal - Workspace"},
+    "ERP-Documents.aspx": {"list": "ERP Document Register", "view": "ERP Portal - Workspace"},
+    "ERP-Procurement.aspx": {"list": "ERP Import Exceptions", "view": "ERP Portal - Exceptions"},
+}
 
 
 def page_specs():
     legacy = {f"ERP-{p['slug']}.aspx": p for p in portal.pages()}
-    return [dict(p, canvas=canvas(p), legacyTitle=legacy[p["name"]]["title"],
+    return [dict(p, canvas=canvas(p), companion=COMPANIONS.get(p["name"], {}),
+                 legacyTitle=legacy[p["name"]]["title"],
                  legacyCanvas="<div>" + legacy[p["name"]]["intro"] +
                  legacy[p["name"]]["webpart"] + legacy[p["name"]]["footer"] + "</div>")
             for p in facelift.contract()["pages"]]
 
 
 def normalized_canvas(value):
-    # SharePoint encodes punctuation inside attributes on publish and may
-    # URL-encode spaces in stored links. Compare complete canvases, allowing
-    # only these equivalent spellings.
+    # SharePoint encodes punctuation inside attributes on publish, may
+    # URL-encode spaces in stored links and ends every inline style value with
+    # ";" (live 2026-11-02, ERR-0056). Compare complete canvases, allowing only
+    # these equivalent spellings, each for its whole class. No live readback
+    # has an apostrophe yet, so all four HTML spellings compare as "'".
+    # Keep "%20" directly after the colour pair (the restore hardening finds
+    # chains by it) and the ";" pair last, after every entity pair.
     for encoded, decoded in (("&#58;", ":"), ("&#123;", "{"), ("&#125;", "}"),
-                             ("&#34;", "&quot;"), ("&#39;", "&#x27;"),
+                             ("&#34;", "&quot;"),
+                             ("&#39;", "'"), ("&#x27;", "'"), ("&apos;", "'"),
                              ("&#160;", "&nbsp;"),
                              ('style="color:#f26d32;"', 'style="color:#f26d32"'),
                              ('style="color:#10335e;"', 'style="color:#10335e"'),
-                             ("%20", " ")):
+                             ("%20", " "), (';"', '"')):
         value = f"replace({value},{portal.lit(encoded)},{portal.lit(decoded)})"
     return value
 
@@ -124,6 +138,11 @@ def same_url(actual, expected):
     return f"or(equals({actual},{expected}),equals({actual},concat('{SITE_ORIGIN.lower()}',{expected})))"
 
 
+def nav_title(value):
+    """Navigation title as planned, accepting SharePoint's HTML spelling of "&"."""
+    return f"replace(coalesce({value},''),'&amp;','&')"
+
+
 def field_equal(actual, expected, key, normalized=False):
     if normalized and key in ("CanvasContent1", "LayoutWebpartsContent"):
         actual, expected = normalized_canvas(f"coalesce({actual},'')"), normalized_canvas(f"coalesce({expected},'')")
@@ -139,11 +158,21 @@ def fields_equal(actual, expected, fields):
     return ",".join(f"equals({actual}?['{key}'],{expected}?['{key}'])" for key in fields)
 
 
-def resolved_canvas(saved, directory, site_id, web_id):
-    return ("replace(replace(replace(replace(replace(replace(" + saved + "?['spec']?['canvas'],"
+def bound_canvas(saved):
+    value = ("replace(replace(replace(" + saved + "?['spec']?['canvas'],"
             "'__PORTAL_LIST_ID__'," + saved + "?['list']?['Id']),"
             "'__PORTAL_VIEW_ID__'," + saved + "?['view']?['Id']),"
-            "'__PORTAL_LIST_ROOT__'," + saved + "?['list']?['RootFolder']?['ServerRelativeUrl']),"
+            "'__PORTAL_LIST_ROOT__'," + saved + "?['list']?['RootFolder']?['ServerRelativeUrl'])")
+    # Historical canvases and pages without companions contain none of these tokens.
+    for token, path in (("LIST_ID", "['list']?['Id']"), ("VIEW_ID", "['view']?['Id']"),
+                        ("LIST_ROOT", "['list']?['RootFolder']?['ServerRelativeUrl']")):
+        value = ("replace(" + value + ",'__FACELIFT_COMPANION_" + token + "__',"
+                 "coalesce(" + saved + "?['companion']?" + path + ",''))")
+    return value
+
+
+def resolved_canvas(saved, directory, site_id, web_id):
+    return ("replace(replace(replace(" + bound_canvas(saved) + ","
             "'__FACELIFT_LIBRARIES__'," + directory + "),"
             "'__FACELIFT_SITE_ID__',coalesce(" + site_id + ",'')),"
             "'__FACELIFT_WEB_ID__',coalesce(" + web_id + ",''))")
@@ -451,24 +480,21 @@ def canvas(spec):
     restricted = spec["list"] in portal.PRIVATE
     if restricted:
         message = ("<h2>Privacy-sensitive workspace</h2><p>No records are displayed on this page. "
-               "This page inherits the site's access; it does not enforce separate restrictions. "
+               "This page inherits access from the site; it does not enforce separate restrictions. "
                "Apply and verify approved page/list permissions before storing employee or financial data. "
                "A request form and owner mapping are also not connected.</p>")
         result += section(message, 4, 2, column=1, factor=8)
     else:
         result += positioned_control(portal.list_control(spec["list"], spec["view"], 4), 2, 1, 8, 0)
 
-    companion_lists = {
-        "Requisitions": [("ERP Material Demand Lines", "ERP Portal - Demand")],
-        "Receiving": [("ERP Receipts", "ERP Portal - Workspace")],
-        "Documents": [("ERP Document Register", "ERP Portal - Workspace")],
-        "Procurement": [("ERP Import Exceptions", "ERP Portal - Exceptions")],
-    }.get(slug, [])
-    if not restricted:
-        for index, (list_title, view) in enumerate(companion_lists, 5):
-            zone = index - 2
-            result += section("<h2>" + html.escape(list_title.removeprefix("ERP ")) + "</h2>", index, zone)
-            result += positioned_control(portal.list_control(list_title, view, index + 1), zone, 1, 12, 0)
+    companion = COMPANIONS.get(spec["name"])
+    if companion and not restricted:
+        list_title, view = companion["list"], companion["view"]
+        result += section("<h2>" + html.escape(list_title.removeprefix("ERP ")) + "</h2>", 5, 3)
+        markup = portal.list_control(list_title, view, 6)
+        for token in ("LIST_ID", "VIEW_ID", "LIST_ROOT"):
+            markup = markup.replace("__PORTAL_" + token + "__", "__FACELIFT_COMPANION_" + token + "__")
+        result += positioned_control(markup, 3, 1, 12, 0)
     if slug in {"Documents", "Readiness"}:
         result += quick_links_control("All ERP workspaces", directory_links, 10, 10, layout="CompactCard")
         result += section(libraries, 11, 11, emphasis=1)
@@ -497,6 +523,8 @@ def definition():
                                                        after=("Initialize_View_Backups",)),
         "Initialize_Library_Directory": portal.init("LibraryDirectory", "string", "",
                                                      after=("Initialize_Presentation_Warnings",)),
+        "Initialize_Companion_Binding": portal.init("CompanionBinding", "object", {},
+                                                     after=("Initialize_Library_Directory",)),
         "Read_Site_Presentation": http("GET", "_api/web?$select=Id,Url,Title,SiteLogoUrl,HeaderLayout,"
             "HeaderEmphasis,HorizontalQuickLaunch,QuickLaunchEnabled", after=("Validate_Logo_Path",)),
         "Read_Site_Identity": http("GET", "_api/site?$select=Id", after=("Read_Site_Presentation",)),
@@ -591,17 +619,18 @@ def definition():
             "Workspace_View_Missing", "Expected a single deployed portal view.",
             after=("Read_Workspace_View",)),
         "Collect_Page_Backup": {"type": "AppendToArrayVariable",
-            "runAfter": {"Require_Verified_Workspace_Ownership": ["Succeeded"]},
+            "runAfter": {"Preflight_Workspace_Companion": ["Succeeded"]},
             "inputs": {"name": "PageBackups", "value": {
                 "spec": "@items('Preflight_Workspaces')",
                 "page": "@body('Read_Workspace_Snapshot')",
                 "etag": "@" + etag("Read_Workspace_Snapshot"),
                 "list": "@body('Read_Workspace_List')",
                 "view": "@first(body('Read_Workspace_View')?['value'])",
+                "companion": "@variables('CompanionBinding')",
                 "ownership": "@if(" + workspace_marker + ",'description-marker',if(" + workspace_exact
                              + ",'exact-legacy-canvas','editor-resaved-legacy-canvas'))",
             }}},
-    }, after=("Find_Document_Libraries", "Find_Operational_Lists"))
+    }, after=("Find_Document_Libraries", "Find_Operational_Lists", "Initialize_Companion_Binding"))
     preflight = a["Preflight_Workspaces"]["actions"]
     preflight["Expected_Legacy_Canvas"] = compose(
         "@replace(replace(replace(items('Preflight_Workspaces')?['legacyCanvas'],"
@@ -621,6 +650,39 @@ def definition():
         "Workspace_Ownership_Unverified",
         "No ownership marker and no original ERP canvas/title/layout match. See Workspace_Ownership_Details.",
         after=("Workspace_Canvas_Tails",))
+    preflight["Reset_Companion_Binding"] = {
+        "type": "SetVariable", "runAfter": run_after("Require_Verified_Workspace_Ownership"),
+        "inputs": {"name": "CompanionBinding", "value": {}}}
+    preflight["Preflight_Workspace_Companion"] = condition(
+        "@not(empty(items('Preflight_Workspaces')?['companion']))", {
+            "Read_Companion_List": http("GET",
+                "_api/web/lists/getbytitle('@{items('Preflight_Workspaces')?['companion']?['list']}')?"
+                "$select=Id,Title,RootFolder/ServerRelativeUrl&$expand=RootFolder"),
+            "Read_Companion_View": http("GET",
+                "_api/web/lists/getbytitle('@{items('Preflight_Workspaces')?['companion']?['list']}')/views?"
+                "$select=Id,Title&$filter=Title eq '@{items('Preflight_Workspaces')?['companion']?['view']}'",
+                after=("Read_Companion_List",)),
+            "Require_Companion_View": portal.check(
+                "@and(equals(length(body('Read_Companion_View')?['value']),1),"
+                "empty(body('Read_Companion_View')?['odata.nextLink']),"
+                "empty(body('Read_Companion_View')?['@odata.nextLink']),"
+                "equals(body('Read_Companion_List')?['Title'],items('Preflight_Workspaces')?['companion']?['list']),"
+                "not(empty(body('Read_Companion_List')?['Id'])),"
+                "not(equals(body('Read_Companion_List')?['Id'],body('Read_Workspace_List')?['Id'])),"
+                "not(empty(first(body('Read_Companion_View')?['value'])?['Id'])),"
+                "equals(first(body('Read_Companion_View')?['value'])?['Title'],"
+                "items('Preflight_Workspaces')?['companion']?['view']),"
+                "startsWith(coalesce(body('Read_Companion_List')?['RootFolder']?['ServerRelativeUrl'],''),"
+                "'" + portal.SITE_PATH + "/'))",
+                "Companion_View_Missing_Or_Invalid",
+                "Expected the named companion list and exactly one existing view before any writes.",
+                after=("Read_Companion_View",)),
+            "Keep_Companion_Binding": {"type": "SetVariable",
+                "runAfter": run_after("Require_Companion_View"),
+                "inputs": {"name": "CompanionBinding", "value": {
+                    "list": "@body('Read_Companion_List')",
+                    "view": "@first(body('Read_Companion_View')?['value'])"}}},
+        }, after=("Reset_Companion_Binding",))
     for guard, details, value in (
         ("Require_Owned_Published_Page", "Workspace_State_Details", {
             "page": "@items('Preflight_Workspaces')?['name']",
@@ -797,10 +859,7 @@ def definition():
             "Workspace_Changed_During_Migration", "Workspace changed after backup; no overwrite.",
             after=("Read_Current_Workspace",)),
         "New_Workspace_Canvas": compose(
-            "@replace(replace(replace(items('Migrate_Workspaces')?['spec']?['canvas'],"
-            "'__PORTAL_LIST_ID__',items('Migrate_Workspaces')?['list']?['Id']),"
-            "'__PORTAL_VIEW_ID__',items('Migrate_Workspaces')?['view']?['Id']),"
-            "'__PORTAL_LIST_ROOT__',items('Migrate_Workspaces')?['list']?['RootFolder']?['ServerRelativeUrl'])",
+            "@" + bound_canvas("items('Migrate_Workspaces')"),
             after=("Require_Unchanged_Workspace",)),
         "Workspace_With_Libraries": compose(
             "@replace(replace(replace(outputs('New_Workspace_Canvas'),"
@@ -837,8 +896,6 @@ def definition():
             "Migrated_Canvas_Mismatch", "SharePoint did not retain expected page content; inspect before proceeding.",
             after=("Read_Migrated_Canvas",)),
     }, after=("Apply_Site_Header",))
-    keep_description(a["Migrate_Workspaces"]["actions"], "Write_Workspace_Canvas", "Publish_Facelift_Page",
-                     "items('Migrate_Workspaces')?['page']?['Description']")
     migrated_check = a["Migrate_Workspaces"]["actions"]["Verify_Migrated_Canvas"]["expression"]
     sync_description(a["Migrate_Workspaces"]["actions"], "Keep_Workspace_Description", "Verify_Migrated_Canvas",
                      "items('Migrate_Workspaces')?['page']?['Id']",
@@ -915,7 +972,7 @@ def definition():
         after=("Read_Workspace_Links",))
     a["Verify_Each_Workspace_Link"] = foreach(settings["navigation"], {
         "Find_Exact_Workspace_Link": query("@body('Read_Workspace_Links')?['value']",
-            "@and(equals(item()?['Title'],items('Verify_Each_Workspace_Link')?['title']),"
+            "@and(equals(" + nav_title("item()?['Title']") + ",items('Verify_Each_Workspace_Link')?['title']),"
             + same_url("item()?['Url']", "concat('" + portal.SITE_PATH +
                        "/SitePages/',items('Verify_Each_Workspace_Link')?['page'])") + ")"),
         "Require_Exact_Workspace_Link": portal.check(
@@ -1057,13 +1114,19 @@ def walk_actions(actions):
 
 
 def package(starter, output, name, contract):
-    portal.package(starter, output, name, contract)
-    with zipfile.ZipFile(output) as archive:
-        files = {n: json.loads(archive.read(n)) for n in archive.namelist()}
-    files["manifest.json"]["details"]["description"] = f"{name} {VERSION} - presentation only"
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, data in files.items():
-            archive.writestr(path, json.dumps(data, indent=2))
+    output = Path(output)
+    if output.exists() or (ROOT / "packages/archive" / output.name).exists():
+        raise FileExistsError(f"Refusing to overwrite a released package: {output}")
+    with tempfile.TemporaryDirectory(prefix=".facelift-build-", dir=output.parent) as temporary:
+        staged = Path(temporary) / output.name
+        portal.package(starter, staged, name, contract)
+        with zipfile.ZipFile(staged) as archive:
+            files = {n: json.loads(archive.read(n)) for n in archive.namelist()}
+        files["manifest.json"]["details"]["description"] = f"{name} {VERSION} - presentation only"
+        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path, data in files.items():
+                archive.writestr(path, json.dumps(data, indent=2))
+        os.link(staged, output)
 
 
 def main():

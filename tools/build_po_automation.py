@@ -931,8 +931,8 @@ def build_merged_package(starter, output, module):
 def main():
     starter = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((ROOT / "packages/exports").glob("ERPProcurement_*.zip"))[-1]
     flow = build_merged_package(starter, ROOT / "packages/releases" / f"ERP_Procurement_PDF_v{VERSION}.zip", intake_definition())
-    (ROOT / "Flow_PDF_Procurement.definition.json").write_text(json.dumps(flow, indent=2) + "\n")
-    (ROOT / "Flow_PDF_Results.definition.json").write_text(json.dumps(results_definition(), indent=2) + "\n")
+    (ROOT / "flows/Flow_PDF_Procurement.definition.json").write_text(json.dumps(flow, indent=2) + "\n")
+    (ROOT / "flows/Flow_PDF_Results.definition.json").write_text(json.dumps(results_definition(), indent=2) + "\n")
     build_package(starter, ROOT / "packages/releases" / f"ERP_PDF_Results_v{VERSION}.zip", "Results")
     (ROOT / "powershell" / "ERP PDF Automation.ps1").write_text(installer(), encoding="utf-8-sig")
     print(f"Generated PDF automation v{VERSION}: procurement UPDATE, results NEW, Windows installer.")

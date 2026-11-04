@@ -371,7 +371,24 @@ class PdfAutomationTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertNotEqual(rows[0]["Title"], rows[1]["Title"])
 
-    def test_worker_sync_retries_fail_visibly_and_do_not_block_other_jobs(self):
+    def test_worker_waits_for_late_sync_before_processing(self):
+        data = store()
+        add_source(data)
+        execute(builder.intake_definition(), data)
+        row = data["lists"][builder.QUEUE][0]
+        source_key = row["JobFolder"] + "/input.pdf"
+        complete = data["files"][source_key]
+        data["files"][source_key] = complete[:32]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Houston Operations ERP - ERP Staging"
+            root.mkdir()
+            local = root / row["JobFolder"].split("/ERP Staging/", 1)[1] / "input.pdf"
+            with patch.object(worker.time, "sleep", side_effect=lambda _: local.write_bytes(complete)):
+                self.assertEqual(run_worker(data, root, Path(tmp) / "state"), 0)
+            result = json.loads(data["files"][row["JobFolder"] + "/result.json"])
+            self.assertEqual(result["outcome"], "NEEDS_REVIEW")
+
+    def test_worker_sync_timeout_fails_visibly_and_does_not_block_other_jobs(self):
         data = store()
         for index in range(1, 4):
             add_source(data, index=index)
@@ -381,8 +398,10 @@ class PdfAutomationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "Houston Operations ERP - ERP Staging"
             root.mkdir()
-            for _ in range(3):
-                self.assertEqual(run_worker(data, root, Path(tmp) / "state"), 1)
+            with patch.object(worker, "SYNC_WAIT_SECONDS", 0.01), \
+                    patch.object(worker, "SYNC_POLL_INTERVAL", 0.002):
+                for _ in range(3):
+                    self.assertEqual(run_worker(data, root, Path(tmp) / "state"), 1)
             failed = json.loads(data["files"][row["JobFolder"] + "/result.json"])
             self.assertEqual(failed["outcome"], "WORKER_FAILED")
             self.assertIn("byte count", failed["message"])
@@ -488,7 +507,7 @@ class PdfAutomationTests(unittest.TestCase):
     def test_installer_and_flow_snapshots_match_sources(self):
         self.assertEqual((ROOT / "powershell" / "ERP PDF Automation.ps1").read_text(encoding="utf-8-sig"),
                          builder.installer())
-        self.assertEqual(json.loads((ROOT / "Flow_PDF_Results.definition.json").read_text()),
+        self.assertEqual(json.loads((ROOT / "flows/Flow_PDF_Results.definition.json").read_text()),
                          builder.results_definition())
         for build in (builder.intake_definition, builder.results_definition):
             all_names = [name for level in levels(build()["actions"]) for name in level]
@@ -632,7 +651,7 @@ class PdfAutomationTests(unittest.TestCase):
                         for action in actions.values()), default=0)
         definitions = [builder.merge_definition(tracker_definition(), builder.intake_definition()),
                        builder.results_definition()]
-        snapshot = ROOT / "Flow_PDF_Procurement.definition.json"
+        snapshot = ROOT / "flows/Flow_PDF_Procurement.definition.json"
         if snapshot.exists():
             definitions.append(json.loads(snapshot.read_text())["properties"]["definition"])
         for definition in definitions:

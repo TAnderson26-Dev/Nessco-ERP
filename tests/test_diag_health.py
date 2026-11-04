@@ -123,7 +123,8 @@ class HealthAnalyzerTests(unittest.TestCase):
         self.assertIn({"Status": "FAILED", "LastError": "Column 'ProjectNumer' does not exist"}, queue_states)
         lib = r["chain"]["libraries"]["600000 Projects"]
         self.assertEqual((lib["files"], lib["referenced"], lib["reachedTargetList"]), (5, 3, 1))
-        self.assertEqual(lib["notIntakenSinceFirstIntake"], 2, "f4 and the newer PO tracker")
+        self.assertEqual(lib["notIntakenSinceLibraryIntake"], 2, "f4 and the newer PO tracker")
+        self.assertEqual(lib["intakeStartBasis"], "LIBRARY_FIRST_INTAKE")
         self.assertEqual(r["chain"]["filesReachingList"]["ERP Requisitions"], 1)
         self.assertIn("SOURCE_NOT_INTAKEN", codes)
         failed = codes["STATUS_FAILED_VALUE"]
@@ -202,7 +203,8 @@ class HealthAnalyzerTests(unittest.TestCase):
             self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
             self.assertIn("PROBE_CREATE_FAILED", run.stdout)
             report = (out / "health-report.md").read_text()
-            self.assertIn("| 600000 Projects | 5 | 3 | 1 | 2 | 2 |", report)
+            self.assertIn("| 600000 Projects | 5 | 3 | 1 | 2 | 2026-10-21T08:00 (LIBRARY_FIRST_INTAKE) | 2 | 0 | 0 |",
+                          report)
             self.assertEqual(json.loads((out / "summary.json").read_text())["runId"],
                              "ERP-Health-20261026T150000Z-run")
 
@@ -220,6 +222,252 @@ class HealthAnalyzerTests(unittest.TestCase):
         self.assertEqual({p["list"]: p["create"] for p in r["probes"]},
                          {"ERP Intake Log": "Succeeded", "ERP Locked": "Failed"})
         self.assertIn("PROBE_CREATE_FAILED", self.codes(r))
+
+
+TRACKER = "dddddddd-0000-4000-8000-000000000001"
+
+
+def split_export(tmp: Path):
+    """An ALL export stopped before the source library, and the Part SOURCE run that resumes it."""
+    base = write_export(tmp / "base")
+    for name in (f"source-{LIB}-list.json", f"source-{LIB}-items-1.json"):
+        (base / name).unlink()
+    errors = [{"resource": f"source-{LIB}-list", "code": "NOT_READ", "reason": "REQUEST_BUDGET_REACHED"},
+              {"resource": f"source-{LIB}-items", "code": "NOT_READ", "reason": "REQUEST_BUDGET_REACHED"},
+              {"resource": f"tracker-{TRACKER}", "code": "NOT_READ", "reason": "REQUEST_BUDGET_REACHED"}]
+    (base / "errors.json").write_text(json.dumps(errors))
+    (base / "COMPLETE.json").write_text(json.dumps({
+        "schemaVersion": health.SCHEMA, "status": "COMPLETE_WITH_ERRORS", "errorCount": 3,
+        "completedUtc": "2026-10-26T15:10:00Z", "connectorRequestsWithoutRetries": 120,
+        "resumeLibraries": "600000"}))
+    resume = write_export(tmp / "resume")
+    for f in resume.iterdir():
+        if not f.name.startswith(("source-", "START", "COMPLETE", "errors")):
+            f.unlink()
+    (resume / "START.json").write_text(json.dumps({
+        "schemaVersion": health.SCHEMA, "runId": "ERP-Health-20261026T160000Z-resume", "version": "1.1.2",
+        "startedUtc": "2026-10-26T16:00:00Z", "part": "SOURCE", "requestedLibraries": ["600000"]}))
+    (resume / "COMPLETE.json").write_text(json.dumps({
+        "schemaVersion": health.SCHEMA, "status": "COMPLETE", "errorCount": 0, "part": "SOURCE",
+        "completedUtc": "2026-10-26T16:05:00Z", "connectorRequestsWithoutRetries": 9, "resumeLibraries": ""}))
+    (resume / f"tracker-{TRACKER}.xlsx").write_bytes(b"not a workbook")
+    return base, resume
+
+
+class HealthMergeTests(unittest.TestCase):
+    roots = {LIB: "600000 Projects"}
+
+    def codes(self, result):
+        return {f["code"]: f for f in result["findings"]}
+
+    def test_base_alone_names_the_libraries_to_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, _ = split_export(Path(tmp))
+            r = health.analyze_export(base, pipeline=PIPELINE, library_roots=self.roots)
+        codes = self.codes(r)
+        self.assertEqual(codes["RESUME_SOURCE_LIBRARIES"]["libraries"], ["600000"])
+        self.assertIn("Part SOURCE and libraries '600000'", codes["RESUME_SOURCE_LIBRARIES"]["fact"])
+        self.assertNotIn("600000 Projects", r["chain"].get("libraries") or {})
+        self.assertEqual(r["export"]["part"], "ALL", "exports before v1.1.2 have no part and count as ALL")
+
+    def test_resume_export_completes_the_base_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, resume = split_export(Path(tmp))
+            r = health.analyze_export([resume, base], pipeline=PIPELINE, library_roots=self.roots)
+            whole = health.analyze_export(write_export(Path(tmp) / "whole"), pipeline=PIPELINE,
+                                          library_roots=self.roots)
+        codes = self.codes(r)
+        self.assertEqual(r["runId"], "ERP-Health-20261026T150000Z-run", "the ALL/ERP export is the base")
+        self.assertEqual((r["export"]["status"], r["export"]["errors"], r["export"]["requests"]),
+                         ("COMPLETE", 0, 129))
+        self.assertEqual([p["part"] for p in r["export"]["parts"]], ["ALL", "SOURCE"])
+        self.assertIn("EXPORT_MERGED", codes)
+        self.assertNotIn("RESUME_SOURCE_LIBRARIES", codes)
+        self.assertFalse([c for c in codes if c.startswith("EXPORT_NOT")], "tracker copied by the resume run")
+        self.assertEqual(r["chain"]["libraries"], whole["chain"]["libraries"])
+        self.assertEqual(r["fidelity"], whole["fidelity"])
+        self.assertIn("Parts: ALL ERP-Health-20261026T150000Z-run; SOURCE ERP-Health-20261026T160000Z-resume "
+                      "(libraries 600000)", health.render_markdown(r))
+
+    def test_erp_part_export_names_every_library_to_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, _ = split_export(Path(tmp))
+            start = json.loads((base / "START.json").read_text())
+            (base / "START.json").write_text(json.dumps(dict(start, part="ERP")))
+            (base / "errors.json").write_text("[]")
+            r = health.analyze_export(base, pipeline=PIPELINE, library_roots=self.roots)
+        codes = self.codes(r)
+        self.assertIn("SOURCE_PART_NOT_READ", codes)
+        self.assertEqual(codes["RESUME_SOURCE_LIBRARIES"]["libraries"], ["600000"])
+
+    def test_resume_that_also_failed_keeps_the_library_unread(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, resume = split_export(Path(tmp))
+            for f in resume.glob("source-*"):
+                f.unlink()
+            (resume / "errors.json").write_text(json.dumps([
+                {"resource": f"source-{LIB}-items", "code": "READ_FAILED", "statusCode": 503}]))
+            r = health.analyze_export([base, resume], pipeline=PIPELINE, library_roots=self.roots)
+        codes = self.codes(r)
+        self.assertEqual((r["export"]["status"], r["export"]["errors"]), ("COMPLETE_WITH_ERRORS", 1))
+        self.assertIn("EXPORT_READ_FAILED", codes, "the latest attempt's error is reported")
+        self.assertEqual(codes["RESUME_SOURCE_LIBRARIES"]["libraries"], ["600000"])
+
+    def test_later_failed_read_does_not_replace_a_full_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = write_export(Path(tmp) / "base")
+            _, resume = split_export(Path(tmp) / "x")
+            for f in resume.glob("source-*"):
+                f.unlink()
+            (resume / "errors.json").write_text(json.dumps([
+                {"resource": f"source-{LIB}-items", "code": "READ_FAILED", "statusCode": 503}]))
+            r = health.analyze_export([base, resume], pipeline=PIPELINE, library_roots=self.roots)
+        self.assertEqual(r["chain"]["libraries"]["600000 Projects"]["files"], 5)
+        self.assertEqual(r["export"]["errors"], 0)
+
+    def test_rejects_exports_that_cannot_be_merged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, resume = split_export(Path(tmp))
+            other = write_export(Path(tmp) / "other")
+            for sources in ([resume], [base, other]):
+                with self.assertRaises(ValueError):
+                    health.analyze_export(sources, library_roots=self.roots)
+            out = Path(tmp) / "out"
+            run = subprocess.run([sys.executable, "-m", "tools.diag", "health", str(resume), "--out", str(out),
+                                  "--pipeline", "none"], capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertIn("pass the ALL or ERP export", run.stderr)
+
+    def test_cli_merges_and_names_the_output_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, resume = split_export(Path(tmp))
+            run = subprocess.run([sys.executable, "-m", "tools.diag", "health", str(base), str(resume),
+                                  "--pipeline", "none", "--verbose"], capture_output=True, text=True, cwd=ROOT,
+                                 timeout=120)
+            out = ROOT / "diagnostics" / "health" / "ERP-Health-20261026T150000Z-run-merged-2"
+            try:
+                self.assertIn("EXPORT_MERGED", run.stdout, run.stdout + run.stderr)
+                self.assertTrue((out / "health-report.md").exists())
+            finally:
+                if out.exists():
+                    for f in out.iterdir():
+                        f.unlink()
+                    out.rmdir()
+
+    def test_simulated_budget_stop_and_resume_merge_to_a_full_read(self):
+        from test_health_check import HealthSimulator
+        import build_health_check_flow as builder
+        first = HealthSimulator(budget_start=builder.BUDGET - 80).run()
+        resume = first.saved["COMPLETE.json"]["resumeLibraries"]
+        self.assertTrue(resume)
+        second = HealthSimulator(part="SOURCE", libs=resume).run()
+        roots = {lib["id"]: lib["root"] for lib in builder.libraries()}
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = []
+            for n, sim in enumerate((first, second)):
+                root = Path(tmp) / str(n) / sim.saved["START.json"]["runId"]
+                root.mkdir(parents=True)
+                for name, value in sim.saved.items():
+                    (root / name).write_text(json.dumps(value))
+                folders.append(root)
+            alone = health.analyze_export(folders[0], library_roots=roots)
+            r = health.analyze_export(folders, library_roots=roots)
+        self.assertEqual(self.codes(alone)["RESUME_SOURCE_LIBRARIES"]["libraries"], resume.split(","))
+        self.assertEqual(r["export"]["status"], "COMPLETE")
+        self.assertEqual(r["export"]["sourceLibraries"], len(roots))
+        self.assertNotIn("RESUME_SOURCE_LIBRARIES", self.codes(r))
+
+
+LIB2, LIB3 = "bbbbbbbb-0000-4000-8000-000000000002", "bbbbbbbb-0000-4000-8000-000000000003"
+SRC2 = "/sites/SystemsIntegrationProjects/525000 Projects/525004 Y"
+WINDOW_ROOTS = {LIB: "600000 Projects", LIB2: "525000 Projects", LIB3: "519000 Projects"}
+
+
+def source_file(n, ref, modified, editor="Ed"):
+    return {"Id": n, "FSObjType": 0, "UniqueId": f"eeeeeeee-0000-4000-8000-{n:012d}", "FileRef": ref,
+            "Modified": modified, "Editor": {"Title": editor}}
+
+
+class HealthIntakeWindowTests(unittest.TestCase):
+    """ERR-0008: each library is measured from its own first Intake Log record, up to the export start."""
+
+    def analyze(self, intake_rows=(), sources=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = write_export(Path(tmp))
+            items = json.loads((root / f"{INTAKE}-items-1.json").read_text())
+            items["value"] += list(intake_rows)
+            (root / f"{INTAKE}-items-1.json").write_text(json.dumps(items))
+            for lib_id, files in (sources or {}).items():
+                (root / f"source-{lib_id}-list.json").write_text(json.dumps(
+                    {"Id": lib_id, "Title": WINDOW_ROOTS[lib_id], "ItemCount": len(files)}))
+                (root / f"source-{lib_id}-items-1.json").write_text(json.dumps({"value": files}))
+            return health.analyze_export(tmp, pipeline=PIPELINE, library_roots=WINDOW_ROOTS)
+
+    def findings(self, result, code, library):
+        return [f for f in result["findings"] if f["code"] == code and f.get("library") == library]
+
+    def test_library_window_starts_at_its_own_first_intake_and_ends_at_export_start(self):
+        r = self.analyze(
+            intake_rows=[{"Id": 9, "Title": "x", "SourceRecordKey": "SI_PROJECTS|525000_PROJECTS|77",
+                          "Created": "2026-10-24T12:00:00Z"}],
+            sources={LIB2: [source_file(1, SRC2 + "/a.dwg", "2026-10-22T10:00:00Z"),
+                            source_file(2, SRC2 + "/b.dwg", "2026-10-25T10:00:00Z"),
+                            source_file(3, SRC2 + "/c.dwg", "2026-10-26T15:30:00Z"),
+                            source_file(4, SRC2 + "/d.dwg", "2026-10-01T10:00:00Z")]})
+        lib = r["chain"]["libraries"]["525000 Projects"]
+        self.assertEqual(r["chain"]["firstIntakeUtc"], "2026-10-21T08:00:00+00:00")
+        self.assertEqual((lib["intakeStartUtc"], lib["intakeStartBasis"]),
+                         ("2026-10-24T12:00:00+00:00", "LIBRARY_FIRST_INTAKE"))
+        self.assertEqual((lib["notIntakenSinceLibraryIntake"], lib["notIntakenBeforeLibraryIntake"],
+                          lib["modifiedAfterExportStart"]), (1, 1, 1))
+        [missed] = self.findings(r, "SOURCE_NOT_INTAKEN", "525000 Projects")
+        self.assertEqual((missed["severity"], missed["count"]), ("WARN", 1))
+        self.assertEqual(missed["examples"][0]["FileRef"], SRC2 + "/b.dwg")
+        self.assertIn("this library's first Intake Log record (2026-10-24 12:00 UTC)", missed["fact"])
+        [before] = self.findings(r, "SOURCE_CHANGED_BEFORE_LIBRARY_INTAKE", "525000 Projects")
+        self.assertEqual((before["severity"], before["count"]), ("INFO", 1))
+        self.assertEqual(r["chain"]["libraries"]["600000 Projects"]["intakeStartUtc"],
+                         "2026-10-21T08:00:00+00:00")
+
+    def test_library_with_no_intake_rows_uses_the_site_start_and_says_so(self):
+        r = self.analyze(sources={LIB3: [source_file(1, "/sites/SystemsIntegrationProjects/519000 Projects/"
+                                                       "519001 Z/e.pdf", "2026-10-25T10:00:00Z")]})
+        lib = r["chain"]["libraries"]["519000 Projects"]
+        self.assertEqual((lib["intakeStartBasis"], lib["notIntakenSinceLibraryIntake"]), ("SITE_FIRST_INTAKE", 1))
+        [missed] = self.findings(r, "SOURCE_NOT_INTAKEN", "519000 Projects")
+        self.assertIn("no Intake Log row belongs to this library", missed["fact"])
+        self.assertNotIn("SOURCE_CHANGED_BEFORE_LIBRARY_INTAKE", {f["code"] for f in r["findings"]})
+
+    def test_library_token_is_read_from_record_key_path_or_title(self):
+        self.assertEqual(health._row_library({"SourceRecordKey": "SI_PROJECTS|900000_PROJECTS_DUBAI|5"}), "900000")
+        self.assertEqual(health._row_library({"SourcePath": "525000 Projects/525004 Y"}), "525000")
+        self.assertEqual(health._row_library({"Title": "SI_PROJECTS|600000_PROJECTS|50810|v=1.0"}), "600000")
+        self.assertIsNone(health._row_library({"SourcePath": "625004 - Bechtel/Docs", "Title": "f1"}))
+
+    def test_bulk_change_is_flagged_from_fifty_files_in_one_minute(self):
+        def burst(n):
+            return self.analyze(
+                intake_rows=[{"Id": 9, "SourcePath": "525000 Projects/525004 Y", "Created": "2026-10-21T09:00:00Z"}],
+                sources={LIB2: [source_file(i, f"{SRC2}/f{i}.dwg", f"2026-10-25T10:00:{i % 60:02d}Z", "Bulk Bot")
+                                for i in range(1, n + 1)]})
+        r = burst(50)
+        [bulk] = self.findings(r, "SOURCE_BULK_CHANGE_SUSPECTED", "525000 Projects")
+        self.assertEqual((bulk["tag"], bulk["count"], bulk["minute"]), ("INFERRED", 50, "2026-10-25T10:00"))
+        self.assertEqual(bulk["editors"][0], ("Bulk Bot", 50))
+        [missed] = self.findings(r, "SOURCE_NOT_INTAKEN", "525000 Projects")
+        self.assertEqual(missed["profile"]["byDay"], {"2026-10-25": 50})
+        self.assertEqual(missed["profile"]["topFolders"], [("525004 Y", 50)])
+        self.assertEqual(self.findings(burst(49), "SOURCE_BULK_CHANGE_SUSPECTED", "525000 Projects"), [])
+
+    def test_merged_export_cuts_off_at_the_base_export_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, resume = split_export(Path(tmp))
+            items = json.loads((resume / f"source-{LIB}-items-1.json").read_text())
+            items["value"].append(source_file(7, SRC + "/late.pdf", "2026-10-26T15:30:00Z"))
+            (resume / f"source-{LIB}-items-1.json").write_text(json.dumps(items))
+            r = health.analyze_export([base, resume], library_roots={LIB: "600000 Projects"})
+        lib = r["chain"]["libraries"]["600000 Projects"]
+        self.assertEqual((lib["notIntakenSinceLibraryIntake"], lib["modifiedAfterExportStart"]), (2, 1))
 
 
 if __name__ == "__main__":

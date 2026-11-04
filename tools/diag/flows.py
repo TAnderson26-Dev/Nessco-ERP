@@ -112,7 +112,18 @@ def repo_flows(releases: Path = RELEASES, exports: Path | None = RELEASES.parent
                             "version": comp["version"] or (None if kind == "BUILT" else "export"),
                             "bundle": len(pkg.flows) > 1, "displayName": flow.display_name, "flow": flow,
                             "fingerprint": _fingerprint_flow(flow)})
-    owner = {r["displayName"].strip().lower(): r["componentId"] for r in out if not r["bundle"]}
+    owner = {}
+    # Superseded stand-alone packages in packages/archive still name the components their bundled copies belong to.
+    archive = releases.parent / "archive" if releases else None
+    for path in sorted(archive.glob("*.zip")) if archive and archive.exists() else []:
+        comp = match_component(path.name, comps)
+        try:
+            pkg = load_package(path)
+        except (ValueError, OSError, KeyError, json.JSONDecodeError, zipfile.BadZipFile):
+            continue
+        if len(pkg.flows) == 1 and not comp["componentId"].startswith(NON_DEPLOYABLE):
+            owner[pkg.flows[0].display_name.strip().lower()] = comp["componentId"]
+    owner.update({r["displayName"].strip().lower(): r["componentId"] for r in out if not r["bundle"]})
     for r in out:
         if r["bundle"]:
             r["componentId"] = owner.get(r["displayName"].strip().lower(), r["componentId"])

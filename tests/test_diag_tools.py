@@ -13,7 +13,7 @@ from tools.diag.flowdiff import diff_packages
 from tools.diag.flowpkg import extract_stops, load_package
 from tools.diag.manifest import build_manifest, load_components
 from tools.diag.sanitize import find_unsanitized, sanitize
-from tools.diag.schema import check_manifest, compare_schema, read_inventory
+from tools.diag.schema import InventoryError, audit, build_baseline, check_manifest, compare_schema, read_inventory
 
 ERP = "https://nesscogroup.sharepoint.com/sites/HoustonOperationsERP"
 SOURCE = "https://nesscogroup.sharepoint.com/sites/SystemsIntegrationProjects"
@@ -66,6 +66,22 @@ class FlowPackageTests(unittest.TestCase):
         self.assertEqual(stops, {("INT_LITERAL", "OLD_STOP_CODE"), ("READABLE_STOP", "No"), ("TERMINATE", "X_FAILED")})
         terminate = next(s for s in extract_stops(pkg.flows[0]) if s["kind"] == "TERMINATE")
         self.assertIsNone(terminate["message"])  # expressions are not presented as literal messages
+
+    def test_readable_stop_with_per_item_message_is_extracted(self):
+        # ERR-0057: Migrated_Canvas_Mismatch names the page in its message and fired unregistered.
+        actions = {
+            "Loop": {"type": "Foreach", "foreach": "@variables('pages')", "actions": {
+                "Page_Mismatch_Details": {"type": "Compose", "inputs":
+                    "@concat('PORTAL STOP: ',items('Loop')?['name'],' - SharePoint did not retain the page.')"},
+                "Page_Mismatch": {"type": "Compose", "inputs": "@json(outputs('Page_Mismatch_Details'))"},
+                "Body_Text": {"type": "Compose", "inputs": "@concat('{\"name\":\"',items('Loop')?['name'],'\"}')"},
+                "Parse_Body": {"type": "Compose", "inputs": "@json(outputs('Body_Text'))"},
+                "Other_Details": {"type": "Compose", "inputs": "@concat('Status: ',items('Loop')?['name'])"},
+                "Other": {"type": "Compose", "inputs": "@json(outputs('Other_Details'))"}}},
+        }
+        stops = extract_stops(load_package(write_package(self.dir / "dyn.zip", actions)).flows[0])
+        self.assertEqual([(s["kind"], s["code"], s["message"]) for s in stops],
+                         [("READABLE_STOP", "Page_Mismatch", None)])
 
     def test_nested_bundle_zip(self):
         inner = write_package(self.dir / "inner.zip", {"A": {"type": "Compose", "inputs": 1}}, flow_id="in1")
@@ -122,11 +138,14 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m["packageVersion"], "9.9.9")
 
 
-def inventory_dir(root: Path, fields: list[dict], complete=True) -> Path:
+def inventory_dir(root: Path, fields: list[dict], complete=True, mode=None) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "START.json").write_text(json.dumps({"runId": "R1", "schemaVersion": "ERP-SITE-INVENTORY-1"}))
     if complete:
-        (root / "COMPLETE.json").write_text(json.dumps({"status": "COMPLETE"}))
+        done = {"status": "COMPLETE"}
+        if mode:
+            done.update(mode=mode, schemaExported=mode != "RECORDS")
+        (root / "COMPLETE.json").write_text(json.dumps(done))
     (root / "lists-1.json").write_text(json.dumps({"value": [{"Id": LIST_ID, "Title": "Site Pages"}]}))
     (root / f"{LIST_ID}-fields-1.json").write_text(json.dumps({"value": fields}))
     (root / f"{LIST_ID}-items-1.json").write_text("NOT JSON: item files must never be opened")
@@ -162,6 +181,20 @@ class SchemaTests(unittest.TestCase):
         codes = {(f["code"], f.get("field"), f["severity"]) for f in compare_schema(base, cur)}
         self.assertIn(("SHAREPOINT_FIELD_MISSING", "Status", "FAIL"), codes)
         self.assertIn(("SHAREPOINT_FIELD_CHANGED", "Title", "FAIL"), codes)
+
+    def test_records_mode_export_cannot_become_a_baseline(self):
+        source = inventory_dir(self.dir / "rec", [], mode="RECORDS")
+        with self.assertRaisesRegex(InventoryError, "NO_SCHEMA"):
+            build_baseline(source)
+        baseline = self.dir / "base.json"
+        baseline.write_text(json.dumps(build_baseline(inventory_dir(self.dir / "s", self.FIELDS, mode="SCHEMA"))))
+        self.assertIn("NO_SCHEMA", {f["code"] for f in audit(source, baseline)["findings"]})
+
+    def test_v1_0_and_schema_mode_exports_are_baselines(self):
+        for mode in (None, "SCHEMA", "PAGES"):
+            base = build_baseline(inventory_dir(self.dir / str(mode), self.FIELDS, mode=mode))
+            self.assertIn("Status", base["lists"][LIST_ID]["fields"])
+            self.assertNotIn("schemaExported", base)
 
     def test_check_manifest_read_only_lookup_id_and_unknown_field(self):
         inv = read_inventory(inventory_dir(self.dir / "inv", self.FIELDS))

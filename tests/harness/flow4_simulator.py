@@ -346,6 +346,7 @@ class Simulator:
             "xml": lambda o: {"xml": o}, "xpath": xpath_sum,
             "base64ToString": lambda s: base64.b64decode(s).decode("utf-8"),
             "indexOf": lambda s, x: s.lower().find(x.lower()),
+            "lastIndexOf": lambda s, x: s.lower().rfind(x.lower()),
             "substring": wdl_substring,
             "skip": lambda a, n: a[max(0, n):],
         }

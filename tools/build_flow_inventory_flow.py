@@ -29,7 +29,7 @@ from build_procurement_import_flow import AUTH, ERP_SITE, compose, condition, fo
 from build_site_inventory_flow import SP, save, variable
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 NAME = "ERP Flow Inventory"
 BASE = "/sites/HoustonOperationsERP/ERP Staging"
 SCHEMA = "ERP-FLOW-INVENTORY-1"
@@ -38,6 +38,7 @@ FM_API = "/providers/Microsoft.PowerApps/apis/shared_flowmanagement"
 READ_OPERATIONS = ("ListUserEnvironments", "ListMyFlows", "ListFlowsInEnvironment_V2", "AdminGetFlow")
 ANY = ("Succeeded", "Failed", "TimedOut", "Skipped")
 FAILED = ("Failed", "TimedOut")
+EMPTY_ARRAY = "variables('EmptyArray')"
 
 
 def fm(operation, parameters=None, after=()):
@@ -79,7 +80,8 @@ def definition():
         "Export_Folder": compose("@concat('" + BASE + "/',outputs('Run_Id'))", after=("Run_Id",)),
     }
     previous = "Export_Folder"
-    for name, kind, value in (("Errors", "array", []), ("AdminDenied", "boolean", False),
+    for name, kind, value in (("Errors", "array", []), ("EmptyArray", "array", []),
+                              ("AdminDenied", "boolean", False),
                               ("FlowCount", "integer", 0), ("DefinitionCount", "integer", 0)):
         actions["Initialize_" + name] = {
             "type": "InitializeVariable", "runAfter": run_after(previous),
@@ -128,12 +130,12 @@ def definition():
             "environmentName": "@" + env, "expandSuspensionInfo": True, "includeSoftDeletedFlows": True}),
             "@{concat('admin-flows-'," + env + ",'.json')}", "@concat('admin-flows-'," + env + ")",
             code="ADMIN_LIST_NOT_AVAILABLE"),
-        "Each_Flow": foreach("@coalesce(body('List_My_Flows')?['value'],createArray())", per_flow),
+        "Each_Flow": foreach("@coalesce(body('List_My_Flows')?['value']," + EMPTY_ARRAY + ")", per_flow),
     }
     per_env["List_Admin_Flows"]["runAfter"] = run_after("List_My_Flows_Outcome", statuses=ANY)
     per_env["Each_Flow"]["runAfter"] = run_after("List_Admin_Flows_Outcome", statuses=ANY)
     actions["Each_Environment"] = foreach(
-        "@coalesce(body('List_Environments')?['value'],createArray())", per_env) | {
+        "@coalesce(body('List_Environments')?['value']," + EMPTY_ARRAY + ")", per_env) | {
         "runAfter": run_after("List_Environments_Outcome", statuses=ANY)}
     actions["Write_Errors"] = save("errors.json", "@string(variables('Errors'))") | {
         "runAfter": run_after("Each_Environment", statuses=ANY)}
@@ -141,7 +143,7 @@ def definition():
         "schemaVersion": SCHEMA, "runId": "@outputs('Run_Id')", "completedUtc": "@utcNow()",
         "status": "@if(empty(variables('Errors')),'COMPLETE','COMPLETE_WITH_ERRORS')",
         "errorCount": "@length(variables('Errors'))",
-        "environments": "@length(coalesce(body('List_Environments')?['value'],createArray()))",
+        "environments": "@length(coalesce(body('List_Environments')?['value']," + EMPTY_ARRAY + "))",
         "flows": "@variables('FlowCount')", "definitions": "@variables('DefinitionCount')",
         "adminDefinitions": "@not(variables('AdminDenied'))", "folder": "@outputs('Export_Folder')",
     }) | {"runAfter": run_after("Write_Errors", statuses=ANY)}

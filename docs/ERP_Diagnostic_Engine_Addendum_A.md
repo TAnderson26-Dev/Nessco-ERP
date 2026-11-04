@@ -273,3 +273,10 @@ connector. Flows are never changed. The source site is not touched.
 The fidelity check compares ERP rows with the project roots, which are the truth
 per the sandbox rule. The analysis runs in the repository. See
 [Design: Release 1b](./ERP_Diagnostic_Engine_Design.md#release-1b--flow-inventory-and-fidelity-as-built-2026-10-26).
+
+## A10. Release 1c — procurement data quality (2026-10-26)
+
+This is a collector only (A1). The Health Check now also copies the newest PO
+Tracker workbooks; the source site is still read only. Analysis runs in the
+repository (`tools/diag/procurement.py`). See
+[Design: Release 1c](./ERP_Diagnostic_Engine_Design.md#release-1c--procurement-data-quality-and-tracker-content-as-built-2026-10-26).

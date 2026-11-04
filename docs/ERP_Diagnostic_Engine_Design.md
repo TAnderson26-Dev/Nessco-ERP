@@ -9,7 +9,7 @@ generated until this design is reviewed.
   unchanged).
 - [Addendum A](./ERP_Diagnostic_Engine_Addendum_A.md) (governs where it
   conflicts).
-- [ERP_Schema_Reference.md](../ERP_Schema_Reference.md).
+- [ERP_Schema_Reference.md](../schema/ERP_Schema_Reference.md).
 - The README.
 - The current builders in `tools/`.
 
@@ -636,6 +636,17 @@ Restore r2/v1.1.7 `Write_Restore_Page_With_Description` and
 restored Overview except its Description. Whether the tenant ignores or rejects
 these writes is [VERIFY-TENANT].
 
+*Note 2026-11-02:* the r2 run outcome and package logic suggest the MERGE that
+includes Description was accepted, and SharePoint then replaced the value after
+publish. This is a `DERIVED` reading; no action output was kept. The options
+for the owner are in `packages/checklist.md` item 10.
+
+*Correction 2026-11-02 16:34 UTC:* the successful final r2 run does not prove
+that the Description MERGE executed. `Restore_Changed_Page` ignores
+Description and can skip the page write/publish on an already-restored page.
+Without action-level output, acceptance of that write remains `INFERRED`,
+not a confirmed result. The checklist now states this limitation.
+
 ### Release 0.1 — whole-system intake and pipeline map (2026-10-26)
 
 Owner requirement (2026-10-26): the engine must **not** be limited to the
@@ -831,3 +842,67 @@ When both are present, it links them and appends the flow report.
 - The `AdminGetFlow` body shape (`properties.definition`) is assumed.
 - Tests: `tests/test_flow_inventory.py` and `tests/test_diag_health.py`. A local
   pass is not live acceptance.
+
+## Release 1c — procurement data quality and tracker content (as built, 2026-10-26)
+
+Trigger: the Operations Reports W42/W44 showed problems the engine could not
+yet explain. These were vendor-name variants splitting totals, non-vendor
+supplier values, requisitions pointing at deleted projects, "Current" imports
+re-reading one tracker file, and 258 of 260 outstanding lines with no due date.
+The owner chose to extend the Health Check flow, not to supply the tracker by
+hand.
+
+**Health Check v1.1.0** (`tools/build_health_check_flow.py`; supersedes v1.0.0,
+which was never imported):
+
+- While paging each source library, rows named `PO Tracker*.xlsx` are kept.
+- `trackers.json` lists all of them, newest first.
+- The newest 30 are read with `GetFileContentByPath` on the source site, which
+  is a read. They are written with `CreateFile` into the export folder as
+  `tracker-<uniqueId>.xlsx`. This is the binary-safe pattern already used by
+  PO automation; an HTTP request body is a string.
+- Trackers beyond the limit, failed reads and an exhausted budget are recorded
+  in `errors.json`.
+- `COMPLETE.json` adds `trackersFound`.
+
+**Analyzer** `tools/diag/procurement.py`, run by `python -m tools.diag health`.
+Field names are taken from the importer's `LIST_SCHEMA`. Lookup targets are
+taken from the exported field schema (`LookupList`).
+
+- `LOOKUP_TARGET_MISSING` (DEFECT): any lookup value, in any list, whose
+  target record does not exist. Example: requisitions left pointing at the
+  deleted 625003-100 / 625003-097 projects.
+- `VENDOR_NAME_VARIANT` (WARN): Supplier values that are the same letters, a
+  prefix (at least 3 characters) or a token abbreviation of each other, with
+  the lines and commitment of each spelling.
+- `SUPPLIER_NOT_A_VENDOR`: status words, `GR`, parenthesised or numeric values.
+- `SUPPLIER_BLANK`.
+- `IMPORT_REREADS_SAME_FILE` (INFO): successful runs that re-read one file and
+  changed nothing.
+- `IMPORTED_FILE_NOT_NEWEST_TRACKER` (WARN).
+- **Tracker content**, using the importer's own rules: the first sheet with
+  `Status` + `PO Number` headers; a line has a part, description or qty.
+  - Fill rate is reported per column.
+  - `TRACKER_DATE_COLUMN_NOT_IMPORTED`: e.g. ETA is filled while `Due Date` is
+    not.
+  - `TRACKER_DUE_DATES_BLANK_IN_SOURCE`: a data-entry gap, not a defect.
+  - `DUE_DATE_DROPPED_BY_IMPORT` (DEFECT): the source has dates but the ERP
+    does not.
+  - Also: `TRACKER_DUE_COLUMN_MISSING`, `TRACKER_SHEET_NOT_IMPORTED`,
+    `TRACKER_LINES_DIFFER_FROM_ERP`, `TRACKER_HEADER_NOT_FOUND`,
+    `TRACKER_CONTENT_UNREADABLE`.
+- The report adds PO Tracker imports, Tracker content, Suppliers and Lookups
+  sections.
+
+Checked against the owner's PO Lines CSV, the vendor rules found exactly the
+report's variant pairs and non-vendor values ("Shipped" 78,760.00; "GR";
+"(Leviton)"). "GR" is not merged with Graybar.
+
+**Unverified:**
+
+- Whether `GetFileContentByPath` → `CreateFile` with the ERP Staging folder path
+  behaves the same as it does in PO automation.
+- Whether 30 trackers fit the request budget alongside a full export.
+
+Tests: `tests/test_health_check.py`, which adds tracker-copy and limit tests,
+and `tests/test_diag_procurement.py`. A local pass is not live acceptance.

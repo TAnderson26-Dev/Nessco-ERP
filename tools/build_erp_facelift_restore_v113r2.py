@@ -36,7 +36,7 @@ import facelift_restore_hardening as hardening
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = r1.SOURCE
-TARGET = ROOT / "packages/releases/ERP_Site_Facelift_Restore_v1.1.3-r2.zip"
+TARGET = ROOT / "packages/archive/ERP_Site_Facelift_Restore_v1.1.3-r2.zip"
 REVISION = "1.1.3-r2"
 # r2 ran successfully on the tenant on October 23; its bytes are frozen.
 LIVE_SHA256 = "69e645a62b31c80ca9ac3747367f8a0a4940447760a6f7f1d9c58a5e5ed1aee9"

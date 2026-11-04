@@ -46,7 +46,7 @@ Houston Operations ERP.
 ## Source libraries: all 13 approved project stores
 
 The canonical root/GUID mapping is maintained in the
-[README source-library table](./README.md#october-21-ingestion-priority-and-approved-expansion).
+[README source-library table](../README.md#october-21-ingestion-priority-and-approved-expansion).
 It includes 518000 through 526000 Projects, 600000 Projects, 700000 Projects,
 800000 Projects and `900000 Projects Dubai` (display title
 `900000 Projects (Dubai)`).
@@ -163,7 +163,7 @@ is the observed source Editor (Modified By), separate from the flow's connection
 account and ERP audit fields. A reconciliation read captures the editor of the
 observed source state, not a proven historical event actor. Verify source
 Editor identity shape and destination fields with the manual
-[intake contract check](./README.md#paired-intake-patch-prerequisite-manual-contract-check)
+[intake contract check](../README.md#paired-intake-patch-prerequisite-manual-contract-check)
 before adding typed attribution fields or writing values. Do not alter ERP
 Author/Editor to impersonate the source editor.
 
@@ -380,8 +380,8 @@ created despite an older successful Intake event. No schema/data reset occurs.
 ### Prepared processor v1.2.0 extension
 
 No tenant execution of this Setup or these writers is claimed. The
-[processor builder](./tools/build_document_processors.py) and
-[current deployment order](./README.md#processor-handoffs-v120) define:
+[processor builder](../tools/build_document_processors.py) and
+[current deployment order](../README.md#processor-handoffs-v120) define:
 
 - **ERP Processing Queue**: required unique indexed Text `Title` = namespaced
   source-event key, not the source-record key. Text: `Status` (indexed),
@@ -437,7 +437,7 @@ review evidence; no validated PDF-to-PO Lines writer is implemented.
 
 The standalone procurement v1.3.0 builder also defines `ERP Procurement Documents`.
 This is distinct from both Live Intake Source Documents and ERP Invoices.
-See [the procurement builder](./tools/build_procurement_import_flow.py) for
+See [the procurement builder](../tools/build_procurement_import_flow.py) for
 provisioning details:
 
 - text: `Title`, `ProjectNumber`, `DocumentType`, `ClassificationStatus`,
